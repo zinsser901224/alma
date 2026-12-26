@@ -291,6 +291,14 @@ class AppModel {
     var composeLink by mutableStateOf<me.yetone.alma.support.ComposeLink?>(null)
     var landOnAnswerThreadId by mutableStateOf<String?>(null)
 
+    /** The chat whose composer takes the keyboard as soon as it is there: a
+     *  notification's "Reply" that couldn't take the words itself. */
+    var writeIn by mutableStateOf<WriteIn?>(null)
+
+    class WriteIn(val threadId: String, private val at: Long = android.os.SystemClock.elapsedRealtime()) {
+        val expired: Boolean get() = android.os.SystemClock.elapsedRealtime() - at > 30_000
+    }
+
     /** The model and effort picked for the computer on screen: each
      *  computer has its own providers, so each keeps its own pick. */
     var selectedModel by mutableStateOf<String?>(null); private set
@@ -334,6 +342,9 @@ class AppModel {
      * raised locally from the live sockets while the process lives.
      */
     var pushCapable by mutableStateOf<Boolean?>(null); private set
+    /** Why a push can't travel when it isn't Remote Access being off:
+     *  "relay" is a self-hosted relay without push keys. */
+    var pushBlocked by mutableStateOf<String?>(null); private set
 
     /** The computer's own Alma update, as its updater reports it (null until asked). */
     var desktopUpdate by mutableStateOf<DesktopUpdate?>(null); private set
@@ -422,6 +433,7 @@ class AppModel {
                 val r = api.backend.post("/api/mobile/push-devices", body)
                 if (r.isOK) {
                     pushCapable = r.json?.get("pushCapable")?.bool ?: false
+                    pushBlocked = r.json?.get("pushBlocked")?.string
                     Log.app.info("push device registered ($environment, capable=${pushCapable == true})")
                 } else {
                     // A Mac that predates Android push answers 400 "Unsupported
@@ -586,6 +598,7 @@ class AppModel {
         landOnAnswerThreadId = null
         visibleThread = null
         pushCapable = null
+        pushBlocked = null
         desktopUpdate = null
         desktopRestarting = null
         desktopUpdatePoll?.cancel()
@@ -600,8 +613,9 @@ class AppModel {
 
     /** Tests: talk to [b] as the paired computer, with no pairing or socket. */
     @androidx.annotation.VisibleForTesting
-    internal fun useBackendForTesting(b: Backend, asBackend: Boolean = false) {
+    internal fun useBackendForTesting(b: Backend, asBackend: Boolean = false, live: ThreadSocket? = null) {
         api = AlmaApi(b)
+        if (live != null) socket = live
         // [asBackend]: also as [backend], for what reads the computer
         // through it (an agent's Files).
         if (asBackend) backend = b
@@ -655,6 +669,10 @@ class AppModel {
             launch { aps.start() }
             events.collect { if (isActive) handleApproval(it) }
         }
+        // Whose chats the bots' and rooms' are, as last time: before the list
+        // below, not after the computer has answered.
+        bots.cache = threadCache
+        if (!bots.loaded) bots.restore(bots.cache?.bots())
         // The list as it was last time, until the computer's own answer.
         if (!threadsLoaded && threads.isEmpty()) {
             threadCache?.list()?.let { cached ->
@@ -993,7 +1011,7 @@ class AppModel {
             // them (ThreadModel.restoreOutbox).
             for (id in SendOutbox.heldThreadIds(pairing?.id)) if (threadModels[id] == null) threadModel(id)
             learnMacName(api)
-            bots.scheduleRefresh(api)
+            bots.scheduleRefresh(api, restart = true)
             scope.launch { refreshDesktopUpdate() }
             // This Mac is reachable: tell it where to push.
             registerPushDevice()
@@ -1661,6 +1679,25 @@ class AppModel {
     private var backgroundModelEdits = 0
     private var backgroundModelSave: kotlinx.coroutines.Job? = null
 
+    /** Settings → Tool calls and Fold thinking (settings/FoldSettings.kt). */
+    fun setFold(change: me.yetone.alma.chat.FoldChange) {
+        settingsFresh = true
+        settingsFetchSeq++ // an answer asked for before this change would show the old value
+        val computer = pairing?.id
+        val saver = foldSaver?.takeIf { it.first == computer }?.second ?: me.yetone.alma.settings.FoldSettingsSaver(
+            scope, { settings }, { settings = it },
+            save = { c -> (api ?: throw me.yetone.alma.networking.ApiError(0, me.yetone.alma.support.L10n.tr("Not connected"))).setFold(c) },
+            current = { pairing?.id == computer },
+            adopt = { adoptSettings(it) },
+            failed = { e -> foldSettingsError = me.yetone.alma.support.ErrorText.of(e, me.yetone.alma.support.L10n.tr("Not connected")) },
+            refresh = { refreshSettings() },
+        ).also { foldSaver = computer to it }
+        saver.set(change)
+    }
+    private var foldSaver: Pair<String?, me.yetone.alma.settings.FoldSettingsSaver>? = null
+    /** Why the last of those changes wasn't saved, until it was read. */
+    var foldSettingsError by mutableStateOf<String?>(null)
+
     private fun saveUISwitch(key: String, on: Boolean) {
         settingsFresh = true
         val api = api ?: return
@@ -2214,7 +2251,7 @@ class AppModel {
     private fun latestActivity(t: ChatThread): Instant = heldActivity[t.id]?.takeIf { it.isAfter(t.updatedAt) } ?: t.updatedAt
 
     /** A tapped notification: show this conversation next. */
-    fun open(threadId: String, mac: String? = null, push: Boolean = false) {
+    fun open(threadId: String, mac: String? = null, push: Boolean = false, write: Boolean = false) {
         var threadId = threadId
         val other = if (mac != null && pairing?.pushKey != mac) pairings.firstOrNull { it.pushKey == mac } else null
         if (other != null) {
@@ -2230,6 +2267,7 @@ class AppModel {
         requestedPush = push
         requestedThreadId = threadId
         landOnAnswerThreadId = threadId
+        writeIn = if (write) WriteIn(threadId) else null
     }
 
     /** A finger rests on the row that opens [route] (`design/BeforeTap.kt`):
@@ -2485,7 +2523,7 @@ class AppModel {
                 // Runs may have moved on while the link was down.
                 personalRuns.changed(api)
                 if (boards.computer == null) boards.refresh(api)
-                bots.scheduleRefresh(api)
+                bots.scheduleRefresh(api, restart = true)
                 legionTick++
             }
             "sync_disconnected" -> {

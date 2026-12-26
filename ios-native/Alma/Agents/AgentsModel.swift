@@ -692,7 +692,8 @@ final class AgentsModel {
         let r = keyed
             ? try await backend.post("/api/herdr/rpc", json: body, idempotencyKey: Idempotency.newKey())
             : try await backend.post("/api/herdr/rpc", json: body)
-        let json = r.json
+        // A pane's 20,000 lines are megabytes: read off the main thread.
+        let json = r.body.count > 1 << 16 ? await Task.detached(priority: .userInitiated) { r.json }.value : r.json
         if let e = json?["error"] { throw AgentError(message: e["message"]?.string ?? "herdr error", code: e["code"]?.string) }
         guard r.isOK else { throw AgentError(message: String(localized: "The computer answered with HTTP \(r.status).")) }
         return (json?["result"] ?? .null, r.interrupted)
@@ -3170,15 +3171,36 @@ final class AgentChatModel {
 
     /// What a `/model` or `/effort` just sent will make it, until the
     /// transcript says so itself.
-    func assume(model: String? = nil, effort: String? = nil) {
-        if let model { settings.model = model }
+    func assume(model: String? = nil, provider: String? = nil, effort: String? = nil) {
+        if let model {
+            settings.model = model
+            settings.modelProvider = provider
+        }
         if let effort { settings.effort = effort }
+    }
+
+    /// `assume` for a listed model just picked, by its id.
+    func assume(picked id: String, agent: String?) {
+        if agent == "opencode" { // the session says its two parts apart
+            let (provider, model) = AgentLaunch.opencodeSplit(id)
+            assume(model: model, provider: provider)
+        } else {
+            assume(model: AgentPickerState.assumed(id, aliases: settings.aliases))
+        }
+    }
+
+    /// `assume` for a level just picked; nil: the agent's default.
+    func assume(level: String?, agent: String?) {
+        if level == nil, agent == "opencode" { settings.effort = nil } else { assume(effort: level ?? "auto") }
     }
 
     /// The agent never took it: what was assumed for it goes back to how
     /// it was, unless something newer has been read since.
     func takeBack(_ assumed: HerdrAgentSettings, to before: HerdrAgentSettings) {
-        if settings.model == assumed.model { settings.model = before.model }
+        if settings.model == assumed.model, settings.modelProvider == assumed.modelProvider {
+            settings.model = before.model
+            settings.modelProvider = before.modelProvider
+        }
         if settings.effort == assumed.effort { settings.effort = before.effort }
     }
 
@@ -3243,8 +3265,41 @@ final class AgentChatModel {
         }
     }
 
-    private static func normalized(_ s: String) -> String {
-        s.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    /// A message as compared, however the agent wrote it down: Claude Code
+    /// puts a paste (Alma sends anything of several lines as one) in
+    /// `<pasted_content id="…">` tags, and a message of only pictures has
+    /// `[Image #1]` where each path stood. Compared with those in, a page
+    /// never had a new chat's pasted first message, and its sent bubble
+    /// stayed under the real one for 20s — the message twice.
+    static func normalized(_ s: String) -> String {
+        var s = AgentQueuedStack.display(s)
+        if s.contains("uploads") {
+            s = s.replacing(/(?i)"[^"\n]*[\\\/]herdr[\\\/]uploads[\\\/][^"\n]*\.(?:png|jpe?g|gif|webp|heic)"|[^\s"]*[\\\/]herdr[\\\/]uploads[\\\/][^\s"]*\.(?:png|jpe?g|gif|webp|heic)/, with: " [Image] ")
+        }
+        if s.contains("[Image #") { s = s.replacing(/\[Image #\d+\]/, with: " [Image] ") }
+        return s.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Whether [item] is the transcript's own row of what the phone sent: a
+    /// user message of the same words, or the slash command it was. A
+    /// command is a notice there, so nothing took its sent bubble away and
+    /// it showed twice until the hold ended; and a plugin's skill typed by
+    /// its own name alone is recorded with its plugin's before it: "/hello"
+    /// is "/demo:hello" (X: @JingDi21).
+    static func stands(_ item: HerdrChatItem, for sent: String) -> Bool {
+        let has = normalized(item.text ?? ""), sent = normalized(sent)
+        if item.kind == .user { return has == sent }
+        guard item.kind == .notice, item.command == "input", sent.hasPrefix("/") else { return false }
+        if has == sent { return true }
+        guard let colon = has.firstIndex(of: ":"), has.hasPrefix("/"),
+              !has[..<colon].contains(" ") else { return false }
+        return "/" + has[has.index(after: colon)...] == sent
+    }
+
+    /// A slash command's row is here. Only the bubble of that command goes:
+    /// one typed on the computer says nothing of a message on its way.
+    private func ran(_ item: HerdrChatItem) {
+        if let i = sending.firstIndex(where: { Self.stands(item, for: $0.text ?? "") }) { sending.remove(at: i) }
     }
 
     private func replace(with list: [HerdrChatItem]) {
@@ -3272,9 +3327,8 @@ final class AgentChatModel {
         return sending.filter { s in
             var from = 0
             if let anchor = after[s.id], let i = list.firstIndex(where: { $0.id == anchor }) { from = i + 1 }
-            let key = normalized(s.text ?? "")
             guard from < list.count,
-                  let hit = list[from...].indices.first(where: { !used.contains($0) && list[$0].kind == .user && normalized(list[$0].text ?? "") == key })
+                  let hit = list[from...].indices.first(where: { !used.contains($0) && stands(list[$0], for: s.text ?? "") })
             else { return true }
             used.insert(hit)
             return false
@@ -3287,7 +3341,7 @@ final class AgentChatModel {
         } else {
             index[item.id] = items.count
             items.append(item)
-            if item.kind == .user { arrived(item.text) }
+            if item.kind == .user { arrived(item.text) } else if item.command == "input" { ran(item) }
         }
     }
 }
@@ -3336,6 +3390,8 @@ enum HerdrSendOutcome: Equatable {
 
     static func of(_ error: Error) -> Self {
         if error is DeliveryUnknown { return .maybeSent }
+        // Why OpenCode's model stays, in the computer's words: what to do instead.
+        if let e = error as? AgentError, e.code == "opencode_model" { return .notSent(e.message) }
         return .notSent(String(localized: "Not sent; it's back in the field: \(error.localizedDescription)"))
     }
 
