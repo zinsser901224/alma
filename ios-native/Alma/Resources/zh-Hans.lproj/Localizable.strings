@@ -293,7 +293,7 @@
 "Important" = "重要";
 "In progress" = "进行中";
 "Install Herdr Core" = "立即安装";
-"Install an iOS runtime in Xcode or an Android emulator on the computer." = "请在电脑上的 Xcode 中安装 iOS 运行时，或安装 Android 模拟器。";
+"Install an iOS runtime in Xcode, or create an emulator in Android Studio on the computer. Other Android emulators don't show here yet." = "请在电脑上的 Xcode 中安装 iOS 运行时，或在 Android Studio 中创建模拟器。其他安卓模拟器暂时不会显示在这里。";
 "Installing Herdr Core…" = "正在安装 Herdr Core…";
 "Interrupted" = "已中断";
 "It's removed from this chat on your computer too. This can't be undone." = "它也会从电脑上的这个对话中删除，且无法撤销。";
@@ -494,6 +494,8 @@
 "Restart & Continue" = "重启并继续";
 "Restarted · %@" = "已重启 · %@";
 "Restore Computer Order" = "恢复电脑上的顺序";
+"Arrange Bots" = "排列机器人";
+"Restore Default Order" = "恢复默认顺序";
 "Result" = "结果";
 "Resume" = "继续";
 "Resuming…" = "正在继续…";
@@ -564,6 +566,7 @@
 "Show keys" = "显示按键";
 "Show recent only" = "只显示最近的";
 "Show rendered" = "显示渲染效果";
+"Show page" = "显示网页";
 "Show screen" = "显示屏幕";
 "Show source" = "显示源码";
 "Showing the newest %lld of %lld." = "显示最新的 %1$lld 条，共 %2$lld 条。";
@@ -588,7 +591,6 @@
 "Start" = "开始";
 "Start %@ in" = "启动 %@ 于";
 "Start herdr" = "启动 herdr";
-"Start one below." = "在下方开始一个吧。";
 "Starting %@…" = "正在启动 %@…";
 "Starting herdr…" = "正在启动 herdr…";
 "Starting…" = "正在启动…";
@@ -750,7 +752,7 @@
 "Auto" = "自动";
 "As on Computer" = "与电脑一致";
 "Needs You First" = "需要你的排在前面";
-"%@ wouldn't quit, even when it was killed." = "%@ 无法退出，强制结束也没用。";
+"Timed out waiting for %@ to exit. Check the terminal before retrying." = "等待 %@ 退出超时，重试前请先看看终端。";
 "%@ quit but didn't open again: %@" = "%1$@ 已退出，但没能重新打开：%2$@";
 "%@ quit but didn't open again." = "%@ 已退出，但没能重新打开。";
 "%@ has no session to open again yet." = "%@ 还没有可以重新打开的会话。";
@@ -782,6 +784,7 @@
 "File" = "文件";
 "Wrap to Phone" = "按手机宽度换行";
 "Original Width" = "原始宽度";
+"Original request: %@" = "原始需求：%@";
 "Shrink to Fit" = "缩小以适应";
 "Backtick" = "反引号";
 "Sort Chats" = "对话排序";
@@ -1079,6 +1082,8 @@
 "Copied" = "已复制";
 "Chat deleted" = "已删除对话";
 "%lld chats deleted" = "已删除 %lld 个对话";
+"Chat archived" = "已归档对话";
+"%lld chats archived" = "已归档 %lld 个对话";
 
 /* herdr chat, second design */
 "Stopping…" = "正在停止…";
@@ -1351,7 +1356,8 @@
 "Drag, select" = "拖动、选择";
 "Tap, then touch again and slide" = "轻点一下，再按下并滑动";
 "Hold, then lift" = "按住后松开";
-"Pinch, then slide two fingers" = "双指捏合，再双指滑动";
+"Slide one finger, or two when zoomed in" = "单指滑动，放大后用双指";
+"Pinch, then slide one finger to look around" = "双指捏合，再单指移动画面";
 "Fingers act where they land. The hand button switches to a mouse." = "手指点在哪里就操作哪里。点手形按钮可切换为鼠标。";
 "No update is ready on the computer." = "电脑上还没有可安装的更新。";
 "The update isn't downloaded on the computer yet." = "电脑上的更新还没下载完。";
@@ -1510,6 +1516,7 @@
 "Virtual display" = "虚拟显示器";
 "Privacy screen" = "隐私屏";
 "Turned off at the computer" = "已在电脑上关闭";
+"This computer couldn’t turn on the privacy screen" = "这台电脑没能打开隐私屏";
 "Remote screen" = "远程屏幕";
 "Display size" = "显示器大小";
 "Larger text" = "大字";
@@ -1767,23 +1774,38 @@
 "Restore Defaults" = "恢复默认";
 "Quick Phrases" = "快捷短句";
 
-/* Moving the old herdr's chats into Herdr Core (AgentMigration.swift) */
-"Moving to Herdr Core… %lld/%lld" = "正在迁移到 Herdr Core… %lld/%lld";
-"Couldn't move to Herdr Core" = "迁移到 Herdr Core 失败";
+/* Moving chats between the herdr TUI and Herdr Core (AgentMigration.swift) */
+"Moving to Herdr Core… %lld/%lld" = "正在移到 Herdr Core… %lld/%lld";
+"Couldn't move to Herdr Core" = "无法移到 Herdr Core";
 "Every chat is on Herdr Core" = "所有对话都已在 Herdr Core";
 "%lld chats will move to Herdr Core" = "还有 %lld 个对话会移到 Herdr Core";
 "%lld chats can't move to Herdr Core" = "%lld 个对话无法移到 Herdr Core";
-"Moved %lld to Herdr Core" = "已迁移 %lld 个到 Herdr Core";
-"%lld chats are on the old herdr" = "%lld 个对话还在旧版 herdr";
+"Moved %lld to Herdr Core" = "已把 %lld 个移到 Herdr Core";
+"1 chat is in the herdr TUI" = "1 个对话在 herdr TUI 里";
+"%lld chats are in the herdr TUI" = "%lld 个对话在 herdr TUI 里";
+"Move back…" = "移回去…";
+"Move All to Herdr Core…" = "全部移到 Herdr Core…";
+"Move All to herdr TUI…" = "全部移到 herdr TUI…";
+"Move 1 chat to Herdr Core?" = "把 1 个对话移到 Herdr Core？";
+"Move %lld chats to Herdr Core?" = "把 %lld 个对话移到 Herdr Core？";
+"They leave the herdr TUI, and each reopens on Herdr Core with its conversation. In a terminal, run hc to attach to them. You can move them back at any time." = "它们会离开 herdr TUI，带着原来的会话在 Herdr Core 里重新打开。在终端里运行 hc 可以连上它们，之后随时能移回去。";
+"Move 1 chat to the herdr TUI?" = "把 1 个对话移到 herdr TUI？";
+"Move %lld chats to the herdr TUI?" = "把 %lld 个对话移到 herdr TUI？";
+"Each reopens there with its conversation. Those at work stay on Herdr Core, and split panes come back as separate tabs." = "每个对话都带着原来的会话在那里重新打开。正在工作的留在 Herdr Core，分屏会变回单独的标签页。";
+"Moving to the herdr TUI… %lld/%lld" = "正在移到 herdr TUI… %lld/%lld";
+"Couldn't move to the herdr TUI" = "无法移到 herdr TUI";
+"Moved %lld to the herdr TUI" = "已把 %lld 个移到 herdr TUI";
+"%lld stayed on Herdr Core:" = "%lld 个留在 Herdr Core：";
+"on another account" = "在另一个账号上";
 "Each moves once it has been idle for a few minutes." = "每个对话空闲几分钟后会自己移过去。";
-"%lld stayed; they can move once they're idle:" = "%lld 个留在原处，空闲后可再迁移：";
-"Herdr Core fits each terminal to the window, and each chat reopens with its conversation. Moved chats leave the herdr TUI: in a terminal, run hc to attach to them." = "Herdr Core 的终端会撑满窗口，每个对话都带着原来的会话重新打开。迁过去的对话不再出现在 herdr TUI 里，在终端里运行 hc 连上它们。";
-"Move the rest" = "迁移剩下的";
-"Move to Herdr Core" = "迁移到 Herdr Core";
+"%lld stayed; they can move once they're idle:" = "%lld 个留在原处，空闲后可以再移：";
+"Herdr Core fits each terminal to the window, and each chat reopens with its conversation. Moved chats leave the herdr TUI: in a terminal, run hc to attach to them." = "Herdr Core 的终端会撑满窗口，每个对话都带着原来的会话重新打开。移过去的对话不再出现在 herdr TUI 里，在终端里运行 hc 连上它们。";
+"Move the rest" = "移动剩下的";
+"Move to Herdr Core…" = "移到 Herdr Core…";
 "at work" = "正在工作";
 "running a program" = "正在运行程序";
 "can't reopen its session" = "无法重开会话";
-"didn't move" = "未能迁移";
+"didn't move" = "没有移动";
 "Your Messages" = "你发的消息";
 "Unlock it at the computer. The screen comes back here by itself." = "请在电脑上解锁，解锁后画面会自动回来。";
 "Locked — unlock it at the computer" = "已锁屏，请在电脑上解锁";
@@ -1941,6 +1963,10 @@
 "legion.minutes" = "约 %lld 分钟";
 "legion.open" = "查看战况";
 "legion.openConversation" = "打开对话";
+"legion.toConfirm" = "待确认";
+"legion.ask.own" = "用你自己的话回答…";
+"legion.ask.other" = "其他…";
+"legion.ask.close" = "已在对话里回答过";
 "legion.pause" = "暂停";
 "legion.resume" = "继续";
 "legion.go" = "开战";
@@ -1960,17 +1986,16 @@
 "Worktree…" = "Worktree…";
 "New chats get their own worktree" = "新对话使用独立的 worktree";
 "Base branch" = "基础分支";
-"Default branch" = "默认分支";
 "Update Alma on that computer to give chats a worktree." = "更新那台电脑上的 Alma 后即可让对话使用 worktree。";
 "Couldn't change the worktree setting" = "无法更改 worktree 设置";
 "Creating worktree…" = "正在创建 worktree…";
-"From the default branch" = "基于默认分支";
+"From the base branch" = "基于基础分支";
 "From %@" = "基于 %@";
 "Couldn't create the worktree" = "无法创建 worktree";
 "Open without worktree" = "不用 worktree 打开";
 "The computer didn't open the tab." = "电脑没有打开这个标签页。";
 "New worktree chat" = "新建 Worktree 对话";
-"A fresh worktree from the default branch will be created when you send your first message." = "发送第一条消息时，将基于默认分支创建新的 Worktree。";
+"A fresh worktree from the base branch will be created when you send your first message." = "发送第一条消息时，将基于基础分支创建新的 Worktree。";
 "A fresh worktree from %@ will be created when you send your first message." = "发送第一条消息时，将基于 %@ 创建新的 Worktree。";
 "Opening chat…" = "正在打开对话…";
 "Starting %@…" = "正在启动 %@…";
@@ -2072,6 +2097,10 @@
 "Confirm each tool call" = "每次操作前询问确认";
 "Claude decides when to ask" = "由 Claude 决定何时询问";
 "Skip all permission prompts" = "跳过所有权限询问";
+
+/* The login a new agent chat starts on */
+"Account" = "账号";
+"Default account" = "默认账号";
 "Update Alma on your computer to change permissions from here." = "请更新电脑上的 Alma 以在此切换权限模式。";
 "Lost touch with the computer while changing permissions for %@. Check the screen." = "为 %@ 切换权限时与电脑断开连接，请检查屏幕。";
 
@@ -2455,5 +2484,12 @@
 "A folder on the computer isn't writable." = "电脑上有个文件夹不可写。";
 "It took too long" = "耗时太久了";
 "The connection may be slow. Try again." = "网络可能比较慢，请重试。";
+"This conversation is open in another app, such as ChatGPT on that computer, so Codex can't write to it here. Close it there, then send again." = "这个对话正在另一个应用里打开着（比如那台电脑上的 ChatGPT），Codex 在这里写不进去。先在那边关掉它，再发送。";
 "This computer isn't supported yet" = "暂不支持这台电脑";
 "Something the installer needs is missing" = "缺少安装所需的组件";
+
+/* The chat list: what a chat waits for, and the faces on top. */
+"Your approval" = "等你批准";
+"Your answer" = "等你回答";
+"Draft" = "草稿";
+"New Bot or Room" = "新建机器人或房间";

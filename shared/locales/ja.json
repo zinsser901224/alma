@@ -249,6 +249,8 @@
         "configDescription": "AIプロバイダーアクセス情報を設定します。すべてのデータはローカルに安全に保存されます。"
     },
     "chat": {
+        "noModel": "利用できるモデルがありません",
+        "openSettings": "設定を開く",
         "goalStrip": {
             "goalActive": "進行中の目標",
             "goalPaused": "一時停止中の目標",
@@ -380,6 +382,7 @@
             "cancelQuote": "引用を外す",
             "notePlaceholder": "この部分への返信…"
         },
+        "responseInterrupted": "応答が中断されました。上の内容は不完全な可能性があります。続けるにはメッセージを送信してください。",
         "workedFor": "作業時間 {{duration}}",
         "backgroundAgentsRunning": "バックグラウンドで {{count}} 個のエージェントが実行中 · 完了後に自動で続行",
         "title": "チャット",
@@ -519,6 +522,7 @@
             "resumeHint": "この中断地点から新しい実行をやり直します。",
             "resumeFailed": "中断されたタスクの再開に失敗しました",
             "noOutput": "出力なし",
+            "noOutputYet": "まだ出力はありません",
             "statusCompletedNoOutput": "タスクは完了しました（テキスト出力なし）",
             "statusFailedNoDetail": "タスクは失敗しました（エラー詳細なし）",
             "statusNotFound": "タスクが見つかりません（クリーンアップされた可能性があります）",
@@ -1318,6 +1322,7 @@
             "herdrNewWorkspaces": "選んだ方が動いていないときは、もう一方を使います"
         },
         "language": "言語",
+        "languageSystem": "システムに従う",
         "theme": "テーマ",
         "save": "保存",
         "cancel": "キャンセル",
@@ -1608,7 +1613,7 @@
                 },
                 "progressArchived": "アーカイブ済み: {{exact}} 完全 · {{expired}} 期限切れ · {{similarity}} 近似 · {{llm}} LLM",
                 "dedupAcrossUserIds": "ユーザーネームスペース横断の重複削除",
-                "dedupAcrossUserIdsDesc": "オンの場合、異なるチャンネルブリッジ（Slack、Discord など）からの同一メモリは 1 件に統合されます。各ネームスペースで独立したコピーが必要な共有マルチユーザー環境ではオフにしてください。",
+                "dedupAcrossUserIdsDesc": "オンの場合、チャンネル（Telegram、Discord など）で覚えた内容は、あなたに同じメモリがすでにあれば重複して残しません。同じ人の複数アカウントも 1 件だけ残します。別々の人のメモリはそれぞれ残ります。",
                 "exportSnapshot": "メモリスナップショットをエクスポート",
                 "exporting": "エクスポート中…",
                 "exportFailed": "エクスポート失敗",
@@ -1686,6 +1691,19 @@
             "updateAgents": "すべて更新",
             "agentQueued": "待機中",
             "agentUpdating": "更新中",
+            "agentAccounts": "エージェントのアカウント",
+            "addAccount": "アカウントを追加…",
+            "addAccountTitle": "アカウントを追加",
+            "renameAccount": "アカウント名を変更",
+            "removeAccount": "アカウントを削除",
+            "removeAccountTitle": "「{{name}}」を削除しますか？",
+            "removeAccountDescription": "フォルダはこのパソコンに残り、ログインとチャットもそのままです。",
+            "accountSignsIn": "最初のチャットでログイン",
+            "accountNamePlaceholder": "仕事",
+            "accountsFound": "このパソコンでログイン済み",
+            "accountDir": "フォルダ",
+            "accountTaken": "このフォルダは別のアカウントのものです。",
+            "accountFolder": "このフォルダは使えません。このアカウント専用のフォルダのフルパスを入力してください。",
             "herdrEnabled": "Herdr を使う",
             "use": {
                 "title": "使用",
@@ -1785,7 +1803,22 @@
         },
         "channels": {
             "title": "チャンネル",
-            "showInChatList": "チャンネルの会話をチャット一覧に表示"
+            "showInChatList": "チャンネルの会話をチャット一覧に表示",
+            "plugin": {
+                "off": "接続しているプラグインが動作していません",
+                "empty": "このアカウントにメッセージを送ると、チャットがここに表示され、許可できます",
+                "waiting": "許可待ち",
+                "private": "個人チャット",
+                "group": "グループ",
+                "mine": "これは自分",
+                "mineHint": "ボットはここで自分のメモリとワークスペースを使います。他の人とのチャットではオフのままにしてください",
+                "allow": "許可",
+                "onMention": "メンションされたら返信",
+                "always": "すべてのメッセージに返信",
+                "tools": "ここでボットにツールの使用を許可",
+                "toolsHint": "オンにすると、このチャットに書き込む人は誰でも、このコンピューターでコマンドの実行やファイルの読み取りをさせられます",
+                "noBot": "このボットは削除されました。別のボットを選んでください"
+            }
         },
         "providers": {
             "title": "プロバイダー",
@@ -1904,6 +1937,11 @@
                 "allDesc": "すべての会話で利用可能なすべてのスキルを有効化",
                 "none": "スキルなし",
                 "noneDesc": "デフォルトでスキルを無効化（純粋な会話モード）"
+            },
+            "agentFollowUpBehavior": {
+                "title": "エージェントの作業中に Enter",
+                "agent": "エージェントに渡す",
+                "stop": "止めてから送信"
             },
             "followUpBehavior": {
                 "title": "フォローアップメッセージ",
@@ -4000,6 +4038,19 @@
         "git": {
             "title": "Git",
             "commitMessageLanguage": "コミットメッセージの言語",
+            "defaultRemote": "Git のデフォルトリモート",
+            "defaultRemoteDesc": "空欄の場合や指定したリモートがない場合は、Alma が自動で選びます。",
+            "defaultBaseBranch": "デフォルトのベースブランチ",
+            "defaultBaseBranchDesc": "プロジェクトの設定が優先されます。現在チェックアウトしている状態を使うには HEAD と入力します。",
+            "branchPrefix": "ブランチ名の接頭辞",
+            "branchPrefixDesc": "Alma が自動生成するブランチ名にのみ付けます。",
+            "pushAfterCommit": "コミット後に自動プッシュ",
+            "pushAfterCommitDesc": "デスクトップ版または Web 版の Git パネルでコミットすると、現在のブランチを自動でプッシュします。強制プッシュはしません。",
+            "commitInstructions": "コミットメッセージの生成指示",
+            "commitInstructionsDesc": "AI がコミットメッセージを生成するときの追加指示です。4,000 文字まで入力できます。",
+            "instructionsTooLong": "未保存です。指示を 4,000 文字以内にしてください。",
+            "invalidName": "未保存です。100 バイト以内の有効な Git 名を入力してください。",
+            "invalidPrefix": "未保存です。ブランチ名に使える接頭辞を 99 バイト以内で入力してください。",
             "poweredByAlma": "Powered by Alma バッジ",
             "poweredByAlmaDesc": "Alma が書く PR の説明、Issue、ドキュメントの末尾に小さなバッジを付けます",
             "leadFixCI": "CI の失敗はスレッドに直させる",
@@ -4229,7 +4280,10 @@
             "connect": "接続",
             "moreProviders": "その他のプロバイダー",
             "failed": "接続できませんでした: {{error}}",
-            "noModels": "このプロバイダーで利用できるモデルが見つかりませんでした。"
+            "noModels": "このプロバイダーで利用できるモデルが見つかりませんでした。",
+            "noEnabledTitle": "有効なモデルがありません",
+            "noEnabledBody": "チャットを始めるには、設定で少なくとも 1 つのモデルを有効にしてください。",
+            "enableModels": "設定でモデルを有効にする"
         },
         "heroTitle": "今日は何から始めますか？",
         "heroSubtitle": "思いつき、書きかけ、貼り付け — あとはAlmaにお任せください。",
@@ -5176,6 +5230,7 @@
             "saving": "保存中…"
         },
         "autoWorktreeBaseBranch": "ベースブランチ",
+        "autoWorktreeBaseBranchDescription": "ブランチ名または HEAD（現在のチェックアウト）を入力します。空欄の場合は「高度」のベースブランチを使い、未設定なら Alma が選びます。",
         "refresh": "更新"
     },
     "github": {
@@ -5259,6 +5314,8 @@
     },
     "commandPalette": {
         "openBeside": "横に分割して開く",
+        "on": "オン",
+        "off": "オフ",
         "removeRecent": "履歴から削除",
         "placeholder": "スレッド、ファイル、設定、アクションを検索...",
         "searching": "検索中...",
@@ -5732,6 +5789,9 @@
         "tabTools": "ツール",
         "moreTabs": "その他のタブ",
         "preparingWorkspace": "ワークスペースを準備中…",
+        "noWorkspaceTitle": "ワークスペースがありません",
+        "noWorkspaceDetail": "このチャットはフォルダーに接続されていません。フォルダーを選ぶと、ファイルの閲覧、変更の確認、ターミナルが使えます。",
+        "noWorkspaceAction": "フォルダーを選択…",
         "selectFileToPreview": "プレビューするファイルを選択",
         "writing": "書き込み中...",
         "noFilesYet": "まだファイルがありません。AI がここにファイルを作成します。",
@@ -5786,6 +5846,11 @@
         "insertions": "{{n}} 行追加(+)",
         "deletions": "{{n}} 行削除(-)",
         "failedCreateCommit": "コミットの作成に失敗",
+        "commitPushFailed": "ローカルにコミットしましたが、プッシュに失敗しました。",
+        "commitNotPushed": "ローカルにコミットしました。Git リモートを追加してからプッシュしてください。",
+        "commitBranchChanged": "ローカルにコミットしました。プッシュする前にブランチを確認してください。",
+        "commitReadFailed": "ローカルにコミットしましたが、読み取れませんでした。プッシュする前に Git の履歴を確認してください。",
+        "retryPush": "プッシュを再試行",
         "failedGenerateCommitMessage": "コミットメッセージの生成に失敗",
         "commitMessagePlaceholder": "コミットメッセージ...",
         "generateCommitMessage": "AI でコミットメッセージを生成",
@@ -6862,6 +6927,7 @@
             "allRead": "すべて既読です",
             "workingSection": "作業中",
             "settled": "完了",
+            "newWorkspaceOn": "{{name}} に新しいワークスペースを作成",
             "groupByWorkspace": "ワークスペースでまとめる",
             "groupByStatus": "状態でまとめる",
             "wsStyle": "ワークスペースの表示",
@@ -6940,7 +7006,16 @@
         "moveToTui": {
             "done": "herdr TUI に移動しました",
             "failed": "herdr TUI に移動できませんでした：{{error}}",
-            "stayed": "Herdr Core に残りました：{{why}}"
+            "stayed": "Herdr Core に残りました：{{why}}",
+            "menu": "すべて herdr TUI へ…",
+            "moving": "herdr TUI に移動中… {{done}}/{{total}}",
+            "moved": "{{count}} 件を herdr TUI に移動しました",
+            "error": "herdr TUI に移動できませんでした",
+            "left": "{{count}} 件は Herdr Core に残りました：",
+            "newOnes": "新しいワークスペースは引き続き Herdr Core で開きます。設定 → 一般 で変更できます。",
+            "askWhy": "それぞれ会話を引き継いで開き直されます。作業中のものは Herdr Core に残り、分割したペインは別々のタブになります。",
+            "askTitle_one": "{{count}} 件のチャットを herdr TUI に移しますか？",
+            "askTitle_other": "{{count}} 件のチャットを herdr TUI に移しますか？"
         },
         "menu": {
             "moveToTui": "herdr TUI に移動",
@@ -6974,17 +7049,19 @@
             "title": "ワークツリー",
             "on": "新しいチャットごとに専用のワークツリーを使う",
             "base": "ベースブランチ",
-            "basePlaceholder": "デフォルトブランチ",
+            "basePlaceholder": "自動",
             "failed": "ワークツリーの設定を変更できませんでした: {{error}}",
             "hint": "ワークツリー",
             "creating": "ワークツリーを作成中…",
             "fromBase": "{{base}} から",
             "fromDefault": "デフォルトブランチから",
+            "fromSetting": "ベースブランチから",
             "createFailed": "ワークツリーを作成できませんでした",
             "retry": "再試行",
             "without": "ワークツリーなしで開く",
             "ready": "新しいワークツリーチャット",
             "readyDefault": "最初のメッセージを送信すると、デフォルトブランチから新しいワークツリーが作成されます。",
+            "readySetting": "最初のメッセージを送信すると、ベースブランチから新しいワークツリーが作成されます。",
             "readyBase": "最初のメッセージを送信すると、{{base}} から新しいワークツリーが作成されます。",
             "opening": "チャットを開いています…",
             "startingAgent": "{{name}} を起動中…",
@@ -7021,6 +7098,10 @@
             "defaultModelOf": "デフォルト · {{model}}",
             "modelTitle": "起動するモデル",
             "effortTitle": "思考の深さ",
+            "accountTitle": "起動に使うアカウント",
+            "defaultAccount": "デフォルトのアカウント",
+            "manageAccounts": "アカウントを管理…",
+            "accountOf": "アカウント：{{name}}",
             "defaultEffort": "デフォルト",
             "search": "モデルを検索",
             "noModels": "モデルが見つかりません",
@@ -7108,9 +7189,8 @@
             }
         },
         "migrate": {
-            "prompt": "{{count}} 件のチャットが旧 herdr にあります",
             "why": "Herdr Core ではターミナルがウィンドウに合わせて広がり、各チャットは会話を引き継いで開き直されます。移したチャットは herdr TUI には出なくなります。ターミナルでは hc を実行して接続します。",
-            "start": "Herdr Core に移行",
+            "start": "Herdr Core に移行…",
             "again": "残りを移行",
             "moving": "Herdr Core に移行中… {{done}}/{{total}}",
             "done": "{{count}} 件を Herdr Core に移行しました",
@@ -7123,7 +7203,16 @@
             "all": "すべてのチャットが Herdr Core にあります",
             "waiting": "{{count}} 件のチャットが Herdr Core に移ります",
             "waitingWhy": "それぞれ数分間アイドルになると移ります。",
-            "stuck": "{{count}} 件のチャットは Herdr Core に移せません"
+            "stuck": "{{count}} 件のチャットは Herdr Core に移せません",
+            "account": "別のアカウント",
+            "menu": "すべて Herdr Core へ…",
+            "ok": "移動",
+            "back": "元に戻す…",
+            "askWhy": "herdr TUI からは出て、会話を引き継いで Herdr Core で開き直されます。ターミナルでは hc を実行して接続します。いつでも元に戻せます。",
+            "prompt_one": "{{count}} 件のチャットが herdr TUI にあります",
+            "prompt_other": "{{count}} 件のチャットが herdr TUI にあります",
+            "askTitle_one": "{{count}} 件のチャットを Herdr Core に移しますか？",
+            "askTitle_other": "{{count}} 件のチャットを Herdr Core に移しますか？"
         },
         "empty": {
             "connecting": "接続中…",
@@ -7132,8 +7221,8 @@
             "tooOld": "ここでエージェントを使うには、そのコンピュータの Alma をアップデートしてください。",
             "offline": "herdr が起動していません",
             "offlineDetail": "そのコンピュータで herdr を起動すると、エージェントがここに表示されます。",
-            "noWorkspaces": "ワークスペースがありません",
-            "noWorkspacesDetail": "作成すると、フォルダでエージェントを実行できます。"
+            "noWorkspaces": "ワークスペースがまだありません",
+            "noWorkspacesDetail": "まずフォルダのワークスペースを作成してから、その中でエージェントを起動します。"
         },
         "status": {
             "blocked": "入力待ち",
@@ -7177,7 +7266,7 @@
             "nothingWorking": "作業中のエージェントはありません",
             "nothingWorkingDetail": "ターンを実行中のエージェントがここに表示されます。",
             "noAgents": "エージェントはまだありません",
-            "noAgentsDetail": "サイドバー上部の新規ボタンから始めましょう。"
+            "noAgentsDetail": "サイドバー上部の新規ボタンから、ワークスペース内でエージェントを起動します。"
         },
         "remoteBrowser": {
             "title": "リモートブラウザ",
@@ -7345,6 +7434,7 @@
             "sentWhileWorking": "作業中に送信",
             "quote": "引用",
             "recap": "振り返り",
+            "recapAsk": "元の依頼：{{ask}}",
             "teammateMessage": "@{{name}} からのメッセージ",
             "thinking": "思考",
             "thought": "思考済み",
@@ -7383,7 +7473,8 @@
             "suggestionHint": "クリックで送信、右クリックで編集してから送信。",
             "interruptHint": "{{keys}} でエージェントを止めて送信",
             "blocked": "{{name}} が操作の確認を待っています。先に上で答えてください。",
-            "blockedScreen": "{{name}} はターミナルで選択を待っています。先にそちらで答えてください。"
+            "blockedScreen": "{{name}} はターミナルで選択を待っています。先にそちらで答えてください。",
+            "openElsewhere": "この会話は別のアプリ（そのコンピューターの ChatGPT など）で開かれているため、Codex はここから書き込めません。そちらで閉じてから、もう一度送信してください。"
         },
         "annotate": {
             "action": "注釈",
@@ -8132,7 +8223,10 @@
             "title": "確認",
             "raise": "予算を追加",
             "end": "ここまで",
-            "onceMore": "もう一度"
+            "onceMore": "もう一度",
+            "own": "自分の言葉で答える…",
+            "other": "その他…",
+            "close": "チャットで回答済み"
         },
         "feed": {
             "more": "以前の {{n}} 件",
@@ -8187,6 +8281,7 @@
             "open": "戦場を開く",
             "round": "ラウンド {{n}}/{{of}}",
             "asks": "確認 {{n}}",
+            "member": "{{name}} が確認待ち",
             "commander": "指揮官"
         },
         "dock": {
@@ -8229,6 +8324,7 @@
             "botsWithNew": "ボット（新着 {{count}}）",
             "rooms": "ルーム",
             "newRoom": "新しいルーム",
+            "resetOrder": "元の順序に戻す",
             "newRoomWith": "@{{slug}} と新しいルーム",
             "viewBubbles": "DM を吹き出しで表示",
             "viewChat": "DM を通常のチャット表示にする"

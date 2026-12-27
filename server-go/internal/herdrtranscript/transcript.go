@@ -209,6 +209,12 @@ func (t *Transcript) ReadHead(want int) (items []*Item, err error) {
 	return t.readHead(want, readHeadMaxBytes)
 }
 
+// ReadHeadMax is readHead(want, maxBytes): ReadHead with its own limit.
+func (t *Transcript) ReadHeadMax(want int, maxBytes int64) (items []*Item, err error) {
+	defer guard(&err)
+	return t.readHead(want, maxBytes)
+}
+
 func (t *Transcript) readHead(want int, maxBytes int64) ([]*Item, error) {
 	f, err := os.Open(t.Path)
 	if err != nil {
@@ -755,7 +761,7 @@ func (p *parser) done() []*Item {
 
 // setResult writes a call's result the way all three parsers do.
 func setResult(tool *Tool, text string, images []Image, isError any) {
-	tool.set("result", orUndef(truncate(text, 6000)))
+	tool.set("result", orUndef(truncateResult(text, 6000)))
 	if len(images) > 0 {
 		tool.set("result_images", images)
 	} else {

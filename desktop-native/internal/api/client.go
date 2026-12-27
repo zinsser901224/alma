@@ -26,6 +26,10 @@ type Client struct {
 	// big reads are revalidated (revalidate.go).
 	Remote bool
 
+	// repo is the repository inside a workspace its git calls are for
+	// (InRepo), "" for the workspace folder.
+	repo string
+
 	reval *revalidateCache // shared by copies of the Client (y1.go)
 }
 
@@ -87,6 +91,7 @@ func (c *Client) doReq(ctx context.Context, method, path string, body, out any, 
 	if c == nil {
 		return fmt.Errorf("alma api: not connected (%s %s)", method, path)
 	}
+	path = c.inRepoPath(path)
 	var rd io.Reader
 	ctype := "application/json"
 	if rb, ok := body.(rawBody); ok {
@@ -509,6 +514,16 @@ type ThreadSearchResult struct {
 	Thread
 	MatchCount int       `json:"matchCount"`
 	Messages   []Message `json:"messages"`
+
+	// Hits are up to five of the matched messages, best first; empty for a
+	// thread found by its title alone.
+	Hits []ThreadSearchHit `json:"hits"`
+}
+
+// ThreadSearchHit is one matched message and the words around the match.
+type ThreadSearchHit struct {
+	MessageID string `json:"messageId"`
+	Snippet   string `json:"snippet"`
 }
 
 // SearchThreads is chatApiClient.searchThreads: the threads whose
@@ -519,7 +534,7 @@ func (c *Client) SearchThreads(ctx context.Context, q string) ([]ThreadSearchRes
 		return nil, nil
 	}
 	var out []ThreadSearchResult
-	return out, c.do(ctx, http.MethodGet, "/api/search/threads?q="+url.QueryEscape(q), nil, &out)
+	return out, c.do(ctx, http.MethodGet, "/api/search/threads?hits=5&q="+url.QueryEscape(q), nil, &out)
 }
 
 // FsEntry is a folder GET /api/fs/browse lists.

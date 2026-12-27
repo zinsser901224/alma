@@ -41,7 +41,7 @@ Legion is a standing roster of agents. Each has a name, a role and a record. A f
 
 ![A squad: its members, formation, standing orders and objectives](/legion/en-squad.png)
 
-Click **Legion**, choose the project, and click **Assemble**. Alma looks at the project's folders, the agents you have installed and how its tests run, and puts a squad together. To do it yourself, choose **Start blank**. The **+** beside the squad's name makes another one.
+Click **Legion**, choose the project, and click **Assemble**. The folder of an agents' workspace can be chosen too: Alma adds it as a project. Alma looks at the project's folders, the agents you have installed and how its tests run, and puts a squad together. To do it yourself, choose **Start blank**. The **+** beside the squad's name makes another one.
 
 There are four roles:
 
@@ -61,7 +61,7 @@ The **formation** is how they work together:
 | Race | Every engineer does the same task and the reviewer keeps the best | Hard problems with no clear answer |
 | Cover | One step, one check | Changes that must not go wrong |
 
-**Standing orders** are the rules for every operation: the budget, the time limit, a worktree for each member, never pushing to main. **Objectives** are the commands that decide whether the work is done, such as `go test ./...`.
+**Standing orders** are the rules for every operation: the budget ($20 for a new squad), the time limit, a worktree for each member, never pushing to main. Every member gets them with its task and the commander has them in front of it for the whole operation. Change them while a squad is out and it is told at once. **Objectives** are the commands that decide whether the work is done, such as `go test ./...`.
 
 In the **Barracks**, click a member to change its name, role, agent or model. Names can be in any language.
 
@@ -71,17 +71,19 @@ Click **Deploy** at the top right and write the task. First comes the **briefing
 
 ![The briefing: the map, a plan in three rounds, and one conflict](/legion/en-briefing.png)
 
-Once the scout has read the code, the commander shows its plan: the rounds, who does what, and roughly how long it takes and what it costs. When two members would change the same file, it is listed as a conflict and you decide who gets it. Click **Go** when you agree. Until then nobody but the scout does anything.
+Once the scout has read the code, the commander shows its plan: the rounds, who does what, and roughly how long it takes and what it costs. When two members would change the same file, it is listed as a conflict and you decide who gets it. Until you click **Go**, nobody but the scout does anything; the squad bar says **To confirm** as long as the plan waits for you. You click it once: when the plan changes during the battle, the rounds that have started stay and the commander carries on with the new plan.
 
 ### During the battle
 
 ![The battle: rounds, the map, each member's state, and a question waiting for you](/legion/en-battle.png)
 
 - Each area on the map is a folder. A dashed one is being worked on, a filled one is done and its tests pass.
-- Members' questions show up here. Click an answer; there is no need to look for their chat.
+- Questions from the squad come first, above the map. Click an answer or write your own; there is no need to look for a chat. If you already answered in the chat, close the question with **×**.
+- When a member's own agent waits for you, to approve a command for example, the button in the squad bar takes you straight to that chat.
 - Click a member to open its chat, give it an order, swap it, send reinforcement or withdraw it. The field at the bottom writes to the commander.
 - **Pause all** stops everyone. **End** closes the operation.
-- When the cost goes over the budget, the squad stops and asks you.
+- When the cost goes over the budget, the squad stops and asks you. Raise the budget there or in the standing orders and it carries on.
+- When nobody is at work and the operation is not over, Alma reminds the commander after three minutes. If it still does not carry on, you get a message.
 
 A member that finishes or gets stuck reports to the commander. In the chat such a report is a small pill, for example "Bolt: the export button · Done". Click it to read what it says.
 

@@ -24,6 +24,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -41,6 +43,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -132,6 +135,8 @@ import me.yetone.alma.chat.LocalLightbox
 import me.yetone.alma.design.*
 import me.yetone.alma.design.rememberAmbient
 import me.yetone.alma.design.rememberSheetState
+import me.yetone.alma.design.SettledPart
+import me.yetone.alma.design.settlesHeight
 import me.yetone.alma.personal.personalGlass
 import me.yetone.alma.support.Haptics
 import me.yetone.alma.support.JsonValue
@@ -141,6 +146,10 @@ import me.yetone.alma.chat.ComposerHistory
 import me.yetone.alma.chat.ComposerMarks
 import me.yetone.alma.chat.ComposerMoreButton
 import me.yetone.alma.chat.ComposerTools
+import me.yetone.alma.chat.FieldSelection
+import me.yetone.alma.chat.PickerRow
+import me.yetone.alma.chat.PickerSectionHeader
+import me.yetone.alma.chat.PromptInfo
 import me.yetone.alma.chat.aboveTools
 import me.yetone.alma.chat.historySwipe
 import me.yetone.alma.chat.ReplyStrip
@@ -149,6 +158,7 @@ import me.yetone.alma.markdown.LocalTextMarker
 import me.yetone.alma.markdown.TextMarker
 import me.yetone.alma.support.L10n
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import java.util.UUID
 import kotlin.math.abs
 
@@ -752,6 +762,11 @@ private fun AgentChatView(
     val model = remember(pane.id) { agents.chatModel(pane.id) }
     val greetings = remember(model) { Christmas.GreetingScan() }
     val greeted = remember(model) { { greetings.find(model.items, model.sending).said } }
+    /** The transcript's way to its end; what lands on a row over it asks how
+     *  far that one still goes. */
+    val glide = remember(model) { AgentEndGlide() }
+    // What the queue let go of and the transcript still doesn't have.
+    LaunchedEffect(model, model.unsettled) { model.settleQueued() }
     val computer = LocalHerdrComputer.current
     // Leads (docs/lead.md): the threads this chat leads, who led it, where
     // it was handed off; asked of the computer the pane is on.
@@ -779,8 +794,12 @@ private fun AgentChatView(
     }
     /** Hardware keys reach the chat with nothing else focused. */
     val keyFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
-    LaunchedEffect(find.open) { if (!find.open) runCatching { keyFocus.requestFocus() } }
+    // Not of a chat just started, whose composer goes on with the keyboard up.
+    var typedOn by remember { mutableStateOf(ComposerFocus.isFor(pane.id)) }
+    LaunchedEffect(find.open) {
+        if (!find.open && !typedOn) runCatching { keyFocus.requestFocus() }
+        typedOn = false
+    }
     val folded by animateFloatAsState(if (find.open) 0f else 1f, Motion.snappy(), label = "find-fold")
     val pageScope = rememberCoroutineScope()
     var composerFocus by remember { mutableIntStateOf(0) }
@@ -805,7 +824,7 @@ private fun AgentChatView(
                     HerdrSendOutcome.of(e)
                 }
                 if (outcome is HerdrSendOutcome.NotSent) {
-                    model.unsend(shown)
+                    model.unsend(shown, back = true)
                     Haptics.notify(Haptics.Notify.Error)
                     AgentUnsent.giveBack(agents.pairingId, latestPane.id, AgentUnsent.Message(text, reason = outcome.reason))
                 } else {
@@ -900,7 +919,7 @@ private fun AgentChatView(
                 if (outcome is HerdrSendOutcome.NotSent) {
                     // The chat went back to before it: the message waits in
                     // the field (before anything typed since), to send again.
-                    model.unsend(shown)
+                    model.unsend(shown, back = true)
                     Haptics.notify(Haptics.Notify.Error)
                     AgentUnsent.giveBack(agents.pairingId, p.id, AgentUnsent.Message(message, reason = outcome.reason, focuses = true))
                 } else {
@@ -968,7 +987,7 @@ private fun AgentChatView(
     fun stop() {
         Haptics.impact(Haptics.Impact.Light)
         stopping = true
-        val sent = model.items.filter { it.kind == HerdrChatItem.Kind.User }.takeLast(6).mapNotNull { it.text } + model.queued.map { it.text }
+        val sent = model.items.filter { it.kind == HerdrChatItem.Kind.User }.takeLast(6).mapNotNull { it.text } + model.waiting.map { it.text }
         stopRun.value?.cancel()
         stopRun.value = pageScope.launch {
             // Counted from the tap, not from the last answer of a slow link:
@@ -1247,7 +1266,7 @@ private fun AgentChatView(
      *  there started an earlier turn. */
     val turnStart: java.time.Instant? =
         if (statusLine?.elapsed != null && elapsedFrom != null) elapsedFrom
-        else model.items.lastOrNull { it.kind == HerdrChatItem.Kind.User && !it.queued }?.time
+        else model.turnAsked
 
     /** What the agent is doing right now: its last tool call while that
      *  call runs. The pane's terminal title is the session's name, which
@@ -1359,7 +1378,7 @@ private fun AgentChatView(
                     if (showsWorking || !model.turns.isNullOrEmpty()) Spinner()
                     else ContentUnavailable("No conversation yet", "bubble.left.and.text.bubble.right", "Send ${pane.agentName} a message to start.")
                 }
-            else -> CompositionLocalProvider(LocalSendFlight provides model.flight, LocalHerdrSendPrompt provides sendPrompt, LocalOpenHerdrSubagent provides openSubagentById, LocalHerdrRewind provides if (canRewind) ({ id: String -> openRewind(id) }) else null, LocalHerdrResend provides resendActions, LocalHerdrBranch provides branchActions) {
+            else -> CompositionLocalProvider(LocalSendFlight provides model.flight, LocalBubbleHandover provides model.handover, LocalHerdrSendPrompt provides sendPrompt, LocalOpenHerdrSubagent provides openSubagentById, LocalHerdrRewind provides if (canRewind) ({ id: String -> openRewind(id) }) else null, LocalHerdrResend provides resendActions, LocalHerdrBranch provides branchActions) {
                 AgentTranscript(
                     app, model, restart, sentCount, ripple, top, insetDp, working = showsWorking || pane.agentStatus == AgentStatus.Blocked,
                     onQuote = { q ->
@@ -1370,6 +1389,7 @@ private fun AgentChatView(
                     greetings = greetings,
                     onBlur = { runCatching { keyFocus.requestFocus() } },
                     endArrow = endArrow,
+                    glide = glide,
                 )
             }
         }
@@ -1378,6 +1398,7 @@ private fun AgentChatView(
         GoalLoopChipSlot(goalLoop, agents.goalLoopSkew, Modifier.align(Alignment.TopCenter).padding(top = barBottom - 2.dp), onClick = onGoalLoop)
 
         // Glass that floats over the transcript, as in Alma's own chats.
+        val composerPart = remember { SettledPart() }
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 // Measured outside the safe-area padding: the transcript's
@@ -1386,7 +1407,7 @@ private fun AgentChatView(
                 .iosBottomSafeArea().imePadding()
                 // Kept to the bottom while it shrinks: top-aligned, a closing list
                 // lifted the tray and composer off the bottom edge for a moment.
-                .animateContentSize(Motion.settleSize, alignment = Alignment.BottomCenter),
+                .settlesHeight(LocalReduceMotion.current, of = composerPart),
         ) {
             AnimatedVisibility(find.open, enter = fadeIn(Motion.snappy()), exit = fadeOut(Motion.snappy())) {
                 AgentFindBar(find, model.hasOlder)
@@ -1397,12 +1418,34 @@ private fun AgentChatView(
             // A phone's keyboard is up: what floats over the composer folds
             // away so the transcript keeps some room (X: @Orz_C). As iOS.
             val keyboardCrowds = WindowInsets.isImeVisible && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
-            Column(Modifier.foldedAway(find.open, folded), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AnimatedVisibility(model.queued.isNotEmpty(), enter = floatUpEnter(), exit = floatUpExit()) {
-                AgentQueuedStack(model.queued, if (pane.agent == "claude") ({
-                    runCatching { agents.sendKeys(pane, AgentQueued.sendNowKeys) }.onFailure { Haptics.notify(Haptics.Notify.Error) }
-                }) else null)
+            Column(Modifier.foldedAway(find.open, folded)) {
+            val chips = model.chips
+            val waits = remember(model) { LastChips() }
+            if (chips.isNotEmpty()) waits.keep(chips, AgentQueued.sendNowKeys(pane.agent, model.queued))
+            // One in the queue again can go out of it again.
+            SideEffect { chips.forEach { model.handover.forget(it.key) } }
+            CompositionLocalProvider(LocalSendFlight provides model.flight, LocalBubbleHandover provides model.handover) {
+                // Going, it gives up its room at once, the space under it
+                // too: the band closes over it rather than after it.
+                val going = chips.isEmpty()
+                AnimatedVisibility(
+                    !going,
+                    Modifier.layout { m, c ->
+                        val p = m.measure(c)
+                        layout(p.width, if (going) 0 else p.height) { p.place(0, if (going) -p.height else 0) }
+                    },
+                    // A bubble that comes in from the chat lands where the
+                    // stack is; floating up under it, it had that one dip.
+                    // With motion reduced one stands in for the other at once.
+                    enter = if (LocalReduceMotion.current) EnterTransition.None else if (chips.any { model.flight.hides(it.key) || model.handover.hides(BubbleHandover.Spot(BubbleHandover.Place.Queue, it.key)) }) fadeIn(Motion.snappy()) else floatUpEnter(),
+                    exit = if (LocalReduceMotion.current) ExitTransition.None else floatUpExit(),
+                ) {
+                    Box(Modifier.padding(bottom = 8.dp)) { AgentQueuedStack(waits.chips, waits.sendNow?.let { keys -> {
+                        runCatching { agents.sendKeys(pane, keys) }.onFailure { Haptics.notify(Haptics.Notify.Error) }
+                    } }) }
+                }
             }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             var lastTodoPlan by remember(pane.id) { mutableStateOf(plan) }
             if (plan != null) lastTodoPlan = plan
             AnimatedVisibility(
@@ -1441,7 +1484,11 @@ private fun AgentChatView(
             AnimatedVisibility(showsSnoozeRecovery, enter = floatUpEnter(), exit = floatUpExit()) {
                 AgentSnoozeRecoveryBar(pane, agents, model)
             }
-            AnimatedVisibility(showsBanner, enter = floatUpEnter(), exit = floatUpExit()) {
+            // Measured after everything under it: a question with many choices
+            // took the height first, and with the keyboard up the composer was
+            // left one line, its placeholder over its buttons. The card has
+            // what is left, and scrolls inside.
+            AnimatedVisibility(showsBanner, Modifier.weight(1f, fill = false), enter = floatUpEnter(), exit = floatUpExit()) {
                 AgentPromptBanner(
                     agents, pane, notSent,
                     pending = pendingCalls,
@@ -1456,6 +1503,7 @@ private fun AgentChatView(
                     onChat = { composerFocus += 1 },
                     pageScope = pageScope,
                     optionKey = optionKey,
+                    ceiling = top + 12.dp,
                 )
             }
             AnimatedVisibility(showsTray, enter = floatUpEnter(), exit = floatUpExit()) {
@@ -1529,14 +1577,18 @@ private fun AgentChatView(
                 val u = items.indexOfLast { it.kind == HerdrChatItem.Kind.User }
                 if (a < 0 || u > a) null else items[a].text
             }
+            // What is offered answers the turn before a message on its way:
+            // the box is empty the moment that goes, and the offers came back
+            // under it and pushed the page up for as long as the send took.
+            val onItsWay = model.sending.isNotEmpty() || model.chips.isNotEmpty()
             // Its top centre is where a send's wave leaves from.
             Box(Modifier.fillMaxWidth().sendRippleSource(ripple)) {
                 AgentComposer(
-                    agents, pane, model, lightbox,
+                    agents, pane, model, lightbox, composerPart,
                     offline = !agents.connected,
-                    placeholder = if (lead.links?.lead?.active == true) me.yetone.alma.lead.LeadL.placeholder else "Message ${pane.agent?.let { capitalized(it) } ?: "agent"}",
-                    replies = if (turnBusy) emptyList() else AgentReplies.chips(suggestion, turnReplies?.takeIf { it.first == lastTurnKey }?.second.orEmpty()),
-                    ships = pane.agent != null && pane.agentStatus != AgentStatus.Working && pane.agentStatus != AgentStatus.Blocked && lastReply != null,
+                    placeholder = if (lead.links?.lead?.active == true) me.yetone.alma.lead.LeadL.placeholder else "Message ${HerdrAccount.named(pane.agent?.let { capitalized(it) } ?: "agent", pane.accountName)}",
+                    replies = if (turnBusy || onItsWay) emptyList() else AgentReplies.chips(suggestion, turnReplies?.takeIf { it.first == lastTurnKey }?.second.orEmpty()),
+                    ships = app.settings.shows(Feature.Ship) && !onItsWay && pane.agent != null && pane.agentStatus != AgentStatus.Working && pane.agentStatus != AgentStatus.Blocked && lastReply != null,
                     focusRequest = composerFocus,
                     restoredPrompt = restoredPrompt,
                     quotes = quotes,
@@ -1559,15 +1611,28 @@ private fun AgentChatView(
                 }
             }
             }
+            }
         }
 
         ChristmasSnow(greeted)
 
         // A send's words, on their way from the field to their bubble:
         // over the composer too, which they leave from.
-        SendFlightLayer(model.flight, SendFlightBubble(14.dp, 10.dp, Theme.Radius.bubble, Theme.Bubble.user)) { words ->
-            LinkedText(words, IosFont.message, Theme.Bubble.userText)
+        // Or to the queue, when others wait there already.
+        val joins = model.flight.key?.let { it in model.asChip } == true
+        SendFlightLayer(
+            model.flight,
+            if (joins) queuedFlightBubble() else SendFlightBubble(14.dp, 10.dp, Theme.Radius.bubble, Theme.Bubble.user),
+            toCome = { if (joins) 0f else glide.toCome() },
+        ) { words, lineHeight ->
+            if (joins) androidx.compose.material3.Text(
+                words, style = IosFont.subheadline.copy(lineHeight = lineHeight), color = Theme.Text.secondary,
+                maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
+            else LinkedText(words, IosFont.message, Theme.Bubble.userText)
         }
+        // A message on its way between the chat and the queue.
+        BubbleHandoverLayer(model.handover, toCome = { glide.toCome() })
     }
     bubbles?.let { start ->
         BubbleWrapSheet(pane.agentName, pane.agentStatus, showsWorking, statusLine?.text ?: activity, start, needsYou = showsBanner) { bubbles = null }
@@ -1602,6 +1667,7 @@ private fun AgentTranscript(
     /** A tap on the conversation let go of the keyboard. */
     onBlur: () -> Unit = {},
     endArrow: AgentEndArrow = remember { AgentEndArrow() },
+    glide: AgentEndGlide = remember { AgentEndGlide() },
 ) {
     val list = rememberLazyListState()
     val arrival = LocalArrival.current
@@ -1621,9 +1687,14 @@ private fun AgentTranscript(
         if (last.index < info.totalItemsCount - 1) return Float.MAX_VALUE
         return (last.offset + last.size - (info.viewportEndOffset - info.afterContentPadding)).toFloat()
     }
-    val atBottom by remember { derivedStateOf { endGap() <= slackPx } }
+    glide.gap = { endGap() }
+    glide.waits = { model.handover.run { returning?.let { end(it) == null } == true } }
+    val atBottom by remember { derivedStateOf { glide.on || endGap() <= slackPx } }
 
     val groups = remember(model.items) { AgentChatGroup.grouping(model.items) }
+    // Sent from here and in neither the transcript nor the queue yet.
+    val sending = model.chatSending
+    val rows = remember(groups, sending, model.sentAs) { AgentRow.rows(groups, sending, model.sentAs) }
     val settledStepSig = remember(groups, working, model.paneID) {
         val trailingId = if (working) groups.lastOrNull()?.id else null
         var count = 0
@@ -1659,18 +1730,18 @@ private fun AgentTranscript(
     var turnOpeners by remember { mutableStateOf(emptySet<String>()) }
     var sendingSeen by remember { mutableStateOf(emptySet<String>()) }
     val latestWorking by rememberUpdatedState(working)
-    val sendingIDs = model.sending.map { it.id }.toSet()
+    val sendingIDs = sending.map { it.id }.toSet()
     LaunchedEffect(sendingIDs) {
         val fresh = sendingIDs - sendingSeen
         turnOpeners = turnOpeners.intersect(sendingIDs) + (if (latestWorking) emptySet() else fresh)
         sendingSeen = sendingIDs
     }
-    val turn = remember(model.items, model.sending, turnOpeners) { AgentChatGroup.turn(model.items, model.sending, turnOpeners) }
+    val turn = remember(model.items, sending, turnOpeners) { AgentChatGroup.turn(model.items, sending, turnOpeners) }
     val ends = remember(turn, working) { AgentTurnEnd.ends(turn, working) }
     val turnUsers = remember(turn) { AgentTurnEnd.turnUsers(turn) }
     val held = remember(turn, working) { AgentChatGroup.held(turn, working) }
     val liveThoughtID = remember(turn, working) { if (working && turn.lastOrNull()?.kind == HerdrChatItem.Kind.Thinking) turn.lastOrNull()?.id else null }
-    val lastIndex = maxOf(0, groups.size + model.sending.size - 1 + (if (model.hasOlder) 1 else 0))
+    val lastIndex = maxOf(0, rows.size - 1 + (if (model.hasOlder) 1 else 0))
 
     /** Pins the end, then again without animation while rows that just
      *  appeared measured taller than first laid out. */
@@ -1712,17 +1783,22 @@ private fun AgentTranscript(
     // composed and measured only to be replaced in the same frame
     // (postmortem/422).
     SideEffect {
-        if (following && groups.isNotEmpty() && list.layoutInfo.totalItemsCount == 0) list.requestScrollToItem(lastIndex, Int.MAX_VALUE / 2)
+        if (following && rows.isNotEmpty() && list.layoutInfo.totalItemsCount == 0) list.requestScrollToItem(lastIndex, Int.MAX_VALUE / 2)
     }
-    // The end stays in view while following, as rows arrive and grow. (The
-    // keyboard's frames are pinned where the list is laid out, below.)
-    PinEndOnChange(list, model.items, model.sending, following) { if (following && model.items.isNotEmpty()) lastIndex else null }
+    // The end stays in view while following, as rows arrive and grow: the
+    // page glides to a row that came ([AgentEndGlide]) and is pinned to one
+    // that grew. (The keyboard's frames are pinned where the list is laid
+    // out, below.)
+    PinEndOnChange(list, rows, following) {
+        val still = reduceMotion || arrival.share < 1f
+        if (glide.settled(rows, list, still, scope, { following })) lastIndex else null
+    }
     // Rows grow after they first lay out (markdown, images fetched from the
     // Mac): while following, any gap that opens at the end is closed, as
     // iOS's bottom-anchored scroll view does.
     LaunchedEffect(list) {
-        snapshotFlow { endGap() }.collect { gap ->
-            if (following && !list.isScrollInProgress && gap > with(density) { 1.dp.toPx() } && list.layoutInfo.totalItemsCount > 0) {
+        snapshotFlow { if (glide.on) 0f else endGap() }.collect { gap ->
+            if (following && !glide.on && !list.isScrollInProgress && gap > with(density) { 1.dp.toPx() } && list.layoutInfo.totalItemsCount > 0) {
                 list.scrollToItem(list.layoutInfo.totalItemsCount - 1, Int.MAX_VALUE / 2)
             }
         }
@@ -1732,7 +1808,7 @@ private fun AgentTranscript(
     LaunchedEffect(sentCount) {
         if (sentCount == 0) return@LaunchedEffect
         following = true
-        scrollToEnd()
+        if (reduceMotion) scrollToEnd() else glide.toEnd(list, scope) { following }
     }
 
     /** The list row of the group holding item [id], if listed. */
@@ -1871,7 +1947,7 @@ private fun AgentTranscript(
     suspend fun loadOlderHolding(): Boolean {
         val backend = app.backend(computer) ?: return false
         val anchor = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key != "older" }
-        val anchorItem = anchor?.key as? String
+        val anchorItem = rows.firstOrNull { it.key == anchor?.key }?.group?.id
         model.loadOlder(backend)
         if (anchor == null || anchorItem == null) return true
         val i = AgentChatGroup.grouping(model.items).indexOfFirst { g -> g.items.any { it.id == anchorItem } }
@@ -1966,7 +2042,7 @@ private fun AgentTranscript(
     ) {
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize().pinsEndOnInset(list, inset) { following }.then(if (holdsWidget) Modifier else Modifier.glassSource()).sendRipple(ripple).touchRipple().interactiveKeyboardDismiss()
+            modifier = Modifier.fillMaxSize().pinsEndOnInset(list, inset, { glide.rising }) { following }.then(if (holdsWidget) Modifier else Modifier.glassSource()).sendRipple(ripple).touchRipple().rowsGoingOut(model.handover) { glide.toCome() }.interactiveKeyboardDismiss()
                 // A mouse wheel or trackpad scroll upward disengages auto-follow
                 // on the first notch without emitting DragInteraction.Start.
                 .pointerInput(list) {
@@ -1989,7 +2065,7 @@ private fun AgentTranscript(
                     }
                 }
             }.arrivesFromEnd(),
-            contentPadding = remember(top, inset) { InsetPadding(Theme.Spacing.gutter, top + 12.dp) { inset() + 11.dp } },
+            contentPadding = remember(top, inset, glide, density) { InsetPadding(Theme.Spacing.gutter, top + 12.dp) { inset() + 11.dp + with(density) { glide.room.toDp() } } },
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // The page's first frame is its bars; the rows come with the slide.
@@ -2004,7 +2080,7 @@ private fun AgentTranscript(
                             // streaming in at the end don't pull it away.
                             following = false
                             val anchor = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key != "older" }
-                            val anchorItem = groups.firstOrNull { it.id == anchor?.key }?.items?.firstOrNull()?.id
+                            val anchorItem = rows.firstOrNull { it.key == anchor?.key }?.group?.items?.firstOrNull()?.id
                             scope.launch {
                                 model.loadOlder(backend)
                                 if (anchor == null || anchorItem == null) return@launch
@@ -2021,7 +2097,10 @@ private fun AgentTranscript(
             }
             // Tool calls and thinking between two messages fold into one line.
             // Rows of a kind reuse each other's nodes as they scroll in.
-            items(groups, key = { it.id }, contentType = { if (it.isSteps) "steps" else it.items[0].kind.name }) { group ->
+            // One sent from here is listed once, before and after the
+            // transcript has it: its row stays as it is and nothing moves.
+            items(rows, key = { it.key }, contentType = { if (it.group.isSteps) "steps" else it.group.items[0].kind.name }) { row ->
+                val group = row.group
                 val marked = citeMark?.takeIf { c -> markedRow != null && group.items.any { it.id == markedRow } }
                 val citeMarks: TextMarker? = remember(marked, markColor) { marked?.let { c -> citeMarker(c, markColor) { markLevel } } }
                 // Only what was said and what the agent answered is searched.
@@ -2035,8 +2114,15 @@ private fun AgentTranscript(
                         else -> TextMarker { t -> citeMarks.marks(t).ifEmpty { findMarks.marks(t) } }
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    CompositionLocalProvider(LocalTextMarker provides marker) {
+                // Words flown in land as they stay, and those from the queue
+                // come as a bubble: no fade under them. The page's glide moves
+                // the rows, never the list itself.
+                val brought = !row.sending || model.flight.key == row.key || model.handover.hides(BubbleHandover.Spot(BubbleHandover.Place.Chat, row.key))
+                Column(
+                    if (row.fromHere) Modifier.animateItem(fadeInSpec = if (brought) null else Motion.snappy(), placementSpec = null, fadeOutSpec = null) else Modifier,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    CompositionLocalProvider(LocalTextMarker provides marker, LocalAgentRowKey provides row.key) {
                         val hit = flashedRow != null && group.items.any { it.id == flashedRow }
                         Box(Modifier.impactFrame(if (hit) impactToken else null, cornerRadius = 16.dp)) {
                             AgentChatGroupView(
@@ -2046,20 +2132,11 @@ private fun AgentTranscript(
                             )
                         }
                     }
+                    if (row.sending) return@Column
                     if (group.id == stockingRow) ChristmasGreetingStocking()
                     ends[group.id]?.let { AgentTurnFooter(it) }
                     recapRows[group.id]?.let { AgentChatItemView(it.asItem()) }
                     RestartLine(restart, group)
-                }
-            }
-            // Sent from here and not in the transcript yet. It moves in, but
-            // goes in the frame the real message takes its place: fading it
-            // out drew the message twice and slid the chat about.
-            items(model.sending, key = { it.id }, contentType = { "sending" }) { item ->
-                // Words flown in land as they stay: no fade under them.
-                val flown = model.flight.key == item.id
-                Box(Modifier.animateItem(fadeInSpec = if (flown) null else Motion.snappy(), placementSpec = Motion.snappyOffset, fadeOutSpec = null)) {
-                    AgentChatItemView(item)
                 }
             }
         }
@@ -2073,15 +2150,15 @@ private fun AgentTranscript(
         val backend = app.backend(computer) ?: return@LaunchedEffect
         model.loadTurns(backend)
     }
-    val railMarks = remember(model.turns, model.items, model.sending) { AgentRail.marks(model.turns, model.items, model.sending) }
+    val railMarks = remember(model.turns, model.items, sending) { AgentRail.marks(model.turns, model.items, sending) }
     /** The list row of a sent message: its own group, or its row among
      *  those being sent; null while it's on a page not loaded. Read from
      *  the model as it is now, for a jump that loads pages on the way. */
-    fun railRow(id: String): Int? = AgentRail.rows(AgentChatGroup.grouping(model.items), model.sending, model.hasOlder)[id]
+    fun railRow(id: String): Int? = AgentRail.rows(AgentChatGroup.grouping(model.items), model.chatSending, model.hasOlder)[id]
     // The mark being read looks its rows up here, in the rows as they are
     // composed: grouped anew for every mark, on every frame of a scroll, the
     // transcript was a quarter of the main thread (X: @Orz_C, postmortem/411).
-    val composedRows = remember(groups, model.sending, model.hasOlder) { AgentRail.rows(groups, model.sending, model.hasOlder) }
+    val composedRows = remember(groups, sending, model.hasOlder) { AgentRail.rows(groups, sending, model.hasOlder) }
     val railCurrent = me.yetone.alma.chat.rememberTurnRailCurrent(list, railMarks, rowOf = { composedRows[it] })
     var railJumpJob by remember(model.paneID) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     me.yetone.alma.chat.TurnRail(
@@ -2739,6 +2816,9 @@ internal fun AgentPromptBanner(
     pageScope: kotlinx.coroutines.CoroutineScope = rememberCoroutineScope(),
     /** Set while shown: picks an option by its number (⌘1–⌘3). */
     optionKey: MutableState<((String) -> Boolean)?>? = null,
+    /** How far down from the page's top the header reaches: the card stops
+     *  short of it, and scrolls. */
+    ceiling: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val scope = rememberCoroutineScope()
     /** The question as read off the screen. */
@@ -2787,7 +2867,12 @@ internal fun AgentPromptBanner(
     LaunchedEffect(imeUp, editing) {
         if (editing == null) imeSeen = false
         else if (imeUp) imeSeen = true
-        else if (imeSeen) stopEditing()
+        else if (imeSeen) {
+            // The row tapped again while the keyboard was still going: it
+            // comes straight back, and this wait ends with it.
+            delay(250)
+            stopEditing()
+        }
     }
 
     /** The screen, or a failure a few seconds on: a read stuck behind a
@@ -3076,12 +3161,13 @@ internal fun AgentPromptBanner(
         lastQuestion = q
     }
 
-    Column(
+    PromptCardLayout(
+        spacing = 10.dp,
+        ceiling = ceiling,
         Modifier.padding(horizontal = Theme.Spacing.gutter).fillMaxWidth()
             .floatingChrome(RoundedCornerShape(24.dp))
             .padding(14.dp)
             .animateContentSize(Motion.settleSize, alignment = Alignment.BottomCenter),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AgentStatusDot(AgentStatus.Blocked)
@@ -3167,9 +3253,12 @@ internal fun AgentPromptBanner(
         // that row alone: with every choice and the context still there, the
         // keyboard covered the rows below it and the Submit button.
         val edit = PendingEdit.of(pending)
-        if (editing == null) {
-            if (edit != null) EditPreview(edit)
-            else prompt?.context?.let { PromptContextView(it) { showScreen = true } }
+        val context = prompt?.context
+        if (editing == null && (edit != null || context != null)) {
+            Box(Modifier.layoutId(PromptCardScrolls.About).fillMaxWidth().verticalScroll(remember(prompt?.question) { ScrollState(0) })) {
+                if (edit != null) EditPreview(edit)
+                else if (context != null) PromptContextView(context) { showScreen = true }
+            }
         }
         val p = prompt
         if (optionKey != null) {
@@ -3186,89 +3275,94 @@ internal fun AgentPromptBanner(
             DisposableEffect(optionKey) { onDispose { optionKey.value = null } }
         }
         if (p != null) {
-            p.options.forEachIndexed { index, option ->
-                if (editing != null && editing != option.number) return@forEachIndexed
-                key(option.id) {
-                    val appear = remember { MutableTransitionState(false) }.apply { targetState = true }
-                    val px = with(LocalDensity.current) { 8.dp.roundToPx() }
-                    // 25ms a row, capped after a dozen: a long list doesn't keep
-                    // its last rows waiting.
-                    val wait = 25 * minOf(index, 12)
-                    AnimatedVisibility(
-                        appear,
-                        enter = slideInVertically(tween(260, wait, Motion.enter)) { px } + fadeIn(tween(260, wait, Motion.enter)),
-                    ) {
-                        val selected = option.selected || chosen == option.number
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .pressable {
-                                    Haptics.selection()
-                                    choose(index, p)
-                                }
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) Theme.accent.copy(alpha = 0.16f) else Theme.Text.primary.copy(alpha = 0.06f))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+                Modifier.layoutId(PromptCardScrolls.Choices).fillMaxWidth().verticalScroll(remember(p.question) { ScrollState(0) }),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                p.options.forEachIndexed { index, option ->
+                    if (editing != null && editing != option.number) return@forEachIndexed
+                    key(option.id) {
+                        val appear = remember { MutableTransitionState(false) }.apply { targetState = true }
+                        val px = with(LocalDensity.current) { 8.dp.roundToPx() }
+                        // 25ms a row, capped after a dozen: a long list doesn't keep
+                        // its last rows waiting.
+                        val wait = 25 * minOf(index, 12)
+                        AnimatedVisibility(
+                            appear,
+                            enter = slideInVertically(tween(260, wait, Motion.enter)) { px } + fadeIn(tween(260, wait, Motion.enter)),
                         ) {
-                            if (!p.bare) T(option.number, IosFont.subheadline.copy(fontFeatureSettings = "tnum"), Theme.Text.secondary)
-                            val serverChecked = option.checked
-                            if (serverChecked != null) {
-                                val checked = pendingChecks[option.number] ?: serverChecked
-                                Sym(
-                                    if (checked) "checkmark.square.fill" else "square",
-                                    IosFont.subheadline,
-                                    if (checked) Theme.Text.primary else Theme.Text.tertiary,
-                                )
-                            }
-                            if (editing == option.number) {
-                                val textColor = Theme.Text.primary
-                                BasicTextField(
-                                    draft,
-                                    { draft = it },
-                                    Modifier.weight(1f).focusRequester(draftFocus).semantics { testTag = "promptDraft" },
-                                    textStyle = IosFont.subheadline.copy(color = textColor),
-                                    cursorBrush = SolidColor(Theme.accent),
-                                    keyboardOptions = KeyboardOptions(
-                                        capitalization = KeyboardCapitalization.None,
-                                        imeAction = if (p.submit == null) ImeAction.Send else ImeAction.Done,
-                                    ),
-                                    keyboardActions = KeyboardActions(onSend = { type(draft, index, p) }, onDone = { type(draft, index, p) }),
-                                    decorationBox = { inner ->
-                                        Box {
-                                            if (draft.isEmpty()) {
-                                                T(
-                                                    if (option.label.startsWith("Type something")) "Type something" else option.label,
-                                                    IosFont.subheadline, Sys.tertiaryLabel, maxLines = 1,
-                                                )
+                            val selected = option.selected || chosen == option.number
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .pressable {
+                                        Haptics.selection()
+                                        choose(index, p)
+                                    }
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (selected) Theme.accent.copy(alpha = 0.16f) else Theme.Text.primary.copy(alpha = 0.06f))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (!p.bare) T(option.number, IosFont.subheadline.copy(fontFeatureSettings = "tnum"), Theme.Text.secondary)
+                                val serverChecked = option.checked
+                                if (serverChecked != null) {
+                                    val checked = pendingChecks[option.number] ?: serverChecked
+                                    Sym(
+                                        if (checked) "checkmark.square.fill" else "square",
+                                        IosFont.subheadline,
+                                        if (checked) Theme.Text.primary else Theme.Text.tertiary,
+                                    )
+                                }
+                                if (editing == option.number) {
+                                    val textColor = Theme.Text.primary
+                                    BasicTextField(
+                                        draft,
+                                        { draft = it },
+                                        Modifier.weight(1f).focusRequester(draftFocus).semantics { testTag = "promptDraft" },
+                                        textStyle = IosFont.subheadline.copy(color = textColor),
+                                        cursorBrush = SolidColor(Theme.accent),
+                                        keyboardOptions = KeyboardOptions(
+                                            capitalization = KeyboardCapitalization.None,
+                                            imeAction = if (p.submit == null) ImeAction.Send else ImeAction.Done,
+                                        ),
+                                        keyboardActions = KeyboardActions(onSend = { type(draft, index, p) }, onDone = { type(draft, index, p) }),
+                                        decorationBox = { inner ->
+                                            Box {
+                                                if (draft.isEmpty()) {
+                                                    T(
+                                                        if (option.label.startsWith("Type something")) "Type something" else option.label,
+                                                        IosFont.subheadline, Sys.tertiaryLabel, maxLines = 1,
+                                                    )
+                                                }
+                                                inner()
                                             }
-                                            inner()
+                                        },
+                                    )
+                                } else {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        T(option.label, IosFont.subheadline, Theme.Text.primary, align = TextAlign.Start)
+                                        option.detail?.let { detail ->
+                                            T(detail, IosFont.caption, Theme.Text.secondary, maxLines = 4, overflow = TextOverflow.Ellipsis, align = TextAlign.Start)
                                         }
-                                    },
-                                )
-                            } else {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    T(option.label, IosFont.subheadline, Theme.Text.primary, align = TextAlign.Start)
-                                    option.detail?.let { detail ->
-                                        T(detail, IosFont.caption, Theme.Text.secondary, maxLines = 4, overflow = TextOverflow.Ellipsis, align = TextAlign.Start)
                                     }
                                 }
+                                if (editing == option.number) {
+                                    // The keyboard goes, and the choices come back,
+                                    // what was written kept for the row's next tap.
+                                    Box(
+                                        Modifier.size(30.dp).clip(CircleShape).background(Theme.Text.primary.copy(alpha = 0.08f))
+                                            .pressable { stopEditing() }
+                                            .semantics { contentDescription = "Hide Keyboard" },
+                                        contentAlignment = Alignment.Center,
+                                    ) { Sym("keyboard.chevron.compact.down", IosFont.footnote.semibold, Theme.Text.secondary) }
+                                }
+                                AnimatedVisibility(
+                                    chosen == option.number,
+                                    enter = scaleIn(Motion.snappy(), initialScale = 0.3f) + fadeIn(Motion.snappy()),
+                                    exit = scaleOut(Motion.snappy(), targetScale = 0.3f) + fadeOut(Motion.snappy()),
+                                ) { Sym("checkmark", IosFont.footnote.bold, Theme.accent) }
                             }
-                            if (editing == option.number) {
-                                // The keyboard goes, and the choices come back,
-                                // what was written kept for the row's next tap.
-                                Box(
-                                    Modifier.size(30.dp).clip(CircleShape).background(Theme.Text.primary.copy(alpha = 0.08f))
-                                        .pressable { stopEditing() }
-                                        .semantics { contentDescription = "Hide Keyboard" },
-                                    contentAlignment = Alignment.Center,
-                                ) { Sym("keyboard.chevron.compact.down", IosFont.footnote.semibold, Theme.Text.secondary) }
-                            }
-                            AnimatedVisibility(
-                                chosen == option.number,
-                                enter = scaleIn(Motion.snappy(), initialScale = 0.3f) + fadeIn(Motion.snappy()),
-                                exit = scaleOut(Motion.snappy(), targetScale = 0.3f) + fadeOut(Motion.snappy()),
-                            ) { Sym("checkmark", IosFont.footnote.bold, Theme.accent) }
                         }
                     }
                 }
@@ -3339,6 +3433,8 @@ private fun AgentComposer(
     chat: AgentChatModel? = null,
     /** Carries an image annotated in the viewer to this field. */
     lightbox: Lightbox? = null,
+    /** Its height in the band it stands in. */
+    part: SettledPart? = null,
     /** The computer doesn't answer: a draft can be written, not sent. */
     offline: Boolean = false,
     placeholder: String = "Message",
@@ -3406,6 +3502,8 @@ private fun AgentComposer(
     val attachMenu = rememberMenuToggle()
     var takingPhoto by remember { mutableStateOf(false) }
     var draftFocus by remember { mutableIntStateOf(0) }
+    // A chat just started: its page's composer had the cursor, and this one has it now.
+    LaunchedEffect(Unit) { if (ComposerFocus.take(pane.id)) draftFocus += 1 }
     /** The sheet for a send the chat makes by itself later (the thread's
      *  ScheduledSendSheet): open, and the field's words it was opened with,
      *  null when it edits the one set. */
@@ -3413,6 +3511,10 @@ private fun AgentComposer(
     var scheduleWords by remember(pane.id) { mutableStateOf<String?>(null) }
     /** The agent's slash commands, read once "/" is typed. */
     var commands by remember(pane.id) { mutableStateOf<List<AgentCommand>?>(null) }
+    /** A long command list can hide every saved prompt below the fold (Discord: IceCodeNew). */
+    var prompts by remember(pane.id) { mutableStateOf<List<PromptInfo>?>(null) }
+    /** The blank of a prompt just picked, for the field to select. */
+    var blankSelection by remember(pane.id) { mutableStateOf<FieldSelection?>(null) }
     // The reader closed the list (Esc, a tap outside, Back): it stays
     // closed until the "/" is deleted and typed again. As on iOS.
     var slashClosed by remember { mutableStateOf(false) }
@@ -3424,6 +3526,11 @@ private fun AgentComposer(
         if (slashClosed && AgentCommand.slashQuery(text) == null && mentionSigil?.let { AgentCommand.mentionQuery(text, it) } == null) slashClosed = false
     }
     val slash = if (slashClosed) null else AgentCommand.slashQuery(text)
+    // Read apart from the commands: neither waits for the other. Asked again
+    // at the next "/" when the computer didn't answer.
+    LaunchedEffect(pane.id, slash != null) {
+        if (slash != null && prompts == null) prompts = agents.prompts()
+    }
     // The "@name" or "$name" being typed at the end, as on iOS.
     val mention = if (slashClosed || slash != null || mentionSigil == null) null else AgentCommand.mentionQuery(text, mentionSigil)?.first
     val listShown = slash != null || mention != null
@@ -3445,6 +3552,7 @@ private fun AgentComposer(
         val draft = AgentComposerDrafts.load(agents.pairingId, pane.id)
         if (text.isEmpty()) text = draft.first
         if (attachments.isEmpty()) attachments.addAll(draft.second)
+        blankSelection = AgentComposerDrafts.takeBlank(agents.pairingId, pane.id)
         // What came back while the chat was closed is in the draft; this says why.
         say(AgentUnsent.take(agents.pairingId, pane.id).lastOrNull())
     }
@@ -3481,6 +3589,7 @@ private fun AgentComposer(
             draftFocus += 1
         }
     }
+    var cameBack by remember { mutableStateOf<AgentWordsBack?>(null) }
     val latestText by rememberUpdatedState(text)
     val latestQuotes by rememberUpdatedState(quotes)
     // Words the agent never got, in front of what the field holds now; of
@@ -3501,6 +3610,9 @@ private fun AgentComposer(
             }
         }
         val last = back.lastOrNull() ?: return@LaunchedEffect
+        back.filter { it.text.isNotEmpty() }.takeIf { stash == null && it.isNotEmpty() }?.let {
+            cameBack = AgentWordsBack((cameBack?.id ?: 0) + 1, it.last().text)
+        }
         say(last)
         if (last.focuses && stash == null) draftFocus += 1
     }
@@ -3625,7 +3737,7 @@ private fun AgentComposer(
         val resolver = context.contentResolver
         val data = withContext(Dispatchers.IO) { runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() } ?: return
         val image = withContext(Dispatchers.Default) {
-            runCatching { ImageDecoder.decodeBitmap(ImageDecoder.createSource(data)) { d, _, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE } }.getOrNull()
+            runCatching { ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(data))) { d, _, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE } }.getOrNull()
         } ?: return
         if (resolver.getType(uri) == "image/png") {
             upload(image, data, "image/png")
@@ -3705,7 +3817,7 @@ private fun AgentComposer(
         // Plain words fly to their bubble; the row claims the flight in the
         // turn it goes in, so it is never drawn before they hide it.
         if (shows && quoted.isEmpty() && attached.isEmpty() && !reduceMotion && herdrSendFlies(message)) {
-            chat?.flight?.start(message, wordsOrigin.rect)
+            chat?.flight?.start(message, wordsOrigin)
         }
         val shown = if (shows) chat?.send(message) else null
         if (shown != null) chat?.flight?.claim(shown, message)
@@ -3735,7 +3847,7 @@ private fun AgentComposer(
                     HerdrSendOutcome.of(e)
                 }
                 if (outcome is HerdrSendOutcome.NotSent) {
-                    if (shown != null) chat?.unsend(shown)
+                    if (shown != null) chat?.unsend(shown, back = attached.isEmpty() && quoted.isEmpty())
                     Haptics.notify(Haptics.Notify.Error)
                     AgentUnsent.giveBack(
                         pairingId, pane.id,
@@ -3871,7 +3983,7 @@ private fun AgentComposer(
     }
 
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).animateContentSize(Motion.snappy(), alignment = Alignment.BottomCenter),
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).settlesHeight(LocalReduceMotion.current, part),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // A send the chat makes by itself later (HerdrScheduledSend): what
@@ -3945,7 +4057,9 @@ private fun AgentComposer(
                 }
             }
         }
-        val chipsUp = (ships || replies.isNotEmpty()) && text.isEmpty() && attachments.isEmpty() && quotes.isEmpty()
+        // Not for the one frame a message that didn't go takes to come back
+        // into the box: they came up and went again, the page with them.
+        val chipsUp = (ships || replies.isNotEmpty()) && text.isEmpty() && attachments.isEmpty() && quotes.isEmpty() && unsent == null
         // Whether the chips leave room at their end for the scroll-to-bottom
         // arrow: measured, the chips' width against the row's.
         var chipRoom by remember { mutableStateOf(false) }
@@ -3985,7 +4099,19 @@ private fun AgentComposer(
                 if (commands == null) commands = AgentCommand.builtIn(pane.agent) + agents.commands(pane)
             }
             val all = commands ?: AgentCommand.builtIn(pane.agent)
-            SlashCommandList(AgentCommand.matching(last, if (onRewind != null) HerdrRewind.withCommand(all) else all)) { command ->
+            SlashCommandList(
+                AgentCommand.matching(last, if (onRewind != null) HerdrRewind.withCommand(all) else all),
+                prompts = PromptInfo.matching(last, prompts.orEmpty()),
+                // It fills the field, its first {{blank}} selected; Send sends it.
+                pickPrompt = { prompt ->
+                    Haptics.selection()
+                    text = prompt.content
+                    // One that is itself a "/name" would hold the list open.
+                    slashClosed = true
+                    blankSelection = FieldSelection.ofBlank(prompt.content, prompt.content)
+                    draftFocus += 1
+                },
+            ) { command ->
                 Haptics.selection()
                 if (onRewind != null && command.name == HerdrRewind.command.name) {
                     text = ""
@@ -4011,7 +4137,7 @@ private fun AgentComposer(
         val shownError = error
         val shownNotice = notice
         if (shownError != null) {
-            T(shownError, IosFont.caption, Theme.Text.destructive, Modifier.fillMaxWidth().padding(horizontal = Theme.Spacing.gutter))
+            T(shownError, IosFont.caption, Theme.Text.destructive, Modifier.fadesIn().fillMaxWidth().padding(horizontal = Theme.Spacing.gutter))
         } else if (shownNotice != null) {
             T(shownNotice, IosFont.caption, Theme.Text.secondary, Modifier.fillMaxWidth().padding(horizontal = Theme.Spacing.gutter))
             LaunchedEffect(shownNotice) {
@@ -4072,8 +4198,9 @@ private fun AgentComposer(
                 val showOptimizeUndo = dictationIdle && !sending && promptOptimizer.canUndo
                 val trailingOptDp = (if (showOptimize) 30.dp else 0.dp) + (if (showOptimizeUndo) 30.dp else 0.dp)
                 Box(Modifier.fillMaxWidth().heightIn(min = 36.dp), contentAlignment = Alignment.CenterStart) {
-                    AgentComposerField(
+                    CompositionLocalProvider(LocalBubbleHandover provides chat?.handover) { AgentComposerField(
                         text = text,
+                        cameBack = cameBack,
                         onTextChange = { text = it },
                         placeholder = if (editing != null) "Edit message" else placeholder,
                         modifier = Modifier.fillMaxWidth()
@@ -4088,6 +4215,7 @@ private fun AgentComposer(
                             // Inside the padding: the words' own box.
                             .onGloballyPositioned { wordsOrigin.rect = it.windowRect() },
                         focusRequest = focusRequest + draftFocus,
+                        select = blankSelection,
                         pieces = { ComposerMarks.agentPieces(it, commands ?: AgentCommand.builtIn(pane.agent), mentionSigil, mentions.orEmpty()) },
                         onReturn = { if (canSend) submit() },
                         onEscape = {
@@ -4099,7 +4227,7 @@ private fun AgentComposer(
                         onFocusLost = { if (listShown) slashClosed = true },
                     ) { images ->
                         for (image in images.take(6)) scope.launch { attach(image) }
-                    }
+                    } }
                     if (showOptimize || showOptimizeUndo) {
                         Row(
                             Modifier.align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 6.dp),
@@ -4304,14 +4432,28 @@ private class ComposerStash(val paneID: String, val text: String, val attachment
  *  no keys, or a letter that moves a row down would scroll the list after it
  *  (postmortem/571). */
 @Composable
-internal fun SlashCommandList(commands: List<AgentCommand>, sigil: String = "/", pick: (AgentCommand) -> Unit) {
-    if (commands.isEmpty()) return
+internal fun SlashCommandList(
+    commands: List<AgentCommand>,
+    sigil: String = "/",
+    /** The computer's saved prompts, in a section of their own. */
+    prompts: List<PromptInfo> = emptyList(),
+    pickPrompt: (PromptInfo) -> Unit = {},
+    pick: (AgentCommand) -> Unit,
+) {
+    if (commands.isEmpty() && prompts.isEmpty()) return
     LazyColumn(
         Modifier.padding(horizontal = Theme.Spacing.gutter).fillMaxWidth()
             .heightIn(max = 240.dp)
             .floatingChrome(RoundedCornerShape(22.dp)),
         contentPadding = PaddingValues(vertical = 4.dp),
     ) {
+        // First: an agent's own commands alone fill the panel, and prompts
+        // after them are out of sight.
+        if (prompts.isNotEmpty()) {
+            item { PickerSectionHeader("Prompts") }
+            items(prompts) { p -> PickerRow("text.quote", p.name, p.content) { pickPrompt(p) } }
+            if (commands.isNotEmpty()) item { PickerSectionHeader("Commands") }
+        }
         items(commands.size) { i ->
             val command = commands[i]
             Row(
@@ -4604,6 +4746,9 @@ internal fun PinEndOnChange(list: androidx.compose.foundation.lazy.LazyListState
 internal fun Modifier.pinsEndOnInset(
     list: androidx.compose.foundation.lazy.LazyListState,
     inset: () -> androidx.compose.ui.unit.Dp,
+    /** The page is on its way up to its end: it goes up with the inset and
+     *  the rest of its way stays as it is. */
+    rising: () -> Boolean = { false },
     following: () -> Boolean,
 ): Modifier = composed {
     val seen = remember { intArrayOf(Int.MIN_VALUE) }
@@ -4611,13 +4756,28 @@ internal fun Modifier.pinsEndOnInset(
         val b = inset().roundToPx()
         if (b != seen[0]) {
             val first = seen[0] == Int.MIN_VALUE
+            val more = b - seen[0]
             seen[0] = b
             androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
                 val n = list.layoutInfo.totalItemsCount
-                if (!first && n > 0 && following() && !list.isScrollInProgress) list.requestScrollToItem(n - 1, Int.MAX_VALUE / 2)
+                if (first || n == 0 || !following() || list.isScrollInProgress) return@withoutReadObservation
+                if (!rising()) list.requestScrollToItem(n - 1, Int.MAX_VALUE / 2)
+                // Down as well: left to the glide, the page went up all the
+                // way first and came down again after the band.
+                else list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset + more)
             }
         }
         val p = measurable.measure(constraints)
         layout(p.width, p.height) { p.place(0, 0) }
+    }
+}
+
+/** What the queue's stack held last, for it to go out with. */
+private class LastChips {
+    var chips: List<QueuedChip> = emptyList(); private set
+    var sendNow: List<String>? = null; private set
+    fun keep(chips: List<QueuedChip>, sendNow: List<String>?) {
+        this.chips = chips
+        this.sendNow = sendNow
     }
 }

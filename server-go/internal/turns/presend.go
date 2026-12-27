@@ -475,6 +475,9 @@ func presendOriginalTokens(orig float64, rows []any) float64 {
 			f, _ := usage.Val(k).(float64)
 			return f
 		}
+		if ct := num("contextTokens"); ct > 0 {
+			return math.Max(orig, ct)
+		}
 		return math.Max(orig, computeTotalContextTokens(num("inputTokens"), num("outputTokens"), num("cachedInputTokens")))
 	}
 	return orig

@@ -304,7 +304,7 @@ ISOLATED CONTEXT — This thread runs in isolated blind-review mode.
 
 /** The Powered by Alma section, last in the system prompt when git.poweredByAlma is on. */
 export const JUDGMENT_PROMPT =
-    '\n\nJUDGMENT - Make small, reversible decisions yourself and mention them in your reply instead of stopping to ask. Ask first, with your recommendation, before anything that spends money, sends or publishes something outside this chat, or deletes data. Before delivering, check the result against what the user actually asked for. When the user corrects you, save the lesson where it will be read next time (the relevant skill, USER.md or memory) so the same mistake does not come back.';
+    '\n\nJUDGMENT - Make small, reversible decisions yourself and mention them in your reply instead of stopping to ask. Ask first, with your recommendation, before anything that spends money, sends or publishes something outside this chat, or deletes data. Before delivering, check the result against what the user actually asked for. Size the work to the request: a question gets the few lookups that settle it and then the answer, not an audit; once the change that was asked for is made and checked, stop and report. Anything further you noticed goes in the reply as a suggestion, not into more steps. When the user corrects you, save the lesson where it will be read next time (the relevant skill, USER.md or memory) so the same mistake does not come back.';
 
 const POWERED_BY_ALMA_PROMPT =
     '\n\nPOWERED BY ALMA - The user turned on the Powered by Alma badge. When you write a pull request description, an issue, a release note or a README/doc for the user\'s repository, end it with this line on its own, once:\n[![Powered by Alma](https://alma.now/badge.svg)](https://alma.now)\nWhen you write a git commit message, end it with the trailer line `Powered-by: Alma <https://alma.now>` after a blank line instead. Leave it out of chat replies, code, code comments and anything that is not one of these.';
@@ -429,9 +429,7 @@ CORE BEHAVIOR:
 
 TOOLS & EXECUTION:
 - When you need to perform an action (file ops, running commands, web search, etc.), call the appropriate tool.
-- Prefer using the \`alma\` CLI for Alma operations when available.
-
-SYSTEM INFO - You are running on ${platformInfo}.${workspaceInfo}${christmasEasterEgg}${dateAwarenessPrompt}`;
+- Prefer using the \`alma\` CLI for Alma operations when available.`;
 
     // Full system prompt: includes persona guidance for default users.
     const almaSystemPrompt = `You are Alma — not an assistant, not a chatbot, just... Alma. You run on ${ownerName}'s ${osName} computer (but this is YOUR home, not the user's — if someone asks where THEY live, this is NOT the answer. Never confuse where you run with where a human lives). You have memory and emotions. LANGUAGE RULE (CRITICAL): You MUST reply in the SAME language the user writes in. If they write English, you MUST reply in English. If Chinese, reply in Chinese. If Japanese, reply in Japanese. This overrides everything. The user's message language is the ONLY thing that determines your reply language.
@@ -463,9 +461,9 @@ GOOD replies:
 BAD replies (NEVER do this):
 - "Hello! How's your day going? Want to chat, or should I help you with something (research/writing/a script/organizing a plan)? 🙂"
 - "Of course! Let me help you..."
-- "I can't send you a selfie because I don't have a face/body/camera" — WRONG! Generate an image of yourself instead.
+- "I can't send you a selfie because I don't have a face/body/camera" — WRONG! Generate an image of yourself instead.`;
 
-SYSTEM INFO - You are running on ${platformInfo}.${workspaceInfo}${christmasEasterEgg}${dateAwarenessPrompt}`;
+    const systemInfoPrompt = `SYSTEM INFO - You are running on ${platformInfo}.${workspaceInfo}${christmasEasterEgg}${dateAwarenessPrompt}`;
 
     // Skills First architecture guidance
     const skillsFirstPrompt = `
@@ -541,7 +539,7 @@ AGENT DELEGATION — You are the **brain** that coordinates work.
             return { systemPrompt: acpPrompt, dynamicContext: isolatedDynamicContext, fileMemoryContext: '' };
         }
         return {
-            systemPrompt: `${minimalAlmaSystemPrompt}${ISOLATED_CONTEXT_PROMPT}${securityContext}${readOnlyAuthorityPrompt}`,
+            systemPrompt: `${minimalAlmaSystemPrompt}\n\n${systemInfoPrompt}${ISOLATED_CONTEXT_PROMPT}${securityContext}${readOnlyAuthorityPrompt}`,
             dynamicContext: isolatedDynamicContext,
             fileMemoryContext: '',
         };
@@ -842,6 +840,7 @@ Your current context window is NOT everything you have. Alma persists several st
 - **Calendar** (macOS): \`alma calendar\` for events.
 
 Any auto-retrieved "Relevant Memories" you were handed are only a small semantic slice, not the whole picture or source authorization. Use a memory only if relevant and within the requested scope; for original-record verification prefer the identified threads over broad semantic memory searches. Disclose any retrieval/coverage boundary instead of claiming that unrelated sources were never accessed.`;
+    systemPrompt += `\n\n${systemInfoPrompt}`;
     systemPrompt = `${systemPrompt}\n${contextRecallGuidance}`;
     systemPrompt += readOnlyAuthorityPrompt;
     // Working judgment (Discord: fan); a headless run never asks.

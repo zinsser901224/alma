@@ -42,13 +42,17 @@ var hdcSwitchContinueSettle = 600 * time.Millisecond
 // /api/herdr/models, its catalog and what its config starts it on).
 func (a *App) hdcFetchModels(ps *hdcPaneSt, d *hdcDraft, agent, cwd string) {
 	b := ps.sel.Backend
-	key := b.HostID + "\x00" + agent + "\x00" + cwd
+	account := ""
+	if agent == "codex" {
+		account = ps.sel.Raw.Account.ID
+	}
+	key := hdsLaunchCacheKey(b.HostID, agent, cwd, account)
 	k := &d.picker
 	if k.askFor == key && time.Since(k.askAt) < 5*time.Minute {
 		return
 	}
 	if k.askFor != key {
-		if cached, ok := a.hdsLaunchCached(b.HostID, agent, cwd); ok {
+		if cached, ok := a.hdsLaunchCached(b.HostID, agent, cwd, account); ok {
 			k.opts = cached
 		} else {
 			k.opts = herdr.AgentLaunch{} // another agent's list never shows for this one
@@ -58,11 +62,11 @@ func (a *App) hdcFetchModels(ps *hdcPaneSt, d *hdcDraft, agent, cwd string) {
 	hostID := b.HostID
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		opts, ok := b.AgentLaunchOfFast(ctx, agent, cwd)
+		opts, ok := b.AgentLaunchOfFast(ctx, agent, cwd, account)
 		cancel()
 		a.update(func() {
 			if ok {
-				a.hdsLaunchPut(hostID, agent, cwd, opts)
+				a.hdsLaunchPut(hostID, agent, cwd, account, opts)
 				if k.askFor == key && !(opts.Loading && len(k.opts.Models) > 0 && len(opts.Models) == 0) {
 					k.opts = opts
 				}
@@ -70,11 +74,11 @@ func (a *App) hdcFetchModels(ps *hdcPaneSt, d *hdcDraft, agent, cwd string) {
 		})
 		for n := 0; ok && opts.Loading && n < hdsLaunchAsks; n++ {
 			ctx2, cancel2 := context.WithTimeout(context.Background(), 30*time.Second)
-			full, ok2 := b.AgentLaunchOf(ctx2, agent, cwd)
+			full, ok2 := b.AgentLaunchOf(ctx2, agent, cwd, account)
 			cancel2()
 			if ok2 {
 				a.update(func() {
-					a.hdsLaunchPut(hostID, agent, cwd, full)
+					a.hdsLaunchPut(hostID, agent, cwd, account, full)
 					if k.askFor == key {
 						k.opts = full
 					}

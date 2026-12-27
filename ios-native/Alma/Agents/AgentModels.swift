@@ -36,6 +36,28 @@ enum AgentStatus: String, Sendable, Comparable {
     }
 }
 
+/// A further login of Claude Code or Codex kept on the computer, besides
+/// the one it was set up with (`/api/herdr/agents`; the server's
+/// herdr/accounts.go). Added on the desktop, in Settings → General.
+struct HerdrAccount: Identifiable, Hashable, Sendable {
+    var id: String
+    var name: String
+    var agent: String
+
+    init?(_ j: JSONValue) {
+        guard let id = j["id"]?.string, !id.isEmpty, let name = j["name"]?.string, !name.isEmpty,
+              let agent = j["agent"]?.string else { return nil }
+        self.id = id
+        self.name = name
+        self.agent = agent
+    }
+
+    /// An agent's name with the login it is on: "Claude (Work)".
+    static func named(_ agent: String, on account: String?) -> String {
+        account.map { "\(agent) (\($0))" } ?? agent
+    }
+}
+
 struct HerdrWorkspace: Identifiable, Hashable, Sendable {
     var id: String
     var label: String
@@ -279,6 +301,8 @@ struct HerdrPane: Identifiable, Hashable, Sendable {
     /// auto mode), or "bypass" (full access). Nil for unsupported agents or an
     /// older host.
     var permissionMode: String? = nil
+    /// The login it runs on (HerdrAccount), by name; nil on the default one.
+    var accountName: String? = nil
     /// Provider/plan quota limit detected on this pane.
     var usageLimit: HerdrUsageLimit?
     /// Server-side scheduled auto-resume or manual snooze on this pane.
@@ -315,6 +339,7 @@ struct HerdrPane: Identifiable, Hashable, Sendable {
         machineID = j["machine_id"]?.string
         parentPaneID = j["parent_pane_id"]?.string.flatMap { $0.isEmpty ? nil : $0 }
         permissionMode = j["permission_mode"]?.string.flatMap { $0 == "ask" || $0 == "auto" || $0 == "bypass" ? $0 : nil }
+        accountName = j["account"]?["name"]?.string.flatMap { $0.isEmpty ? nil : $0 }
         usageLimit = HerdrUsageLimit(j["usage_limit"])
         scheduledResume = HerdrScheduledResume(j["scheduled_resume"])
         scheduledSend = ScheduledSend(herdr: j["scheduled_send"])
@@ -815,17 +840,19 @@ struct AgentSwarmTeam: Equatable, Sendable {
     /// a swarm's workers do (Discord: 毛丁). Alma threads and another
     /// computer's panes (herdr:<computerId>/<pane>) are left out.
     static func leadTeams(_ leads: JSONValue?) -> [AgentSwarmTeam] {
-        func pane(_ ref: String?) -> String? {
-            guard let ref, ref.hasPrefix("herdr:") else { return nil }
-            let rest = String(ref.dropFirst("herdr:".count))
-            return rest.isEmpty || rest.contains("/") ? nil : rest
-        }
         let list = (leads?.array ?? []).sorted { ($0["ref"]?.string ?? "") < ($1["ref"]?.string ?? "") }
         return list.compactMap { l in
-            guard let lead = pane(l["ref"]?.string) else { return nil }
-            let panes = (l["children"]?.array ?? []).compactMap { pane($0.string) }.filter { $0 != lead }
+            guard let lead = localPane(l["ref"]?.string) else { return nil }
+            let panes = (l["children"]?.array ?? []).compactMap { localPane($0.string) }.filter { $0 != lead }
             return panes.isEmpty ? nil : AgentSwarmTeam(lead: lead, panes: panes)
         }
+    }
+
+    /// The pane of a lead's ref, when it is on the lead's own computer.
+    static func localPane(_ ref: String?) -> String? {
+        guard let ref, ref.hasPrefix("herdr:") else { return nil }
+        let rest = String(ref.dropFirst("herdr:".count))
+        return rest.isEmpty || rest.contains("/") ? nil : rest
     }
 
     /// Each worker's or child terminal's tab, to the tab whose row it is
@@ -864,6 +891,82 @@ struct AgentSwarmTeam: Equatable, Sendable {
             if !cycle && home != tab { out[tab] = home }
         }
         return out
+    }
+}
+
+/// An Alma chat whose agents are herdr chats here (GET /api/lead/all): the
+/// commander of a legion, or a lead. It has no row in the agents list, so its
+/// agents go under one that names it, as on the desktop (Discord: jym).
+struct AgentAlmaLead: Equatable, Sendable, Identifiable {
+    /// The Alma chat.
+    var id: String
+    var title: String
+    var panes: [String]
+    /// The chat is on the computer this app has open, which can show it.
+    var here = true
+
+    static func all(_ leads: JSONValue?) -> [AgentAlmaLead] {
+        (leads?.array ?? []).compactMap { l in
+            guard let ref = l["ref"]?.string, ref.hasPrefix("alma:"),
+                  let title = l["title"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
+            let id = String(ref.dropFirst("alma:".count))
+            let panes = (l["children"]?.array ?? []).compactMap { AgentSwarmTeam.localPane($0.string) }
+            return id.isEmpty || panes.isEmpty ? nil : AgentAlmaLead(id: id, title: title, panes: panes)
+        }
+        .sorted { $0.id < $1.id }
+    }
+
+    /// Each chat to the Alma chat it goes under. One already under another
+    /// chat's row stays there, and a lead with a single chat gets no row.
+    static func over(_ snapshot: HerdrSnapshot, _ leads: [AgentAlmaLead], nest: [String: String]) -> [String: AgentAlmaLead] {
+        var out: [String: AgentAlmaLead] = [:]
+        for lead in leads {
+            var tabs: [String] = []
+            for id in lead.panes {
+                guard let tab = snapshot.pane(id)?.tabID, snapshot.tab(tab) != nil, nest[tab] == nil, out[tab] == nil, !tabs.contains(tab) else { continue }
+                tabs.append(tab)
+            }
+            guard tabs.count > 1 else { continue }
+            for tab in tabs { out[tab] = lead }
+        }
+        return out
+    }
+
+    /// One place in a section: a chat, or the chats of one lead, which stand
+    /// together where the first of them did.
+    struct Unit: Equatable {
+        var lead: AgentAlmaLead?
+        var tabs: [HerdrTab]
+    }
+
+    static func units(_ tabs: [HerdrTab], _ over: [String: AgentAlmaLead]) -> [Unit] {
+        if over.isEmpty { return tabs.map { Unit(tabs: [$0]) } }
+        var out: [Unit] = []
+        var at: [String: Int] = [:]
+        for tab in tabs {
+            guard let lead = over[tab.id] else { out.append(Unit(tabs: [tab])); continue }
+            if let i = at[lead.id] {
+                out[i].tabs.append(tab)
+            } else {
+                at[lead.id] = out.count
+                out.append(Unit(lead: lead, tabs: [tab]))
+            }
+        }
+        return out
+    }
+
+    /// Which leads the person folded or opened by hand; the others go by the
+    /// computer's setting.
+    static func decodeFolds(_ raw: String) -> [String: Bool] {
+        var out: [String: Bool] = [:]
+        for line in raw.split(separator: "\n") where line.count > 1 {
+            out[String(line.dropFirst())] = line.first == "+"
+        }
+        return out
+    }
+
+    static func encodeFolds(_ folds: [String: Bool]) -> String {
+        folds.map { ($0.value ? "+" : "-") + $0.key }.sorted().joined(separator: "\n")
     }
 }
 
@@ -954,6 +1057,9 @@ struct HerdrToolCall: Hashable, Sendable {
     var done: Bool
     /// A background job's start, so its card can say how long it ran.
     var startedAt: Date?
+    /// The files it gave the user with `alma send`. Read once: the chat asks
+    /// each time it draws.
+    private(set) var sent: [HerdrSent.Sent] = []
 
     init?(_ j: JSONValue) {
         guard let id = j["id"]?.string, let name = j["name"]?.string else { return nil }
@@ -968,6 +1074,7 @@ struct HerdrToolCall: Hashable, Sendable {
         startedAt = j["started_at"]?.string.flatMap {
             (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0)) ?? (try? Date.ISO8601FormatStyle().parse($0))
         }
+        sent = HerdrSent.sends(self)
     }
 
     func string(_ key: String) -> String? { input[key]?.string }
@@ -1006,6 +1113,8 @@ struct HerdrChatItem: Identifiable, Hashable, Sendable {
     var from: String?
     /// `teammate`: the sender's one-line summary, if any.
     var summary: String?
+    /// `recap`, when Alma made it: what the user first asked of the session.
+    var ask: String?
     var images: [HerdrImage]
     var tool: HerdrToolCall?
     /// A message the user sent while the agent was working, which it took
@@ -1045,15 +1154,25 @@ struct HerdrChatItem: Identifiable, Hashable, Sendable {
     }
 }
 
-/// A message waiting in Claude Code's queue until the agent takes it.
+/// A message waiting in the agent's queue until it takes it.
 struct HerdrQueuedMessage: Identifiable, Hashable, Sendable {
     var id: String
     var text: String
+    /// The keys that have the agent take what waits at its next step, read off
+    /// its screen (agy's alt+m); Claude Code's are `HerdrQueue.claudeKeys`.
+    var sendKeys: [String]
+
+    init(id: String, text: String, sendKeys: [String] = []) {
+        self.id = id
+        self.text = text
+        self.sendKeys = sendKeys
+    }
 
     init?(_ j: JSONValue) {
         guard let id = j["id"]?.string, let text = j["text"]?.string else { return nil }
         self.id = id
         self.text = text
+        sendKeys = (j["send_keys"]?.array ?? []).compactMap(\.string)
     }
 
     static func list(_ j: JSONValue?) -> [HerdrQueuedMessage] { (j?.array ?? []).compactMap(HerdrQueuedMessage.init) }
@@ -1062,7 +1181,13 @@ struct HerdrQueuedMessage: Identifiable, Hashable, Sendable {
 enum HerdrQueue {
     /// Claude Code's send-now key (ctrl+x ctrl+s): the queued messages go in
     /// at the agent's next step instead of after its turn. Not a stop.
-    static let sendNowKeys = ["ctrl+x", "ctrl+s"]
+    static let claudeKeys = ["ctrl+x", "ctrl+s"]
+
+    /// The keys that have the agent take the queued messages now, nil when it
+    /// has none (Discord: xiaoyumuxi, for agy).
+    static func sendNowKeys(_ agent: String?, _ queued: [HerdrQueuedMessage]) -> [String]? {
+        agent == "claude" ? claudeKeys : queued.first { !$0.sendKeys.isEmpty }?.sendKeys
+    }
 }
 
 /// What a Claude Code session runs on, as the Mac reads it from the
@@ -1628,7 +1753,7 @@ struct AgentRestart: Equatable {
 
     static func message(code: String?, detail: String?, name: String) -> String {
         switch code {
-        case "quit_timeout": String(localized: "\(name) wouldn't quit, even when it was killed.")
+        case "quit_timeout": String(localized: "Timed out waiting for \(name) to exit. Check the terminal before retrying.")
         case "start_failed": detail.map { String(localized: "\(name) quit but didn't open again: \($0)") } ?? String(localized: "\(name) quit but didn't open again.")
         case "no_agent_session": String(localized: "\(name) has no session to open again yet.")
         case "unsupported_agent": String(localized: "\(name) can't be restarted from the phone.")

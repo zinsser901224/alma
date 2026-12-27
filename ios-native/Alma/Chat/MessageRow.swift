@@ -253,7 +253,7 @@ private struct CompactionRow: View {
             seam
         }
         .padding(.horizontal, Theme.Spacing.gutter)
-        .sheet(isPresented: $showSummary) {
+        .apartSheet(isPresented: $showSummary, size: .half, inRow: true) {
             CompactionSummarySheet(summary: meta.compactionSummary ?? "", detail: detail)
         }
     }
@@ -500,9 +500,9 @@ private struct UserRow: View {
                         .padding(.horizontal, 15)
                         .padding(.vertical, 10)
                         .personalGlass(RoundedRectangle(cornerRadius: 20, style: .continuous), .light, shadow: false)
+                        .sendRippleLeaf(selectable: true)
                         // Hidden while the composer's words fly into it.
                         .sendFlightTarget(message.sendKey)
-                        .sendRippleLeaf(selectable: true)
                 }
                 if let steerState {
                     SteerDeliveryBadge(state: steerState)
@@ -583,7 +583,7 @@ private struct UserRow: View {
         } } preview: {
             MessagePreview(text: parsed.plain, user: true)
         }
-        .sheet(isPresented: $selecting) {
+        .apartSheet(isPresented: $selecting, size: .tall, inRow: true) {
             SelectTextSheet(text: parsed.plain, onQuote: quotable ? { (s: QuotedSelection) -> Void in thread?.beginQuote(message, text: s.text, shown: SelectableText.styled(parsed.plain).string, at: s.range) } : nil)
         }
         .modifier(DeleteMessageConfirm(message: message, thread: thread, isPresented: $deleting))
@@ -1158,7 +1158,7 @@ private struct AssistantRow: View {
         } preview: {
             MessagePreview(text: workOnly ? workSummary : message.plainText, user: false)
         }
-        .sheet(isPresented: $selecting) {
+        .apartSheet(isPresented: $selecting, size: .tall, inRow: true) {
             let text = selectText ?? message.plainText
             SelectTextSheet(text: text, onQuote: quotable ? { (s: QuotedSelection) -> Void in thread?.beginQuote(message, text: s.text, shown: SelectableText.styled(text).string, at: s.range) } : nil)
         }

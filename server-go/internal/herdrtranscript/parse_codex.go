@@ -317,7 +317,7 @@ func (t *Transcript) codexCommandRan(p *parser, x any, time string) {
 	declined := is(x, "status", "declined")
 	failed := is(x, "status", "failed") || declined || (hasExit && exit != 0)
 	var result any = undef
-	if r := truncate(stripANSI(output), 6000); r != "" {
+	if r := truncateResult(stripANSI(output), 6000); r != "" {
 		result = r
 	} else if failed && hasExit {
 		result = "Exited (status " + jsonx.FormatNumber(exit) + ")"
@@ -354,9 +354,9 @@ func (t *Transcript) codexCellWaited(p *parser, callID string, pl any) {
 	}
 	text, images, failed := t.codexOutput(get(pl, "output"))
 	state, rest, _ := codexCellOutput(text)
-	if result := truncate(strings.TrimSpace(stripANSI(rest)), 6000); result != "" {
+	if result := truncateResult(strings.TrimSpace(stripANSI(rest)), 6000); result != "" {
 		if prev, _ := item.Tool.vals["result"].(string); prev != "" {
-			result = truncate(prev+"\n"+result, 6000)
+			result = truncateResult(prev+"\n"+result, 6000)
 		}
 		item.Tool.set("result", result)
 	}
@@ -475,7 +475,7 @@ func (t *Transcript) codexCellEnded(p *parser, callID string, pl any) bool {
 		if out == "" {
 			out = stripANSI(r.reason)
 		}
-		res := orUndef(truncate(out, 6000))
+		res := orUndef(truncateResult(out, 6000))
 		if res == undef && r.hasExit && r.exit != 0 {
 			res = "Exited (status " + jsonx.FormatNumber(r.exit) + ")"
 		}
@@ -502,7 +502,7 @@ func (t *Transcript) codexCellEnded(p *parser, callID string, pl any) bool {
 		}
 		tool.set("done", true)
 		tool.set("is_error", true)
-		tool.set("result", orUndef(truncate(stripANSI(rest), 6000)))
+		tool.set("result", orUndef(truncateResult(stripANSI(rest), 6000)))
 		p.touch(item)
 		p.push(&Item{ID: tool.ID() + ":declined", Kind: "notice", Time: item.Time, Text: trim("You declined Codex's request to run " + tool.Command())})
 	}

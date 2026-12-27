@@ -58,9 +58,11 @@ type ChatItem struct {
 	Text    string
 	From    string
 	Summary string
-	Images  []ChatImage
-	Tool    *ToolCall
-	Queued  bool
+	// Ask: of a recap Alma made, what the user first asked of the session.
+	Ask    string
+	Images []ChatImage
+	Tool   *ToolCall
+	Queued bool
 	// Command: "input" (a slash command the agent ran) or "output".
 	Command string
 	// OnTerminal: an echo the chat put in itself.
@@ -70,10 +72,27 @@ type ChatItem struct {
 	Time      time.Time
 }
 
-// QueuedMessage is HerdrQueuedMessage.
+// QueuedMessage is HerdrQueuedMessage. SendKeys are the keys that have the
+// agent take what waits at its next step, read off its screen (agy's alt+m);
+// Claude Code's are SendQueuedNowKeys.
 type QueuedMessage struct {
-	ID   string
-	Text string
+	ID       string
+	Text     string
+	SendKeys []string
+}
+
+// SendNowKeys are the keys that have the agent take the queued messages now,
+// nil when it has none.
+func SendNowKeys(agent string, queued []QueuedMessage) []string {
+	if agent == "claude" {
+		return SendQueuedNowKeys
+	}
+	for _, q := range queued {
+		if len(q.SendKeys) > 0 {
+			return q.SendKeys
+		}
+	}
+	return nil
 }
 
 // TodoItem is one task in a pane's current todo list.
@@ -210,7 +229,14 @@ func ParseQueued(v any) []QueuedMessage {
 		id, _ := chatJstr(m["id"])
 		text, ok := chatJstr(m["text"])
 		if id != "" && ok {
-			out = append(out, QueuedMessage{ID: id, Text: text})
+			var keys []string
+			list, _ := m["send_keys"].([]any)
+			for _, k := range list {
+				if s, ok := k.(string); ok && s != "" {
+					keys = append(keys, s)
+				}
+			}
+			out = append(out, QueuedMessage{ID: id, Text: text, SendKeys: keys})
 		}
 	}
 	return out
@@ -977,27 +1003,9 @@ func AgentStatusLineOf(screen string) *StatusLine {
 	return nil
 }
 
-// ChatRestartErrorMessage is restartErrorMessage.
+// ChatRestartErrorMessage uses the same wording as a restart from the sidebar.
 func ChatRestartErrorMessage(code, detail, name string) string {
-	switch code {
-	case "quit_timeout":
-		return name + " wouldn't quit, even when it was killed."
-	case "start_failed":
-		if detail != "" {
-			return name + " quit but didn't open again: " + detail
-		}
-		return name + " quit but didn't open again."
-	case "no_agent_session":
-		return name + " has no session to open again yet."
-	case "unsupported_agent":
-		return name + " can't be restarted from here."
-	case "pane_not_found":
-		return "This pane is no longer open."
-	}
-	if detail != "" {
-		return detail
-	}
-	return "The restart didn't work."
+	return RestartErrorMessage(code, detail, name)
 }
 
 // ChatFirstString is firstString: the first string under key anywhere in v.

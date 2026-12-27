@@ -87,7 +87,7 @@ describe('lead core', () => {
         expect(c).toContain('Goal: Ship it');
         expect(c).toContain('#1 A — Alma, working');
         // One digest by who has to act, and nothing is done without evidence.
-        for (const w of ['one digest of all the threads', '- Needs you:', '- Finished:', '- Running:', 'what was run and what that showed']) expect(c).toContain(w);
+        for (const w of ['one digest of all the threads', '- Needs you:', '- Finished:', '- Running:', 'what was run and what that showed', "hold it against the goal and the user's latest instructions", 'never drops something the user asked for']) expect(c).toContain(w);
         expect(r).toContain('without saying what it ran and what that showed goes back');
         const b = childBrief({ leadTitle: 'L', leadRef: 'alma:l', title: 'T', brief: 'Do it.', n: 3 });
         expect(b).toContain('what you checked, as each command or step you ran and what it showed');
@@ -602,6 +602,11 @@ describe('LeadService', () => {
         const again = new LeadService({ file: path.join(dir, 'leads.json'), host: f.host, now: () => now });
         expect(again.isLeadThread('lead1')).toBe(true);
         expect(again.all().leads[0]).toMatchObject({ ref: 'alma:lead1', counts: { total: 0 }, children: [], childItems: [] });
+        // Archived, or of a lead that no longer shows: a thread still.
+        expect(again.all().childThreads).toEqual(['old']);
+        svc.stopLead({ ref: 'alma:lead1' });
+        expect(svc.all()).toEqual({ leads: [], childThreads: ['old'] });
+        svc.startLead({ ref: 'alma:lead1' });
         svc.archive({ lead: 'alma:lead1', child: '#1', archived: false });
         expect(svc.all().leads[0].children).toEqual(['alma:old']);
         expect(svc.all().leads[0].childItems).toEqual([

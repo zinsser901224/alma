@@ -42,6 +42,8 @@ import me.yetone.alma.design.rememberSheetState
 import me.yetone.alma.support.Haptics
 import me.yetone.alma.support.JsonValue
 import me.yetone.alma.support.L10n
+import me.yetone.alma.threads.BotsOrderView
+import me.yetone.alma.threads.canOrderBots
 
 // MARK: - Helpers
 
@@ -806,11 +808,13 @@ fun BotsDirectorySheet(
     /** New Room alone, [withBot] in it already, with no directory under it. */
     newRoom: Boolean = false,
     withBot: String? = null,
+    /** The directory with New Bot open over it. */
+    newBot: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     val sheet = rememberSheetState()
     val scope = rememberCoroutineScope()
-    val path = rememberNavPath()
+    val path = rememberNavPath { if (newBot) listOf(BotsNavPage.NEW_BOT) else emptyList() }
 
     fun dismiss() {
         scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
@@ -935,6 +939,7 @@ private fun BotsDirectoryRoot(
     var busy by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<BotProfile?>(null) }
+    var ordering by remember { mutableStateOf(false) }
 
     LaunchedEffect(app.api) {
         app.bots.refresh(app.api)
@@ -1112,6 +1117,8 @@ private fun BotsDirectoryRoot(
                     app.bots.rooms.forEach { room ->
                         SwipeRow(
                             trailing = listOf(SwipeAction("Delete", "trash", Sys.red) { deleteRoom(room.threadId) }),
+                            // Nothing brings a room back: it takes the tap.
+                            fullSwipe = false,
                         ) {
                             IosRow(
                                 Modifier.background(LocalSectionFill.current ?: Theme.Surface.cell),
@@ -1162,11 +1169,15 @@ private fun BotsDirectoryRoot(
                 }
             },
             trailing = {
-                if (onDismiss != null) NavTextButton("Done") { onDismiss() }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (app.canOrderBots) NavCircleButton("arrow.up.arrow.down", "Arrange Bots") { ordering = true }
+                    if (onDismiss != null) NavTextButton("Done") { onDismiss() }
+                }
             },
         )
     }
 
+    if (ordering) BotsOrderView(app) { ordering = false }
     pendingDelete?.let { bot ->
         BotDeleteConfirmation(bot, onDelete = { deleteBot(bot) }, onDismiss = { pendingDelete = null })
     }

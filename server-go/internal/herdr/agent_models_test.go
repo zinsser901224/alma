@@ -491,3 +491,36 @@ func TestEnrichPiModelEffortsFromModelsJSON(t *testing.T) {
 		t.Fatalf("openai/gpt-4.1 efforts = %v (has=%v), want empty", g4.Efforts, g4.HasEfforts)
 	}
 }
+
+func TestAgentModelsCodexAccount(t *testing.T) {
+	home := t.TempDir()
+	s := &Service{Runtime: &Runtime{Accounts: NewAgentAccounts("", home, nil)}}
+	env := map[string]string{"CODEX_HOME": home}
+	s.models.roots = func(cwd string) AgentConfigRoots { return AgentConfigRoots{Home: home, Cwd: cwd, Env: env} }
+	for _, level := range []string{"low", "ultra"} {
+		dir := t.TempDir()
+		s.Runtime.Accounts.list = append(s.Runtime.Accounts.list, AgentAccount{ID: level, Agent: "codex", Dir: dir})
+		catalog := `{"models":[{"slug":"demo","visibility":"list","supported_reasoning_levels":[{"effort":"` + level + `"}]}]}`
+		if err := os.WriteFile(filepath.Join(dir, "models_cache.json"), []byte(catalog), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(id string) string {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/api/herdr/models?agent=codex&fast=1&account="+url.QueryEscape(id), nil)
+		if err := s.agentModelsRoute(w, req, nil, false); err != nil {
+			t.Fatal(err)
+		}
+		return w.Body.String()
+	}
+	for _, id := range []string{"low", "ultra", "low"} {
+		if got := get(id); !strings.Contains(got, `"efforts":["`+id+`"]`) || !strings.Contains(got, `"current":{"model":"demo"`) {
+			t.Fatalf("%s: %s", id, got)
+		}
+	}
+	for _, id := range []string{"", s.Runtime.Accounts.list[0].Dir, "unknown"} {
+		if got := get(id); !strings.Contains(got, `"models":[]`) {
+			t.Fatalf("unexpected catalog for %q: %s", id, got)
+		}
+	}
+}

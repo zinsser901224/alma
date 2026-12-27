@@ -23,7 +23,7 @@ func (hdsPrefs) Set(key string, v any)        { artPrefSet(key, v) }
 
 // hdsPending is the rename or close the sidebar asks about.
 type hdsPending struct {
-	kind  string // renameTab, renameWorkspace, closeTab, closeWorkspace, closeWorktree, mergePR, deleteChat, newGroup, renameGroup
+	kind  string // renameTab, renameWorkspace, closeTab, closeWorkspace, closeWorktree, mergePR, deleteChat, newGroup, renameGroup, moveAllCore, moveAllTui
 	tab   herdr.Tab
 	ws    herdr.Workspace
 	pr    hdsPR // mergePR: the PR, and the pane whose folder is on it
@@ -108,6 +108,7 @@ type hdsState struct {
 	sideHold           int
 	ob                 hdsOnboardState
 	versions           hdsAgentVersions
+	accounts           hdsAccounts
 	// migrateClosed: the hosts whose note about moving into Herdr Core
 	// the user closed (hds_migrate.go), read once from the prefs.
 	migrateClosed map[string]bool
@@ -170,6 +171,7 @@ type hdsState struct {
 	// grouping instead; the Working and Settled sections fold; pinTab is
 	// the open conversation, kept in pinSec while it stays open.
 	byWorkspace bool
+	computerOf  string // the open conversation last frame (hds_by_computer.go)
 	// tree is the Tree style's folders (hds_tree.go).
 	tree hdsTreeState
 	// wsStyle is how the workspace filter looks (hds_wsstyle.go): chips,
@@ -255,7 +257,8 @@ type hdsState struct {
 	closeSkip              bool // the close-tab confirm's "Don't ask again" (hds_closeskip.go)
 	deletePres             presence
 	deleteRecord           bool // the delete confirm's "Also delete … session" (hds_delete.go)
-	mergePres              presence
+	mergePres, moveAllPres presence
+	moveAllTitle           string
 	renameText, renameErr  string
 	renameBusy             bool
 	renameSelected         bool // the name was selected on open (origin's input.select())

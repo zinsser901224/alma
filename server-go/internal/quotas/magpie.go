@@ -11,7 +11,12 @@ const magpieEvery = 2 * time.Minute
 // Magpie reads the accounts of the Magpie gateways set up as providers.
 // cards is providers.Service.MagpieQuotaCards.
 func Magpie(cards func(ctx context.Context, refresh bool) ([]any, bool)) Source {
-	return Source{Name: "magpie", Every: magpieEvery, Read: func(ctx context.Context, refresh bool) ([]Account, bool) {
+	return cardSource("magpie", magpieEvery, cards)
+}
+
+// cardSource turns a list of gateway-shaped account cards into a Source.
+func cardSource(name string, every time.Duration, cards func(ctx context.Context, refresh bool) ([]any, bool)) Source {
+	return Source{Name: name, Every: every, Read: func(ctx context.Context, refresh bool) ([]Account, bool) {
 		list, ok := cards(ctx, refresh)
 		if !ok {
 			return nil, false

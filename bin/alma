@@ -93,6 +93,25 @@ function runSkillsCli(runner, cliArgs, options) {
     _execSync([command, ...first, 'skills', ...cliArgs.map(a => `"${a}"`)].join(' '), options);
 }
 
+/**
+ * Path to a personal skill's folder for a CLI-supplied skill name. `skill
+ * create` and `skill uninstall` run locally without tool approval, so a
+ * skill name must be a single folder name directly inside
+ * ~/.config/alma/skills — never a path, '.'/'..' or an absolute path.
+ */
+function personalSkillDir(name) {
+    if (typeof name !== 'string' || !name || /^[-.\s]|[\\/:\x00-\x1f]|[.\s]$/.test(name) || name.includes('..')) {
+        throw new Error(`Invalid skill name ${JSON.stringify(name)}: expected a single folder name, not a path`);
+    }
+    const skillsDir = _path.resolve(_os.homedir(), '.config', 'alma', 'skills');
+    const dir = _path.resolve(skillsDir, name);
+    const rel = _path.relative(skillsDir, dir);
+    if (!rel || rel.startsWith('..') || _path.isAbsolute(rel) || _path.dirname(dir) !== skillsDir) {
+        throw new Error(`Invalid skill name ${JSON.stringify(name)}: resolves outside ${skillsDir}`);
+    }
+    return dir;
+}
+
 /** Clone a skill's repository (a URL, or owner/repo on GitHub) into skillsDir; returns the folder's name. */
 function cloneSkillRepo(source, skillsDir) {
     const isUrl = /^https?:\/\//i.test(source);
@@ -1473,18 +1492,41 @@ async function main() {
     const args = process.argv.slice(2);
     const cmd = args[0];
 
-    // alma --version: the running Alma's version (Discord: lantian_x).
+    // alma --version: the running Alma's version (Discord: lantian_x),
+    // falling back to local package.json / VERSION when Alma is not running.
     if (cmd === '--version' || cmd === '-V' || cmd === 'version') {
         try {
             const res = await fetch(`${BASE_URL}/api/update/status`);
             const data = await res.json();
             if (!data?.version) throw new Error('no version in the answer');
             console.log(`alma ${data.version}`);
+            return;
         } catch (err) {
+            try {
+                const pkg = JSON.parse(_fs.readFileSync(_path.resolve(__alma_dirname, '..', 'package.json'), 'utf-8'));
+                if (pkg?.version) {
+                    console.log(`alma ${pkg.version}`);
+                    return;
+                }
+            } catch {
+                // Not a source checkout — try the alma-server VERSION layout next.
+            }
+            try {
+                const firstLine = _fs
+                    .readFileSync(_path.resolve(__alma_dirname, '..', '..', 'VERSION'), 'utf-8')
+                    .split(/\r?\n/)[0]
+                    ?.trim();
+                const localVersion = firstLine?.replace(/^alma-server\s+/, '');
+                if (localVersion) {
+                    console.log(`alma ${localVersion}`);
+                    return;
+                }
+            } catch {
+                // No local VERSION file either.
+            }
             console.error(`alma: cannot read the version, Alma is not reachable at ${BASE_URL} (${err?.message || err})`);
             process.exit(1);
         }
-        return;
     }
 
     const MAIN_HELP = `Alma CLI — manage your Alma app
@@ -1624,7 +1666,8 @@ Usage:
   alma room list                       List collaborative multi-bot rooms
   alma room create [title] --bots a,b [--budget usd]   A group chat with these bots (no title: named after them)
   alma room status [roomId]            Show room members, spend, and active goal
-  alma room members <add|remove> [roomId] <slug> [--role lead|member|reviewer]
+  alma room members add [roomId] <slug> [--role member|reviewer]
+  alma room members remove [roomId] <slug>
   alma room pause [roomId] [reason]    Pause autonomous bot turns
   alma room resume [roomId] [--next slug]
   alma room post [roomId] "<text>"     Post an update or @mention question into a room
@@ -1689,7 +1732,7 @@ Usage:
   alma herdr where <workspace|folder>  Which computer has the project, and why (what --computer auto on herdr new / lead spawn picks)
   alma herdr workspaces                herdr workspaces: id, label, folder, how many chats are free
   alma herdr chats [workspace]         Every chat (pane id, agent, status, what it was doing)
-  alma herdr new --workspace W|--cwd D [--new-workspace] [--agent claude|codex|pi|omp|amp|opencode|devin|hermes|agy|grok] [--model M] [--title T] [--group <name|id>|--no-group] [<task>]   Open a new coding chat and send it the task (no task: just open it); pass --new-workspace to create a new workspace when none matches --cwd; --model starts the agent on that model
+  alma herdr new --workspace W|--cwd D [--new-workspace] [--agent claude|codex|pi|omp|amp|opencode|devin|hermes|agy|grok] [--model M] [--effort E] [--title T] [--group <name|id>|--no-group] [<task>]   Open a new coding chat and send it the task (no task: just open it); pass --new-workspace to create a new workspace when none matches --cwd; --model starts the agent on that model, --effort (or --reasoning-effort) at that effort
   alma herdr send --pane P <task>      Continue a free chat with the task
   alma herdr group list|set|ungroup|rename|dissolve   Organize coding chats into collapsible sidebar groups
   alma herdr card --pane P             Print a chat's card line (Alma shows it as a card that opens the chat), busy or not; sends nothing
@@ -2902,33 +2945,6 @@ Environment:
         process.exit(1);
     }
 
-    // ── Version ─────────────────────────────────────────────
-    if (cmd === 'version') {
-        const path = await import('path');
-        const fs = await import('fs');
-        const { fileURLToPath } = await import('url');
-        const dir = path.dirname(fileURLToPath(import.meta.url));
-        try {
-            const pkg = JSON.parse(fs.readFileSync(path.resolve(dir, '..', 'package.json'), 'utf-8'));
-            console.log(`Alma v${pkg.version}`);
-            return;
-        } catch {
-            // Not a source checkout — try the alma-server layout next.
-        }
-        try {
-            // alma-server: <root>/resources/cli/alma, with <root>/VERSION.
-            const version = fs.readFileSync(path.resolve(dir, '..', '..', 'VERSION'), 'utf-8').trim();
-            if (version) {
-                console.log(`Alma v${version}`);
-                return;
-            }
-        } catch {
-            // No VERSION file either — fall through to unknown.
-        }
-        console.log('Alma (version unknown)');
-        return;
-    }
-
     // ── Update ──────────────────────────────────────────────
     if (cmd === 'update') {
         // --json prints the server's answer as JSON on stdout, for scripts;
@@ -3711,10 +3727,33 @@ Environment:
                         if (msg) {
                             role = msg.role || role;
                             if (msg.parts && Array.isArray(msg.parts)) {
-                                content = msg.parts
-                                    .filter(p => p.type === 'text')
-                                    .map(p => p.text)
-                                    .join('\n');
+                                const texts = [];
+                                let completion = '';
+                                for (const p of msg.parts) {
+                                    if (p?.type === 'text' && typeof p.text === 'string') {
+                                        texts.push(p.text);
+                                    } else if (
+                                        p?.type === 'tool-AttemptCompletion' ||
+                                        ((p?.type === 'dynamic-tool' || (typeof p?.type === 'string' && p.type.startsWith('tool-'))) &&
+                                            typeof p.toolName === 'string' &&
+                                            (p.toolName === 'AttemptCompletion' ||
+                                                /[:.]AttemptCompletion$/.test(p.toolName) ||
+                                                p.toolName.toLowerCase() === 'attempt_completion'))
+                                    ) {
+                                        const res =
+                                            (typeof p.output?.result === 'string' && p.output.result.trim()) ||
+                                            (typeof p.input?.result === 'string' && p.input.result.trim()) ||
+                                            '';
+                                        if (res) completion = res;
+                                    }
+                                }
+                                const rawText = texts.join('\n');
+                                const trimmedText = rawText.trim();
+                                if (completion && !trimmedText.includes(completion)) {
+                                    content = trimmedText ? `${trimmedText}\n\n${completion}` : completion;
+                                } else {
+                                    content = rawText;
+                                }
                             } else if (msg.content) {
                                 content = typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content);
                             }
@@ -5418,9 +5457,15 @@ Environment:
             console.error('Usage: alma skill create <name> --file <SKILL.md|-> (full SKILL.md with --- frontmatter: name, description)');
             process.exit(1);
         }
+        let dir;
+        try {
+            dir = personalSkillDir(name);
+        } catch (e) {
+            console.error(`Error: ${e.message}`);
+            process.exit(1);
+        }
         const fs = await import('fs');
         const path = await import('path');
-        const os = await import('os');
         let content;
         if (fileSrc === '-') {
             content = await new Promise(resolve => {
@@ -5436,7 +5481,6 @@ Environment:
             console.error('Error: content must be a full SKILL.md with --- frontmatter containing name and description');
             process.exit(1);
         }
-        const dir = path.join(os.homedir(), '.config', 'alma', 'skills', name);
         if (fs.existsSync(path.join(dir, 'SKILL.md'))) {
             console.error(`Error: skill "${name}" already exists at ${dir}`);
             process.exit(1);
@@ -5506,10 +5550,14 @@ Environment:
     }
 
     if (cmd === 'skill' && args[1] === 'uninstall' && args[2]) {
-        const os = await import('os');
-        const path = await import('path');
         const fs = await import('fs');
-        const skillPath = path.join(_os.homedir(), '.config', 'alma', 'skills', args[2]);
+        let skillPath;
+        try {
+            skillPath = personalSkillDir(args[2]);
+        } catch (e) {
+            console.error(`Error: ${e.message}`);
+            process.exit(1);
+        }
         if (fs.existsSync(skillPath)) {
             fs.rmSync(skillPath, { recursive: true });
             console.log(`✅ Uninstalled: ${args[2]}`);
@@ -7655,6 +7703,7 @@ Environment:
   undo [--squad S]                   undo a fresh scaffold: the squad and its recruits go
   squads [--json]                    every squad
   status [--squad S] [--json]        one squad: members, orders, objectives, its operation
+  agents                             agent choices and enabled ACP models
   roster [--json]                    every unit, its rank and record
   deploy [--squad S] "<task>"        this conversation commands the squad on the task (prints the orders)
          [--new]                     or: a new Alma chat in the project commands it
@@ -7674,19 +7723,22 @@ The commander, during an operation (this conversation's; --op ID for another):
   take <callsign> [DIR] [--tests 38/38]   an area changed and its tests pass
   report [callsign] "<one line>" [--dir DIR] [--progress 0..1] [--cost USD]   (members may omit callsign in their own session)
   ask <callsign|me> "<question>" [--option "<a>"]…   a question only the user can answer
+  answered <id> "<their answer>"     the user answered it in the conversation: close the question
   lesson <callsign> "<what to do differently>"     a rework; the lesson goes with the unit
   watch                              the operation as it stands (shows each member's resolved @base)
   pause | resume                     hold the squad, or let it go on
   ops [--squad S]                    operations, newest first
-  recruit [--role cmd|eng|rev|sco] [--agent alma|claude|codex|pi|omp|agy] [--model M] [--base local|ID|LABEL] [--callsign C] [--squad S] [--area DIR]
-  unit <callsign> [--agent alma|claude|codex|pi|omp|agy] [--model M] [--role R] [--base local|none|ID|LABEL] [--note "<text>"]…
+  recruit [--role cmd|eng|rev|sco] [--agent alma|claude|codex|pi|omp|agy|opencode|acp:ID] [--model M] [--base local|ID|LABEL] [--callsign C] [--squad S] [--area DIR]
+  unit <callsign> [--agent alma|claude|codex|pi|omp|agy|opencode|acp:ID] [--model M] [--role R] [--base local|none|ID|LABEL] [--note "<text>"]…
   dismiss <callsign>
   objectives [--squad S] "<cmd>" [--dir DIR] …   replace the objectives (each "<cmd>" or "DIR:<cmd>")
   orders [--squad S] [--base auto|local|ID|LABEL] [--budget USD] [--time MIN] [--worktrees on|off] [--push-main on|off] [--ask-only on|off]
          [--confirm-brief on|off] [--max-rework N] [--over-budget pause|ask|continue] [--on-fail continue|halt] [--reports rounds|all]
   export <callsign> > unit.json | import unit.json   take a unit to another computer
   bases [--json]                     this computer and the paired ones: load, toolchains, free slots
-Agents: alma, claude, codex, pi, omp, agy (both pi and omp launch coding sessions in Herdr).
+Agents: alma, claude, codex, pi, omp, agy, opencode (pi, omp and opencode launch coding sessions in Herdr).
+        For an enabled ACP provider use --agent acp:ID [--model MODEL_ID].
+        Run \`alma legion agents\` for IDs. Omitting --model picks its first enabled model.
 Bases: pass "local" (or "here"/"this") for this computer — do not pass your local hostname;
        "auto" picks by load/toolchain; or pass a paired remote computer's id/label from \`alma legion bases\`.
 Without --squad: the squad of the project this folder is in.`;
@@ -7724,9 +7776,63 @@ Without --squad: the squad of the project this folder is in.`;
         };
         const q = o => new URLSearchParams(Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))).toString();
         const cap = c => c.replace(/(^|-)([a-z])/g, (_, a, b) => a + b.toUpperCase());
-        const AG = { alma: 'Alma', claude: 'Claude Code', codex: 'Codex', pi: 'pi', omp: 'omp', agy: 'agy' };
+        const AG = { alma: 'Alma', claude: 'Claude Code', codex: 'Codex', pi: 'pi', omp: 'omp', agy: 'agy', opencode: 'OpenCode' };
         const ROLE = { cmd: 'commander', eng: 'engineer', rev: 'reviewer', sco: 'scout' };
-        const unitLine = u => `${cap(u.callsign).padEnd(10)} ${(ROLE[u.role] || u.role).padEnd(10)} ${(AG[u.agent] || u.agent)}${u.model ? ` · ${u.model}` : ''}${u.computer ? ` on ${u.computer.label}` : ''} — ${u.rankName}, ${u.stats.wins}/${u.stats.ops} won`;
+        let models;
+        const enabledModels = async () => {
+            if (!models) {
+                const r = await api('GET', '/api/models');
+                models = Array.isArray(r) ? r : (r?.data ?? []);
+            }
+            return models;
+        };
+        const acpModels = async () => (await enabledModels()).filter(m => m.providerType === 'acp');
+        if (sub === 'agents') {
+            for (const [id, name] of Object.entries(AG)) console.log(`${id}  ${name}`);
+            for (const m of await acpModels()) console.log(`acp:${m.providerId}  ${m.providerName || m.providerId} (ACP)  --model ${m.id}`);
+            return;
+        }
+        // Use the same Alma chat as --agent alma --model provider:model.
+        // Native coding agents have their own model IDs outside /api/models.
+        const unitAgent = async (unit, role) => {
+            const agent = flag('--agent');
+            const model = flag('--model');
+            if (agent && !Object.hasOwn(AG, agent)) {
+                const id = agent.replace(/^acp:/, '');
+                const choices = (await acpModels()).filter(m => m.providerId === id);
+                if (!choices.length) {
+                    console.error(`Unknown agent ${agent}. Run 'alma legion agents' for enabled choices.`);
+                    process.exit(1);
+                }
+                const choice = model ? choices.find(m => m.id === model || `${id}:${m.id}` === model) : choices[0];
+                if (!choice) {
+                    console.error(`Unknown model ${model} for ${agent}. Enabled models: ${choices.map(m => m.id).join(', ')}`);
+                    process.exit(1);
+                }
+                return { agent: 'alma', model: `${id}:${choice.id}` };
+            }
+            if (!model) return { agent, model };
+            let current;
+            if (unit && !agent) {
+                const { units } = await call('GET', '/api/legion/roster');
+                current = units.find(u => u.id === unit.toLowerCase() || u.callsign === unit.toLowerCase());
+            }
+            if ((agent || current?.agent || (role === 'cmd' ? 'alma' : 'claude')) !== 'alma') return { agent, model };
+            const list = await enabledModels();
+            if (list.some(m => `${m.providerId}:${m.id}` === model)) return { agent, model };
+            // A model-only edit of an ACP unit can use the short id too.
+            const provider = current?.model?.split(':')[0];
+            if (provider && list.some(m => m.providerType === 'acp' && m.providerId === provider && m.id === model)) {
+                return { model: `${provider}:${model}` };
+            }
+            console.error(`Unknown model ${model}. Use an enabled provider:model from 'alma models'.`);
+            process.exit(1);
+        };
+        const unitLine = u => {
+            const acp = u.agent === 'alma' && models?.find(m => m.providerType === 'acp' && u.model === `${m.providerId}:${m.id}`);
+            const name = acp ? `${acp.providerName || acp.providerId} (ACP)` : AG[u.agent] || u.agent;
+            return `${cap(u.callsign).padEnd(10)} ${(ROLE[u.role] || u.role).padEnd(10)} ${name}${u.model ? ` · ${u.model}` : ''}${u.computer ? ` on ${u.computer.label}` : ''} — ${u.rankName}, ${u.stats.wins}/${u.stats.ops} won`;
+        };
         const squadOut = s => {
             const lines = [`${s.name}  (${s.id})  ${s.cwd}`, `formation: ${s.formation}${s.scaffold ? ` · fresh scaffold (${s.scaffold.template}; \`alma legion undo\` takes it back)` : ''}`];
             for (const x of s.slots) if (x.unit) lines.push(`  ${unitLine(x.unit)}${x.area ? `  [${x.area}]` : ''}${x.recruit ? '  new' : ''}`);
@@ -7772,6 +7878,7 @@ Without --squad: the squad of the project this folder is in.`;
         }
         if (sub === 'roster') {
             const o = await call('GET', '/api/legion/roster');
+            if (!json && o.units.some(u => u.agent === 'alma' && u.model)) await enabledModels();
             if (json) console.log(JSON.stringify(o, null, 2));
             else console.log(o.units.length ? o.units.map(unitLine).join('\n') : 'The roster is empty. `alma legion init` recruits a squad.');
             return;
@@ -7842,10 +7949,10 @@ Without --squad: the squad of the project this folder is in.`;
         if (sub === 'recruit') {
             const baseRaw = flag('--base') ?? flag('--computer');
             const computer = await resolveUnitComputer(baseRaw);
+            const role = flag('--role');
             const u = await call('POST', '/api/legion/unit/recruit', {
-                role: flag('--role'),
-                agent: flag('--agent'),
-                model: flag('--model'),
+                role,
+                ...(await unitAgent(undefined, role)),
                 callsign: flag('--callsign'),
                 squad: squadFlag(),
                 area: flag('--area'),
@@ -7865,8 +7972,7 @@ Without --squad: the squad of the project this folder is in.`;
             const computer = await resolveUnitComputer(baseRaw);
             const u = await call('POST', '/api/legion/unit/update', {
                 unit,
-                agent: flag('--agent'),
-                model: flag('--model'),
+                ...(await unitAgent(unit)),
                 role: flag('--role'),
                 ...(computer !== undefined ? { computer } : {}),
                 ...(notes.length ? { notes } : {}),
@@ -7943,6 +8049,16 @@ Without --squad: the squad of the project this folder is in.`;
             const op = opFlag();
             return op || self ? { op, lead: op ? undefined : self } : null;
         };
+        // A plan filed again after the user's go: what it goes on with.
+        const replanned = (v, going) => {
+            const { op } = v;
+            const lines = [];
+            if (!v.next) lines.push('Every round in this plan has started already (a round with the title of one that started is that one). File new work as a round with a title of its own, or debrief (`alma legion debrief`).');
+            else if (!going) lines.push(`The plan changed; it needs no second go from the user. ${op.round ?? 0} of ${op.rounds.length} rounds have started. Next is round ${(op.round ?? 0) + 1}, "${v.next}": \`alma legion go\`.`);
+            const open = op.conflicts.filter(c => !c.choice);
+            if (open.length) lines.push(`Undecided: ${open.map(c => `${c.path} (${c.callsigns.map(cap).join(', ')})`).join('; ')}. Settle who changes what yourself, or ask the user (\`alma legion ask\`).`);
+            return lines.join('\n');
+        };
         const watchOut = v => {
             const op = v.op;
             const lines = [`${v.squad.name} · ${op.id} · ${op.phase ?? 'battle'}${op.paused ? ' · PAUSED' : ''}${op.rounds?.length ? ` · round ${op.round}/${op.rounds.length}` : ''} · $${(op.cost ?? 0).toFixed(2)}`];
@@ -7994,7 +8110,7 @@ Without --squad: the squad of the project this folder is in.`;
                     const baseTag = m.agent === 'alma' ? '' : ` @${m.base || 'local'}`;
                     console.log(`  ${cap(m.callsign).padEnd(10)} round ${m.round}${baseTag}${m.area ? `  [${m.area}]` : ''}`);
                 }
-                console.log(v.wait ? 'The user is reviewing the briefing. Wait for their go (it comes as a message); start nobody meanwhile.' : 'Start round 1: `alma legion round`.');
+                console.log(v.wait ? 'The user is reviewing the briefing. Wait for their go (it comes as a message); start nobody meanwhile.' : v.changed ? replanned(v) : 'Start round 1: `alma legion round`.');
             }
             return;
         }
@@ -8055,14 +8171,21 @@ Without --squad: the squad of the project this folder is in.`;
                     console.log('The user is reviewing the briefing. Wait for their go (it comes as a message), then run `alma legion go` again; start nobody meanwhile.');
                     return;
                 }
+                if (v.changed) {
+                    const said = replanned(v, true);
+                    if (said) console.log(said);
+                    if (!v.next) process.exit(1);
+                }
             }
             const o = await call('POST', '/api/legion/round', r);
             console.log(`Round ${o.round}: ${o.title}`);
             const briefs = new Map();
-            for (const t of plan?.rounds?.[o.round - 1]?.tasks ?? []) if (t && typeof t.brief === 'string' && t.brief.trim()) briefs.set(String(t.callsign).toLowerCase(), t.brief.trim());
+            // By its title: the rounds that had started may be in the plan or not.
+            const filed = plan?.rounds?.find(x => String(x?.title ?? '').trim() === o.title);
+            for (const t of filed?.tasks ?? []) if (t && typeof t.brief === 'string' && t.brief.trim()) briefs.set(String(t.callsign).toLowerCase(), t.brief.trim());
             let failed = 0;
             for (const t of o.tasks) {
-                const text = briefs.get(String(t.callsign).toLowerCase()) ?? t.what;
+                const text = briefs.get(String(t.callsign).toLowerCase()) ?? (t.brief || t.what);
                 try {
                     const m = await call('POST', '/api/legion/spawn', { ...r, callsign: t.callsign, text }, true);
                     console.log(`  ${cap(t.callsign).padEnd(10)} started as #${m.n} — ${t.what}${t.area ? ` (${t.area})` : ''}`);
@@ -8112,7 +8235,18 @@ Without --squad: the squad of the project this folder is in.`;
             const options = flags('--option');
             const r = opRef();
             const o = await call('POST', '/api/legion/ask', { ...r, callsign, text: textArg(), options });
-            console.log(json ? JSON.stringify(o, null, 2) : 'Asked. The answer comes back to you as a message; keep the rest moving.');
+            console.log(json ? JSON.stringify(o, null, 2) : `Asked (${o.ask}). The answer comes back to you as a message; keep the rest moving. If the user answers in this conversation instead, close it: alma legion answered ${o.ask} "<their answer>"`);
+            return;
+        }
+        if (sub === 'answered') {
+            const ask = rest.shift();
+            if (!ask) {
+                console.error('Usage: alma legion answered <id> "<their answer>"');
+                process.exit(1);
+            }
+            const r = opRef();
+            const v = await call('POST', '/api/legion/answered', { ...r, ask, text: textArg() });
+            console.log(json ? JSON.stringify(v, null, 2) : 'Closed.');
             return;
         }
         if (sub === 'lesson') {
@@ -9401,6 +9535,7 @@ Without --squad: the squad of the project this folder is in.`;
                 title: flag('--title'),
                 // The model the new chat's agent starts on: its own --model flag (claude, codex and pi all take it).
                 args: (m => (m ? ['--model', m] : undefined))(flag('--model')),
+                reasoningEffort: flag('--effort') ?? flag('--reasoning-effort'),
                 // The conversation handing it over: the personal agent's tasks are followed until they're over.
                 thread_id: process.env.ALMA_THREAD_ID || undefined,
                 // The turn handing it over: the files the user sent with it go into the task.
@@ -9416,11 +9551,11 @@ Without --squad: the squad of the project this folder is in.`;
                 process.exit(1);
             }
             if (sub === 'new' && (body.pane || (!body.workspace && !body.cwd))) {
-                console.error('Usage: alma herdr new (--workspace <id|label|folder> | --cwd <folder>) [--new-workspace] [--agent claude|codex|pi|omp|amp|opencode|devin|hermes|agy|grok] [--model M] [--title T] ["<task>"]');
+                console.error('Usage: alma herdr new (--workspace <id|label|folder> | --cwd <folder>) [--new-workspace] [--agent claude|codex|pi|omp|amp|opencode|devin|hermes|agy|grok] [--model M] [--effort E] [--title T] ["<task>"]');
                 process.exit(1);
             }
-            if (sub === 'send' && body.args) {
-                console.error('--model is for alma herdr new: a chat that is already open keeps its model (switch it there with /model).');
+            if (sub === 'send' && (body.args || body.reasoningEffort)) {
+                console.error(`${body.args ? '--model' : '--effort'} is for alma herdr new: a chat that is already open keeps its model and effort (switch them there with /model).`);
                 process.exit(1);
             }
             // `new` with no task just opens the workspace/chat, its agent waiting.
@@ -10257,6 +10392,9 @@ Without --squad: the squad of the project this folder is in.`;
                 reviewerBotIds: reviewersRaw ? reviewersRaw.split(',').map(s => s.trim()).filter(Boolean) : undefined,
                 ...(budgetRaw !== undefined ? { budgetUsd: Number(budgetRaw) } : {}),
             });
+            if (leadBotId && r.mode === 'group' && !r.leadBotId) {
+                console.warn('Warning: Group rooms ignore --lead. Include the bot in --bots to add it as a member.');
+            }
             console.log(`Created room "${r.title}" (${r.threadId}) with ${r.members.map(m => `@${m.slug}`).join(', ')}`);
             return;
         }
@@ -10297,11 +10435,14 @@ Without --squad: the squad of the project this folder is in.`;
             const role = flag('--role') || 'member';
             const target = rest[0];
             if (!roomId || !target || (action !== 'add' && action !== 'remove')) {
-                console.error('Usage: alma room members <add|remove> [roomId] <slug> [--role lead|member|reviewer]');
+                console.error('Usage: alma room members add [roomId] <slug> [--role member|reviewer]\n       alma room members remove [roomId] <slug>');
                 process.exit(1);
             }
             if (action === 'add') {
                 const r = await api('POST', `/api/rooms/${encodeURIComponent(roomId)}/members`, { botId: target, role });
+                if (role === 'lead' && r.mode === 'group' && !r.leadBotId) {
+                    console.warn(`Warning: Group rooms have no lead. ${target} is a member.`);
+                }
                 console.log(`Members of "${r.title}": ${r.members.map(m => `@${m.slug}(${m.role})`).join(', ')}`);
             } else {
                 const r = await api('DELETE', `/api/rooms/${encodeURIComponent(roomId)}/members/${encodeURIComponent(target)}`);
@@ -10367,6 +10508,7 @@ Without --squad: the squad of the project this folder is in.`;
                     .trim();
             const quiet = t => /^\(?\s*no output\s*\)?\.?$/i.test(t);
             const lines = [];
+            const authors = new Map(); // by row id and message id, the hidden ones too
             let hiddenCount = 0;
             for (const m of rows) {
                 let msg = m.message;
@@ -10376,6 +10518,12 @@ Without --squad: the squad of the project this folder is in.`;
                     if (typeof md === 'string') md = JSON.parse(md);
                 } catch {}
                 md = md || {};
+                let who = 'Owner';
+                if (msg?.role === 'assistant') {
+                    const ba = md.botAuthor;
+                    who = md.source === 'room-system' ? 'System' : ba?.slug ? `${ba.name || ba.slug} (@${ba.slug})` : 'Alma (@alma)';
+                }
+                for (const id of [m.id, msg?.id]) if (id) authors.set(id, who);
                 const text = textOf(msg);
                 if (!text) continue;
                 // Replies the room hid (passes, repeats) are not in the chat;
@@ -10385,13 +10533,19 @@ Without --squad: the squad of the project this folder is in.`;
                     hiddenCount++;
                     continue;
                 }
-                let who = 'Owner';
-                if (msg?.role === 'assistant') {
-                    const ba = md.botAuthor;
-                    who = md.source === 'room-system' ? 'System' : ba?.slug ? `${ba.name || ba.slug} (@${ba.slug})` : 'Alma (@alma)';
-                }
-                lines.push({ id: m.id, mid: msg?.id, at: m.createdAt || m.timestamp, who: hidden ? `${who} [hidden by the room: ${hidden}]` : who, text });
+                const cites = (Array.isArray(md.cites) ? md.cites : []).filter(c => c?.messageId && c.text);
+                const quotes = cites.length > 1 || cites.some(c => c.note) ? cites : md.replyTo?.messageId ? [md.replyTo] : [];
+                lines.push({ id: m.id, mid: msg?.id, at: m.createdAt || m.timestamp, who: hidden ? `${who} [hidden by the room: ${hidden}]` : who, text, quotes });
             }
+            // Whose message a line replies to, as the room's members are told.
+            const replying = l => {
+                const said = l.quotes.map(q => {
+                    const t = String(q.text || q.excerpt || '').replace(/\s+/g, ' ').trim();
+                    const by = authors.get(q.messageId) || authors.get(`${roomId}--${q.messageId}`) || 'an earlier message';
+                    return `${by} "${[...t].length > 120 ? `${[...t].slice(0, 120).join('')}…` : t || '(no text)'}"`;
+                });
+                return said.length ? `, replying to ${said.join(' and ')}` : '';
+            };
             let picked;
             let scope;
             let start = 0;
@@ -10424,7 +10578,7 @@ Without --squad: the squad of the project this folder is in.`;
             console.log(`Room ${roomId}: ${scope}. Times are local (${zone}).`);
             for (const l of picked) {
                 const t = full || l.text.length <= 400 ? l.text : `${l.text.slice(0, 400)}… [${l.text.length - 400} more characters; --full shows all]`;
-                console.log(`[${l.id}] ${when(l.at)}${l.who}: ${t}`);
+                console.log(`[${l.id}] ${when(l.at)}${l.who}${replying(l)}: ${t}`);
             }
             if (grep) {
                 if (olderMatches) console.log(`Earlier matches (${olderMatches}): alma room history ${roomId} --grep ${JSON.stringify(grep)} --limit ${limit} --before ${picked[0].id}`);
@@ -12857,10 +13011,25 @@ Without --squad: the squad of the project this folder is in.`;
         }
 
         // 🔒 Block sending files from selfie album to non-owner chats
-        const _pathMod = await import('path');
-        const resolvedPath = _pathMod.resolve(actualFilePath || '.');
-        const selfieAlbumDir = _pathMod.join(process.env.HOME || '', '.config', 'alma', 'selfies');
-        if (targetMode === 'chat' && resolvedPath.startsWith(selfieAlbumDir)) {
+        const canonicalPath = p => {
+            const abs = _path.resolve(p);
+            try {
+                return _fs.realpathSync.native(abs); // the letter case on disk
+            } catch {
+                return abs;
+            }
+        };
+        const resolvedPath = canonicalPath(actualFilePath || '.');
+        const selfieAlbumDir = canonicalPath(_path.join(_os.homedir(), '.config', 'alma', 'selfies'));
+        const relToSelfies = _path.relative(
+            process.platform === 'win32' ? selfieAlbumDir.toLowerCase() : selfieAlbumDir,
+            process.platform === 'win32' ? resolvedPath.toLowerCase() : resolvedPath
+        );
+        const inSelfieAlbum =
+            relToSelfies !== '..' &&
+            !relToSelfies.startsWith(`..${_path.sep}`) &&
+            !_path.isAbsolute(relToSelfies);
+        if (targetMode === 'chat' && inSelfieAlbum) {
             // Allow sending to owner only — check settings for ownerId
             let isOwner = false;
             try {
@@ -12923,7 +13092,7 @@ Without --squad: the squad of the project this folder is in.`;
             const targetEndpoint = targetMode === 'chat' ? `/api/chat/${chatId}/${endpoint}` : `/api/threads/${threadId}/${threadVideo ? 'send-photo' : endpoint}`;
             const body = voiceText
                 ? { text: voiceText }
-                : { filePath: (endpoint === 'send-voice' || endpoint === 'send-document' || threadVideo) && targetMode === 'thread' ? _pathMod.resolve(actualFilePath) : actualFilePath, caption: actualCaption };
+                : { filePath: (endpoint === 'send-voice' || endpoint === 'send-document' || threadVideo) && targetMode === 'thread' ? _path.resolve(actualFilePath) : actualFilePath, caption: actualCaption };
             // For GUI threads: if this command runs inside a live assistant turn,
             // hand the server the in-flight message + tool call so the photo is
             // spliced inline into THAT message (right after this bash call) rather
@@ -15940,11 +16109,26 @@ Options:
         try {
             WS = (await import('ws')).default;
         } catch {
-            if (typeof WebSocket !== 'undefined') {
-                WS = WebSocket; // Node 22+ built-in
-            } else {
-                console.error('Error: WebSocket support not available');
-                process.exit(1);
+            // Packaged installs ship this CLI at resources/cli/alma with no
+            // node_modules next to it, but the bundle does contain ws under
+            // lib/node_modules/ — just not on the resolution path from here.
+            // Resolve it relative to this file before giving up on the real
+            // package; the built-in client below remains the fallback for
+            // layouts with no bundle to borrow from (e.g. a lone copy).
+            const cliDir = _path.dirname(__alma_filename);
+            for (const rel of ['../../lib/node_modules/ws/wrapper.mjs', '../lib/node_modules/ws/wrapper.mjs']) {
+                try {
+                    WS = (await import(_path.join(cliDir, rel))).default;
+                    break;
+                } catch {}
+            }
+            if (!WS) {
+                if (typeof WebSocket !== 'undefined') {
+                    WS = WebSocket; // Node 22+ built-in
+                } else {
+                    console.error('Error: WebSocket support not available');
+                    process.exit(1);
+                }
             }
         }
 
@@ -15962,9 +16146,23 @@ Options:
             process.exit(1);
         }
 
+        // The packaged CLI ships without node_modules, so `import('ws')` fails
+        // there and we land on Node's built-in WebSocket, which has no `.on()`.
+        // Adapt it to the EventEmitter-style API used below.
+        if (typeof ws.on !== 'function') {
+            ws.on = (event, handler) => {
+                ws.addEventListener(event, e => {
+                    if (event === 'message') handler(e.data);
+                    else if (event === 'error') handler(new Error(e.error?.message || e.message || 'WebSocket error'));
+                    else handler(e);
+                });
+            };
+        }
+
         // Track state
         let fullText = '';
         let hadError = false;
+        let wsErrorLogged = false;
         let timedOut = false;
         const timeoutMs = timeoutSeconds * 1000;
         let inThinking = false; // tracks if we're inside a <think> block
@@ -16006,6 +16204,8 @@ Options:
 
             ws.on('error', err => {
                 console.error(`Error: WebSocket connection failed: ${err.message}`);
+                hadError = true;
+                wsErrorLogged = true;
                 if (timeout) clearTimeout(timeout);
                 reject(err);
             });
@@ -16256,8 +16456,13 @@ Options:
 
         try {
             await done;
-        } catch {
-            // WebSocket error already logged
+        } catch (err) {
+            // Never fail silently: a rejected run is an error exit, and if the
+            // WebSocket error handler did not already report it, report it here.
+            hadError = true;
+            if (!wsErrorLogged) {
+                console.error(`Error: ${err?.message || err}`);
+            }
         }
 
         // Output buffered text if --no-stream

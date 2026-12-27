@@ -34,12 +34,13 @@ is not found).
 | `alma legion deploy [--squad S] "<task>"` | This conversation commands the squad on the task; prints the orders. |
 | `alma legion spawn <callsign> "<its piece>"` | Start a member with its own agent, model and computer, linked to the operation. |
 | `alma legion scout --files N --dir DIR …` | Record what the scout read. |
-| `alma legion plan --file -` | File the rounds and conflicts (JSON). |
+| `alma legion plan --file -` | File the rounds and conflicts (JSON). After the go, file a changed plan the same way: started rounds stay, and it needs no second go. |
 | `alma legion round` | Start the next round. |
 | `alma legion go [--plan -]` | One call: file the plan (if given), start the next round and spawn all its members; a plan task's `"brief"` is its member's full piece. |
 | `alma legion take <callsign> DIR --tests 38/38` | An area changed and its tests pass. |
 | `alma legion report <callsign> "<line>" [--dir DIR --progress 0.5]` | Progress worth telling. |
 | `alma legion ask <callsign\|me> "<question>" --option "<a>" …` | A question only the user can answer; the answer comes back as a message. |
+| `alma legion answered <id> "<their answer>"` | The user answered that question in the conversation: close it, or it goes on asking them. |
 | `alma legion lesson <callsign> "<text>"` | A rework, and what the unit should do differently from now on. |
 | `alma legion watch` | The operation as it stands. |
 | `alma legion debrief [--rework CALLSIGN --why "<lesson>"] [--signoff] [--end "<why>" [--lost]]` | Run the objectives. All green ends it as won and updates ranks. `--end` stops it by hand (neither won nor lost); `--end … --lost` records a defeat. |

@@ -110,12 +110,14 @@ import (
 	"github.com/yetone/alma/server-go/internal/nettunnel"
 	"github.com/yetone/alma/server-go/internal/nodebridge"
 	"github.com/yetone/alma/server-go/internal/nodechild"
+	"github.com/yetone/alma/server-go/internal/ownports"
 	"github.com/yetone/alma/server-go/internal/people"
 	"github.com/yetone/alma/server-go/internal/persona"
 	"github.com/yetone/alma/server-go/internal/personal"
 	"github.com/yetone/alma/server-go/internal/pip"
 	"github.com/yetone/alma/server-go/internal/plan"
 	"github.com/yetone/alma/server-go/internal/planmode"
+	"github.com/yetone/alma/server-go/internal/pluginchannels"
 	"github.com/yetone/alma/server-go/internal/plugins"
 	"github.com/yetone/alma/server-go/internal/pluginspath"
 	"github.com/yetone/alma/server-go/internal/poppy"
@@ -257,6 +259,7 @@ type Server struct {
 	FeishuBrain   *feishubridge.Service           // the Feishu / Lark bot's FeishuBridge, unless ALMA_NODE_FEISHU=1
 	WeixinBrain   *weixinbridge.Service           // the WeChat bot's WeixinBridge, unless ALMA_NODE_WEIXIN=1
 	Raft          *raftbridge.Service             // the raft.build agent's RaftBridge (G284), unless ALMA_NODE_RAFT_BOT=1
+	PluginChats   *pluginchannels.Service         // chats that plugins carry in (#382)
 	Dingtalk      *dingtalk.Service               // the DingTalk robot (yetone/alma-releases#960): Go's alone
 	Crystal       *crystal.Service                // 结晶 routes and turn-end extractor (B21)
 	Briefs        *threadbriefs.Service           // the brief pipeline (B85)
@@ -412,6 +415,7 @@ func NewSecret() string {
 // adds ALMA_GO_BRIDGE_SECRET.
 func New(cfg Config) *Server {
 	s := &Server{cfg: cfg, Secret: NewSecret()}
+	ownports.Add(cfg.PublicPort)
 	cfg.Child.Env = append(cfg.Child.Env, "ALMA_GO_BRIDGE_SECRET="+s.Secret)
 	s.Registry = router.New(cfg.Routes)
 	cfg.Child.Env = mcpChildEnv(cfg.Child.Env, s.Registry, cfg.PublicPort)
@@ -1828,6 +1832,9 @@ func New(cfg Config) *Server {
 		}
 	}
 	ths.IdleGauge = s.idleGauge           // G23: g23_gauge.go
+	if s.ACP != nil {
+		ths.ACPLiveContext = s.ACP.LiveContextUsage
+	}
 	ths.IdleLoopWritten = s.loopWrittenGo // G50: g50_loops.go
 	ths.LoopsOwned = s.loopsOwned         // G208: g208_loopsown.go
 	ths.LoopDeferred = s.loopDeferred
@@ -2083,6 +2090,7 @@ func New(cfg Config) *Server {
 			}
 		}
 	}
+	s.PluginChats = s.newPluginChannels()
 	// G284: the raft.build agent (RaftBridge) is Go's; Node makes none.
 	if raftOwned(r) {
 		home, _ := os.UserHomeDir()
@@ -2170,6 +2178,24 @@ func New(cfg Config) *Server {
 	// G38a: the agent Go attaches at a lazy boot (g38_personal.go).
 	personalHost.Pending, personalHost.Idle = s.Personal.Pending, s.nodeIdle
 	personalHost.Busy = func(id string) bool { return s.Threads != nil && s.Threads.Busy(id) }
+	personalHost.GoIsRecovering = func(id string) bool {
+		if s.Threads != nil && s.Threads.HasStopHold(id) {
+			s.recov.seedPending([]string{id})
+			return true
+		}
+		return s.recov.isPending(id)
+	}
+	s.Personal.OnNodeStartRecovery = func(ctx context.Context, ids []string) {
+		dropped := s.recov.setPending(ids)
+		if a := s.Personal.Current(); a != nil {
+			for _, id := range dropped {
+				a.FailUnrecoveredRun(ctx, id)
+			}
+		}
+	}
+	s.Personal.OnNodeRecoverySettled = func(_ context.Context, id string) {
+		s.recov.clearPending(id)
+	}
 	personalHost.OnPendingState = s.personalStateChanged
 	personalHost.OnStateChanged = s.macNotifyStateChanged
 	s.personalNoticesGo(personalHost, ths) // G167: g167_notices.go
@@ -2355,7 +2381,11 @@ func New(cfg Config) *Server {
 					push := func(ctx context.Context, typ string, data any) error {
 						return s.Threads.Broadcast(ctx, typ, json.RawMessage(jsonx.Marshal(data)), nil)
 					}
-					return ths.CronPost(ctx, threadID, text, meta, replyTo, cards, push, s.Threads.PushReplyNotify)
+					notify := func(_ context.Context, threadID, messageID string) error {
+						s.replyNotify(threadID, messageID, "")
+						return nil
+					}
+					return ths.CronPost(ctx, threadID, text, meta, replyTo, cards, push, notify)
 				}
 			}
 			s.Cron.GoOps = ops.Handle
@@ -3081,6 +3111,9 @@ func (s *Server) stopServices(budget time.Duration) {
 	if s.WeixinBrain != nil {
 		stop("weixin", s.WeixinBrain.Close)
 	}
+	if s.PluginChats != nil {
+		stop("plugin-channels", s.PluginChats.Close)
+	}
 	if s.Raft != nil {
 		stop("raft", s.Raft.Close)
 	}
@@ -3121,6 +3154,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if originguard.Refuse(w, r) {
 		return // a web page, not a program of this computer
 	}
+	originguard.Seal(w.Header(), r)
 	if idempotent.Applies(r) && !internalPrefix.MatchString(r.URL.Path) {
 		idempotent.Default.Serve(w, r, http.HandlerFunc(s.serve))
 		return
@@ -3460,6 +3494,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Personal.ServeNode(w, r)
+		return
+	}
+	if s.PluginChats != nil && r.Method == http.MethodPost && r.URL.Path == pluginchannels.Path && s.fromNode(r) {
+		s.openDB()
+		s.PluginChats.ServeNode(w, r)
 		return
 	}
 	if s.WeixinBrain != nil && s.Registry.Enabled(weixin.Group) && r.Method == http.MethodPost && r.URL.Path == weixinbridge.Path && s.fromNode(r) {

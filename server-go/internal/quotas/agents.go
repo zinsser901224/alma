@@ -67,6 +67,7 @@ var codexProviderRe = lazyre.New(`"model_provider"\s*:\s*"([^"]*)"`)
 
 // codexRead is one login's numbers and when they were true.
 type codexRead struct {
+	place int // its home's among the homes
 	Account
 	at time.Time
 }
@@ -81,7 +82,7 @@ func Codex(homes func() []string, live func(ctx context.Context, home string) (*
 	answers := map[string]codexRead{}
 	return Source{Name: "codex", Every: codexEvery, Read: func(ctx context.Context, refresh bool) ([]Account, bool) {
 		var all []codexRead
-		for _, home := range homes() {
+		for i, home := range homes() {
 			now := time.Now()
 			r, ok := codexNoted(home)
 			used := r.at
@@ -95,7 +96,7 @@ func Codex(homes func() []string, live func(ctx context.Context, home string) (*
 				asked[home] = now
 				if l, err := live(ctx, home); err == nil {
 					if a, told := codexTold(l); told {
-						r, ok = codexRead{a, now}, true
+						r, ok = codexRead{Account: a, at: now}, true
 						answers[home] = r
 					}
 				}
@@ -106,18 +107,28 @@ func Codex(homes func() []string, live func(ctx context.Context, home string) (*
 			if !r.at.IsZero() && now.Sub(r.at) > codexFresh {
 				r.AsOf = r.at.UTC().Format(time.RFC3339)
 			}
+			r.place, r.dir = i, home
 			all = append(all, r)
 		}
-		// Two homes may hold one login: the newer numbers stand.
+		// Two homes may hold one login: the newer numbers stand, in the first
+		// home's place.
 		sort.SliceStable(all, func(i, j int) bool { return all[i].at.After(all[j].at) })
-		var out []Account
+		var logins []codexRead
 	next:
 		for _, r := range all {
-			for _, o := range out {
-				if resetTogether(o, r.Account) {
+			for i := range logins {
+				if o := &logins[i]; resetTogether(o.Account, r.Account) && !otherCodexLogin(o.dir, r.dir) {
+					if r.place < o.place {
+						o.place, o.dir = r.place, r.dir
+					}
 					continue next
 				}
 			}
+			logins = append(logins, r)
+		}
+		sort.Slice(logins, func(i, j int) bool { return logins[i].place < logins[j].place })
+		var out []Account
+		for _, r := range logins {
 			out = append(out, r.Account)
 		}
 		return out, true
@@ -232,9 +243,30 @@ func codexLimits(f io.ReaderAt, size int64) (codexRead, bool) {
 			continue
 		}
 		at, _ := time.Parse(time.RFC3339Nano, text(obj(v), "timestamp"))
-		return codexRead{a, at}, true
+		return codexRead{Account: a, at: at}, true
 	}
 	return codexRead{}, false
+}
+
+// otherCodexLogin reports two homes known to be signed in to different
+// accounts. Two logins first used at the same time have windows that reset
+// together, too. A home that keeps its login in the system's keyring tells
+// nothing.
+func otherCodexLogin(a, b string) bool {
+	x, y := codexLogin(a), codexLogin(b)
+	return x != "" && y != "" && x != y
+}
+
+func codexLogin(home string) string {
+	data, err := os.ReadFile(filepath.Join(home, "auth.json"))
+	if err != nil {
+		return ""
+	}
+	v, _ := jsonx.Parse(data)
+	if o := obj(v); o != nil {
+		return text(obj(o.Val("tokens")), "account_id")
+	}
+	return ""
 }
 
 // codexTold is the login as Codex itself answers.
@@ -290,56 +322,174 @@ const (
 	claudeInUse = 24 * time.Hour
 )
 
-// Claude reads the Claude Pro/Max login: what Claude Code noted of it when
-// that is fresh, else what the vendor answers live. The vendor is asked only
-// when Claude Code is signed in and was used since the last read, or when
+// Claude reads the default Claude Pro/Max login: what Claude Code noted of it
+// when that is fresh, else what the vendor answers live. The vendor is asked
+// only when Claude Code is signed in and was used since the last read, or when
 // the person wants new numbers.
 func Claude(home func() string, signedIn func() bool, live func(ctx context.Context) *jsonx.Object) Source {
+	return ClaudeAccounts(home, nil, signedIn, live)
+}
+
+// ClaudeAccounts reads the default Claude login and any further Claude
+// AgentAccount folders from extraDirs. Extra folders are read strictly from
+// their local <dir>/.claude.json cache (never via live), because live uses the
+// default login's credentials and global network rather than each account's
+// own credentials and proxy.
+func ClaudeAccounts(home func() string, extraDirs func() []string, signedIn func() bool, live func(ctx context.Context) *jsonx.Object) Source {
 	path := func() string { return filepath.Join(home(), ".claude.json") }
+	extra := func() []string {
+		if extraDirs == nil {
+			return nil
+		}
+		return extraDirs()
+	}
+	// extraUsed is whether another account was used since t.
+	extraUsed := func(t time.Time) bool {
+		for _, dir := range extra() {
+			if dir != "" && modTime(filepath.Join(dir, ".claude.json")).After(t) {
+				return true
+			}
+		}
+		return false
+	}
+	// The default login's last numbers and when they were read. A source is
+	// read once at a time, so they need no lock.
+	var kept *Account
+	var keptAt time.Time
+	readDefault := func(ctx context.Context, refresh bool) (Account, bool, bool) {
+		// Only another account was used: its folder is no reason to ask the
+		// vendor about this one.
+		if !refresh && kept != nil && !modTime(path()).After(keptAt) && extraUsed(keptAt) {
+			return dated(*kept, keptAt, claudeFresh), true, true
+		}
+		at := time.Now()
+		a, has, ok := readDefaultClaude(ctx, path(), signedIn, live, refresh)
+		switch {
+		case has:
+			kept, keptAt = &a, at
+		case ok: // signed out
+			kept = nil
+		case kept != nil: // no answer: the numbers from before, dated
+			return dated(*kept, keptAt, 0), true, true
+		}
+		return a, has, ok
+	}
 	return Source{
 		Name: "claude", Every: claudeEvery,
-		Due: func(last time.Time) bool { return modTime(path()).After(last) },
+		Due: func(last time.Time) bool {
+			return modTime(path()).After(last) || extraUsed(last)
+		},
 		Read: func(ctx context.Context, refresh bool) ([]Account, bool) {
-			data, _ := os.ReadFile(path())
-			v, _ := jsonx.Parse(data)
-			conf := obj(v)
-			var login *jsonx.Object
-			if conf != nil {
-				login = obj(conf.Val("oauthAccount"))
+			var out []Account
+			def, hasDef, ok := readDefault(ctx, refresh)
+			if hasDef {
+				out = append(out, def)
 			}
-			if login == nil && !signedIn() {
-				return nil, true
-			}
-			a := Account{Provider: "claude", Name: "Claude Code", own: true, Account: text(login, "emailAddress")}
-			noted, at := claudeNoted(conf)
-			if !refresh && len(noted) > 0 && time.Since(at) < claudeFresh {
-				a.Windows = noted
-				return []Account{a}, true
-			}
-			var q *jsonx.Object
-			if refresh || time.Since(modTime(path())) < claudeInUse {
-				q = live(ctx)
-			}
-			for _, k := range [][2]string{{"fiveHour", "5 hours"}, {"sevenDay", "7 days"}, {"sevenDayOpus", "7 days · Opus"}, {"sevenDaySonnet", "7 days · Sonnet"}} {
-				var w *jsonx.Object
-				if q != nil {
-					w = obj(q.Val(k[0]))
+			seenDir := map[string]bool{filepath.Clean(home()): true}
+			for _, dir := range extra() {
+				if dir == "" {
+					continue
 				}
-				if used, ok := num(w, "utilization"); ok {
-					a.Windows = append(a.Windows, Window{Name: k[1], Used: used, ResetsAt: text(w, "resetsAt")})
+				clean := filepath.Clean(dir)
+				if seenDir[clean] {
+					continue
 				}
+				seenDir[clean] = true
+				a, found := readExtraClaude(clean)
+				if !found || claudeDuplicate(out, a) {
+					continue
+				}
+				out = append(out, a)
 			}
-			if len(a.Windows) > 0 {
-				a.Plan = text(q, "subscriptionType")
-				return []Account{a}, true
+			if len(out) > 0 {
+				return out, true
 			}
-			if len(noted) > 0 { // the vendor gave no answer: the older numbers, dated
-				a.Windows, a.AsOf = noted, at.UTC().Format(time.RFC3339)
-				return []Account{a}, true
-			}
-			return nil, false
+			return nil, ok
 		},
 	}
+}
+
+// dated is a with the time its numbers are from, once they are older than old.
+func dated(a Account, at time.Time, old time.Duration) Account {
+	if a.AsOf == "" && time.Since(at) >= old {
+		a.AsOf = at.UTC().Format(time.RFC3339)
+	}
+	return a
+}
+
+func readDefaultClaude(ctx context.Context, confPath string, signedIn func() bool, live func(ctx context.Context) *jsonx.Object, refresh bool) (Account, bool, bool) {
+	data, _ := os.ReadFile(confPath)
+	v, _ := jsonx.Parse(data)
+	conf := obj(v)
+	var login *jsonx.Object
+	if conf != nil {
+		login = obj(conf.Val("oauthAccount"))
+	}
+	if login == nil && (signedIn == nil || !signedIn()) {
+		return Account{}, false, true
+	}
+	a := Account{Provider: "claude", Name: "Claude Code", own: true, Account: text(login, "emailAddress")}
+	noted, at := claudeNoted(conf)
+	if !refresh && len(noted) > 0 && time.Since(at) < claudeFresh {
+		a.Windows = noted
+		return a, true, true
+	}
+	var q *jsonx.Object
+	if live != nil && (refresh || time.Since(modTime(confPath)) < claudeInUse) {
+		q = live(ctx)
+	}
+	for _, k := range [][2]string{{"fiveHour", "5 hours"}, {"sevenDay", "7 days"}, {"sevenDayOpus", "7 days · Opus"}, {"sevenDaySonnet", "7 days · Sonnet"}} {
+		var w *jsonx.Object
+		if q != nil {
+			w = obj(q.Val(k[0]))
+		}
+		if used, ok := num(w, "utilization"); ok {
+			a.Windows = append(a.Windows, Window{Name: k[1], Used: used, ResetsAt: text(w, "resetsAt")})
+		}
+	}
+	if len(a.Windows) > 0 {
+		a.Plan = text(q, "subscriptionType")
+		return a, true, true
+	}
+	if len(noted) > 0 { // the vendor gave no answer: the older numbers, dated
+		a.Windows, a.AsOf = noted, at.UTC().Format(time.RFC3339)
+		return a, true, true
+	}
+	return Account{}, false, false
+}
+
+func readExtraClaude(dir string) (Account, bool) {
+	data, err := os.ReadFile(filepath.Join(dir, ".claude.json"))
+	if err != nil {
+		return Account{}, false
+	}
+	v, _ := jsonx.Parse(data)
+	conf := obj(v)
+	if conf == nil {
+		return Account{}, false
+	}
+	noted, at := claudeNoted(conf)
+	if len(noted) == 0 {
+		return Account{}, false
+	}
+	login := obj(conf.Val("oauthAccount"))
+	a := Account{Provider: "claude", Name: "Claude Code", own: true, dir: dir, Account: text(login, "emailAddress"), Windows: noted}
+	if !at.IsZero() && time.Since(at) >= claudeFresh {
+		a.AsOf = at.UTC().Format(time.RFC3339)
+	}
+	return a, true
+}
+
+func claudeDuplicate(existing []Account, cand Account) bool {
+	for _, o := range existing {
+		if cand.Account != "" && strings.EqualFold(o.Account, cand.Account) {
+			return true
+		}
+		if cand.Account == "" && o.Account == "" && resetTogether(o, cand) {
+			return true
+		}
+	}
+	return false
 }
 
 // claudeNoted is cachedUsageUtilization of ~/.claude.json, where Claude Code

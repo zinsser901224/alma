@@ -2,6 +2,8 @@ package herdr
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 )
@@ -188,5 +190,28 @@ func TestLaunchProblem(t *testing.T) {
 		if got := ParseAgentLaunch(v).Problem; !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %+v", in, got)
 		}
+	}
+}
+
+func TestAgentLaunchAccountRequests(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("account") != "work+second" || q.Get("cwd") != "/my project" || q.Get("agent") != "codex" {
+			t.Errorf("wrong catalog request %s", r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if q.Get("fast") == "1" {
+			w.Write([]byte(`{"loading":true}`))
+			return
+		}
+		w.Write([]byte(`{"models":[{"id":"demo"}]}`))
+	}))
+	defer srv.Close()
+	b := &ChatBackend{Base: srv.URL, HTTP: srv.Client()}
+	if l, ok := b.AgentLaunchOfFast(t.Context(), "codex", "/my project", "work+second"); !ok || !l.Loading {
+		t.Fatal("fast request failed")
+	}
+	if l, ok := b.AgentLaunchOf(t.Context(), "codex", "/my project", "work+second"); !ok || l.Model("demo") == nil {
+		t.Fatal("full request failed")
 	}
 }

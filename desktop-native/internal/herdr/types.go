@@ -161,6 +161,8 @@ type Pane struct {
 	// PermissionMode is the per-pane permission tier ("ask" or "bypass") for
 	// supported coding agent panes; "" for other panes or older servers.
 	PermissionMode string
+	// Account is the login its agent runs on; empty on the default one.
+	Account AgentAccount
 }
 
 // PaneUsageLimit mirrors the server's usage_limit pane field.
@@ -382,6 +384,7 @@ func ParseSnapshot(v any) Snapshot {
 			BlockedKind: jstr(p, "blocked_kind"), UsageLimit: usageLimit, Disconnected: disc, ScheduledResume: schedResume,
 			ScheduledSend:  ParseScheduledSend(p["scheduled_send"]),
 			PermissionMode: jstr(p, "permission_mode"),
+			Account:        parseAccount(p["account"]),
 		})
 	}
 	return s
@@ -1119,7 +1122,7 @@ func InstalledKinds(installed []AgentKind) []AgentKindInfo {
 func RestartErrorMessage(code, detail, name string) string {
 	switch code {
 	case "quit_timeout":
-		return name + " wouldn't quit, even when it was killed."
+		return "Timed out waiting for " + name + " to exit. Check the terminal before retrying."
 	case "start_failed":
 		if detail != "" {
 			return name + " quit but didn't open again: " + detail

@@ -342,7 +342,12 @@ export function keptFlags(agent: PermissionModeAgent, argv: string[]): string[] 
  * read once more.
  */
 export function resumeArgs(agent: PermissionModeAgent, flags: string[], session: string): string[] {
-    if (agent === 'codex') return [...keptFlags(agent, [agent, ...flags]), 'resume', session];
+    if (agent === 'codex') {
+        // Codex brings back the chat's own folders, and refuses --add-dir on
+        // resume, so the chat would not open (openai/codex#69148).
+        const kept = keptFlags(agent, [agent, ...flags]);
+        return [...kept.filter((arg, i) => arg !== '--add-dir' && !arg.startsWith('--add-dir=') && kept[i - 1] !== '--add-dir'), 'resume', session];
+    }
     if (agent === 'pi' || agent === 'opencode') return [...flags, '--session', session];
     if (agent === 'amp') return [...flags, 'threads', 'continue', session];
     // omp's --resume takes the session file as well as an id.

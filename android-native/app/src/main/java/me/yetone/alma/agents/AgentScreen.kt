@@ -828,6 +828,34 @@ data class PendingPrompt(
          *  Code's box carries a bar on every line. */
         private fun flat(s: String): String = s.filterNot { it.isWhitespace() || it in "│┃║" }
 
+        private val firstChoice = Regex("""^[\s│┃║]*(?:[❯›>]\s*)?1[.)]\s""")
+
+        /** What a screen shows above its choices, without spaces and
+         *  frames; from Codex's question on, which its transcript is above. */
+        private fun aboveChoices(p: PendingPrompt, screen: String): String {
+            val lines = screen.split("\n")
+            val first = p.options.firstOrNull()?.label ?: return ""
+            var at = lines.indexOfLast { firstChoice.containsMatchIn(it) }
+            if (at < 0) at = lines.indexOfLast { trimFrame(it).trimStart('❯', '›', '>', ' ').startsWith(first) }
+            if (at < 0) return ""
+            val above = flat(lines.subList(0, at).joinToString("")).filterNot { it in "─━═╌╭╮╰╯" }
+            return above.substring(maxOf(0, above.lastIndexOf("Wouldyouliketo")))
+        }
+
+        /** Whether two screens ask the same about the same command or
+         *  change. Claude Code asks "Do you want to proceed?" of every
+         *  command, with the same choices, so an answer from a notification
+         *  also holds what stood above them against what stands there now.
+         *  One screen may show less of it than the other. */
+        fun sameAsk(seen: PendingPrompt, seenScreen: String, now: PendingPrompt, nowScreen: String): Boolean {
+            if (!now.isSameQuestion(seen)) return false
+            if (!seen.context?.command.isNullOrBlank() && !now.context?.command.isNullOrBlank()) return now.isSameSubject(seen)
+            val a = aboveChoices(seen, seenScreen)
+            val b = aboveChoices(now, nowScreen)
+            val (short, long) = if (a.length <= b.length) a to b else b to a
+            return short.isNotEmpty() && long.endsWith(short.takeLast(300))
+        }
+
         private fun codePoints(s: String): List<String> = s.codePoints().toArray().map { String(Character.toChars(it)) }
 
         /** Whether a label read off the screen starts as the transcript's does. */
@@ -2350,6 +2378,8 @@ class AgentScreenFeed {
     private var layout: Layout? = null
     /** Goes up when a page laid out off the main thread is there. */
     private var laidOut by mutableIntStateOf(0)
+    /** The live screen's rows, so that one that changed is all a frame costs. */
+    private val kept = TerminalReflow.Reflower()
 
     /** What is shown, in rows. A screen is laid out where it is shown; a long
      *  history off the main thread, by whoever read it or by [layOut], and the
@@ -2361,7 +2391,9 @@ class AgentScreenFeed {
         val had = made
         if (had != null && had.layout == layout && had.text == text) return had.page
         if (had != null && long(text)) return had.page
-        val page = TerminalPage.of(text, layout.paneColumns, layout.phoneColumns).numbered(had?.page ?: TerminalPage())
+        val new = if (history == null) TerminalPage.of(text, layout.paneColumns, layout.phoneColumns, kept)
+            else TerminalPage.of(text, layout.paneColumns, layout.phoneColumns)
+        val page = new.numbered(had?.page ?: TerminalPage())
         made = Made(text, layout, page)
         return page
     }
@@ -2717,7 +2749,7 @@ class AgentScreenFeed {
     /** Follows the pushed screen until the socket closes. */
     private suspend fun follow(backend: Backend, paneID: String): FollowEnd {
         val s = try {
-            backend.socket("/ws/herdr/screen?pane=${queryEncode(paneID)}")
+            backend.socket("/ws/herdr/screen?patch=1&pane=${queryEncode(paneID)}")
         } catch (e: CancellationException) { throw e } catch (_: Throwable) { return FollowEnd.Unsupported }
         // The Mac sends the screen as soon as the socket opens. An Alma that
         // doesn't know the path may leave it open and silent.
@@ -2737,10 +2769,9 @@ class AgentScreenFeed {
         // resize, and since when frames have been.
         var held: Job? = null
         var heldSince = 0L
-        fun show(read: JsonValue?, cursor: TerminalCursor?) {
+        fun show(read: JsonValue?, raw: String, cursor: TerminalCursor?) {
             held?.cancel()
             held = null
-            val raw = read?.get("text")?.string ?: ""
             val now = System.nanoTime()
             // The keyboard went up or down and the pane was resized: an
             // agent that clears its screen and draws it all again (agy) is
@@ -2766,6 +2797,7 @@ class AgentScreenFeed {
         }
         try {
             var seq = 0.0
+            var whole = ""
             for (m in s.messages) {
                 if (!coroutineContext.isActive) break
                 val t = (m as? SocketMessage.Text)?.text ?: continue
@@ -2775,9 +2807,15 @@ class AgentScreenFeed {
                         heard = true
                         val n = j["seq"]?.double ?: (seq + 1)
                         if (n <= seq) continue
+                        // The rows that changed, on top of the screen before
+                        // it; one that doesn't fit starts over.
+                        val patch = j["patch"]?.array
+                        whole = if (patch == null) j["read"]?.get("text")?.string ?: ""
+                        else (if (j["base"]?.double == seq) screenPatched(whole, patch) else null)
+                            ?: return FollowEnd.Dropped
                         seq = n
                         apply(j["cols"]?.double, j["rows"]?.double)
-                        show(j["read"], TerminalCursor.from(j["cursor"] ?: j["read"]?.get("cursor")))
+                        show(j["read"], whole, TerminalCursor.from(j["cursor"] ?: j["read"]?.get("cursor")))
                     }
                     "closed" -> return FollowEnd.Gone
                 }
@@ -2805,10 +2843,9 @@ class AgentScreenFeed {
         if (trimmed == text && cursor == this.cursor) return
         if (cursor != this.cursor) this.cursor = cursor
         if (trimmed != text) text = trimmed
-        val lines = TerminalReflow.rows(trimmed)
         // The cursor may sit on a blank row past the last written one.
-        lineCount = maxOf(lines.size, cursor?.let { it.row + 1 } ?: 0)
-        widest = maxOf(TerminalReflow.widest(lines), cursor?.let { it.col + 1 } ?: 0)
+        lineCount = maxOf(trimmed.count { it == '\n' } + 1, cursor?.let { it.row + 1 } ?: 0)
+        widest = maxOf(kept.widest(trimmed), cursor?.let { it.col + 1 } ?: 0)
     }
 
     /** What to draw: the pane's history while it is open, the screen held
@@ -2829,6 +2866,7 @@ class AgentScreenFeed {
 /** `.transition(.floatUp)`: rises from below with a fade and a slight scale. */
 @Composable
 fun floatUpEnter(): EnterTransition {
+    if (LocalReduceMotion.current) return fadeIn(Motion.snappy())
     val px = with(LocalDensity.current) { 24.dp.roundToPx() }
     return slideInVertically(Motion.snappyOffset) { px } + fadeIn(Motion.snappy()) +
         scaleIn(Motion.snappy(), initialScale = 0.96f, transformOrigin = TransformOrigin(0.5f, 1f))
@@ -2836,6 +2874,7 @@ fun floatUpEnter(): EnterTransition {
 
 @Composable
 fun floatUpExit(): ExitTransition {
+    if (LocalReduceMotion.current) return fadeOut(Motion.snappy())
     val px = with(LocalDensity.current) { 12.dp.roundToPx() }
     return slideOutVertically(Motion.snappyOffset) { px } + fadeOut(Motion.snappy())
 }

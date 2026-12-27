@@ -827,6 +827,7 @@ struct BotsDirectoryView: View {
 
     @State private var showNewBot = false
     @State private var showNewRoom = false
+    @State private var showOrder = false
     @State private var busy = false
     @State private var errorText: String?
     @State private var pendingDelete: BotProfile?
@@ -1024,6 +1025,14 @@ struct BotsDirectoryView: View {
         .task {
             await app.bots.refresh(app.api)
         }
+        .toolbar {
+            if app.canOrderBots {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showOrder = true } label: { Label("Arrange Bots", systemImage: "arrow.up.arrow.down") }
+                }
+            }
+        }
+        .sheet(isPresented: $showOrder) { BotsOrderView() }
         .sheet(isPresented: $showNewBot) {
             CreateBotSheet()
         }
@@ -1696,7 +1705,7 @@ private struct JoinGroupSheet: View {
 
 // MARK: - Create Bot & Create Room Sheets
 
-private struct CreateBotSheet: View {
+struct CreateBotSheet: View {
     @AppEnvironment private var app
     @Environment(\.dismiss) private var dismiss
 

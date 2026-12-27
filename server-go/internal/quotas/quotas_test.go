@@ -107,6 +107,51 @@ func TestCodexHomesWithOneLogin(t *testing.T) {
 	}
 }
 
+// Two Codex logins are two rows that can be told apart, in the homes' order,
+// also when both were first used at the same moment.
+func TestCodexLoginsHaveTheirNames(t *testing.T) {
+	own, work, again, now := t.TempDir(), t.TempDir(), t.TempDir(), time.Now()
+	login := func(home, account string) {
+		write(t, filepath.Join(home, "auth.json"), `{"tokens":{"account_id":"`+account+`"}}`, now)
+	}
+	login(own, "one")
+	login(work, "two")
+	login(again, "one")
+	reset := now.Add(2 * time.Hour)
+	write(t, session(own, now, "a"), meta("openai")+limits(now.Add(-3*time.Minute), "codex", 10, 10, reset), now)
+	write(t, session(work, now, "b"), meta("openai")+limits(now.Add(-2*time.Minute), "codex", 20, 20, reset), now)
+	write(t, session(again, now, "c"), meta("openai")+limits(now.Add(-time.Minute), "codex", 30, 30, reset), now)
+	name := "Work"
+	s := &Service{
+		Sources: []Source{Codex(func() []string { return []string{own, work, again} }, nil)},
+		Label: func(dir string) string {
+			switch dir {
+			case own:
+				return ""
+			case work:
+				return name
+			}
+			return "again"
+		},
+	}
+	got, _ := s.Accounts(context.Background(), false)
+	if len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	// The third home is the first one's login: its newer numbers, one row.
+	if got[0].Label != "" || got[0].Windows[0].Used != 30 || got[1].Label != "Work" || got[1].Windows[0].Used != 20 {
+		t.Fatalf("%+v", got)
+	}
+	was := got[1].id()
+	if got[0].id() == was {
+		t.Error("both logins have the same id")
+	}
+	name = "Office"
+	if got, _ = s.Accounts(context.Background(), false); got[1].Label != "Office" || got[1].id() != was {
+		t.Errorf("after the new name: %+v, id %s, was %s", got[1], got[1].id(), was)
+	}
+}
+
 // The answer of `codex app-server` to account/rateLimits/read.
 func codexAnswer(t *testing.T, week float64, reset time.Time) *jsonx.Object {
 	t.Helper()
@@ -247,6 +292,84 @@ func TestClaudeAsksTheVendorOnlyWhenItMust(t *testing.T) {
 	if src.Due(now.Add(time.Minute)) || !src.Due(now.Add(-time.Minute)) {
 		t.Error("due follows Claude's use")
 	}
+}
+
+func claudeConfFor(email string, at time.Time, used float64) string {
+	b, _ := json.Marshal(map[string]any{
+		"oauthAccount": map[string]any{"emailAddress": email, "organizationRole": "admin"},
+		"cachedUsageUtilization": map[string]any{"fetchedAtMs": at.UnixMilli(), "utilization": map[string]any{
+			"five_hour": map[string]any{"utilization": used, "resets_at": "2099-01-01T00:00:00.123456+00:00"},
+			"seven_day": map[string]any{"utilization": 61, "resets_at": "2099-01-03T00:00:00+00:00"},
+		}}})
+	return string(b)
+}
+
+func TestClaudeAccountsReadsExtraDirsLocally(t *testing.T) {
+	home, dirA, dirB, dirDup := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	now := time.Now()
+	write(t, filepath.Join(dirA, ".claude.json"), claudeConfFor("a@example.com", now.Add(-time.Minute), 12), now)
+	write(t, filepath.Join(dirB, ".claude.json"), claudeConfFor("b@example.com", now.Add(-2*time.Hour), 55), now.Add(-2*time.Hour))
+	write(t, filepath.Join(dirDup, ".claude.json"), claudeConfFor("A@example.com", now.Add(-3*time.Hour), 99), now.Add(-3*time.Hour))
+
+	asked := 0
+	src := ClaudeAccounts(
+		func() string { return home },
+		func() []string { return []string{dirA, dirB, dirDup, filepath.Join(home, "missing")} },
+		func() bool { return false },
+		func(context.Context) *jsonx.Object {
+			asked++
+			return nil
+		},
+	)
+	for _, refresh := range []bool{false, true} {
+		got, ok := src.Read(context.Background(), refresh)
+		if !ok || len(got) != 2 || asked != 0 {
+			t.Fatalf("refresh=%v: ok=%v asked=%d got=%+v", refresh, ok, asked, got)
+		}
+		if got[0].Account != "a@example.com" || got[0].Windows[0].Used != 12 || got[0].AsOf != "" {
+			t.Errorf("account A: %+v", got[0])
+		}
+		if got[1].Account != "b@example.com" || got[1].Windows[0].Used != 55 || got[1].AsOf == "" {
+			t.Errorf("account B: %+v", got[1])
+		}
+	}
+	if src.Due(now.Add(time.Minute)) || !src.Due(now.Add(-time.Minute)) {
+		t.Error("Due should track extra Claude account files")
+	}
+}
+
+// TestClaudeAccountsKeepsTheDefaultLogin: the default login's row stays when
+// the vendor gives no answer, and another account's use is no reason to ask
+// the vendor about it.
+func TestClaudeAccountsKeepsTheDefaultLogin(t *testing.T) {
+	home, dir, now := t.TempDir(), t.TempDir(), time.Now()
+	conf, other := filepath.Join(home, ".claude.json"), filepath.Join(dir, ".claude.json")
+	write(t, conf, claudeConf(now.Add(-time.Hour), 44), now.Add(-time.Minute))
+	write(t, other, claudeConfFor("b@example.com", now.Add(-time.Minute), 55), now.Add(-time.Minute))
+	asked, answer := 0, `{"fiveHour":{"utilization":7,"resetsAt":"2099-01-01T00:00:00Z"}}`
+	src := ClaudeAccounts(func() string { return home }, func() []string { return []string{dir} }, func() bool { return true },
+		func(context.Context) *jsonx.Object {
+			asked++
+			v, _ := jsonx.Parse([]byte(answer))
+			return obj(v)
+		})
+	check := func(when string, wantAsked int, wantDated bool) {
+		t.Helper()
+		got, ok := src.Read(context.Background(), false)
+		if !ok || len(got) != 2 || got[0].Account != "me@example.com" || got[0].Windows[0].Used != 7 || got[1].Account != "b@example.com" {
+			t.Fatalf("%s: ok=%v %+v", when, ok, got)
+		}
+		if asked != wantAsked || (got[0].AsOf != "") != wantDated {
+			t.Fatalf("%s: asked %d, dated %q", when, asked, got[0].AsOf)
+		}
+	}
+	check("both signed in", 1, false)
+	write(t, other, claudeConfFor("b@example.com", now, 56), now.Add(time.Minute))
+	check("only the other account was used", 1, false)
+	// The default login is used again, its note is gone and the vendor is silent.
+	answer = `{}`
+	write(t, conf, `{"oauthAccount":{"emailAddress":"me@example.com"}}`, now.Add(time.Minute))
+	check("no answer", 2, true)
 }
 
 // TestAgySignedInHasNoTokenFile: agy keeps its login in the system's keyring,

@@ -50,6 +50,16 @@ final class AppModel {
     private(set) var pendingQuestions: [PendingQuestion] = []
     /// Tool calls (a Bash command, say) waiting on the user's OK, newest last.
     private(set) var pendingApprovals: [PendingApproval] = []
+    /// One refresh of each pending list in flight at a time: a trigger that
+    /// lands meanwhile asks for one more round, and the `show` / `resolved`
+    /// frames that arrive meanwhile are kept to replay over the fetched
+    /// list (see refreshPendingApprovals / refreshPendingQuestions).
+    @ObservationIgnored private var refreshingQuestions = false
+    @ObservationIgnored private var questionsRefreshAgain = false
+    @ObservationIgnored private var questionEventsDuringRefresh: [HandoffEvent] = []
+    @ObservationIgnored private var refreshingApprovals = false
+    @ObservationIgnored private var approvalsRefreshAgain = false
+    @ObservationIgnored private var approvalEventsDuringRefresh: [HandoffEvent] = []
     private(set) var status: ConnectionStatus = .unpaired
     /// The other paired computers: online or not, as the relay last said,
     /// for the device menus and Settings → Your Devices (Discord: jjb).
@@ -112,9 +122,49 @@ final class AppModel {
     /// reads it, and the settings are read anew all the time
     /// (postmortem/331, 371).
     private(set) var folding = ActivityFolding()
-    private(set) var models: [ModelInfo] = []
+    private(set) var models: [ModelInfo] = [] {
+        didSet { modelNames = nil }
+    }
+    /// What the composer's model button says for each model, worked out once
+    /// per list: the button is drawn again with every letter typed, and each
+    /// time the whole list was read for its name (postmortem/605).
+    @ObservationIgnored private var modelNames: [String: ModelPickerView.ButtonName]?
     private(set) var threads: [ChatThread] = []
+    @ObservationIgnored private var listedLeadParents: [String: String] = [:]
+    @ObservationIgnored private var liveLeadParents: [String: String] = [:]
+    @ObservationIgnored private var listedGenerating: Set<String> = []
+
+    private func syncLeadParents() {
+        listedLeadParents.removeAll(keepingCapacity: true)
+        listedGenerating.removeAll(keepingCapacity: true)
+        for t in threads {
+            if let parent = t.leadParentId { listedLeadParents[t.id] = parent }
+            if t.isGenerating { listedGenerating.insert(t.id) }
+        }
+        syncArchiveHolds()
+    }
+
+    private func replaceThreads(_ list: [ChatThread]) {
+        threads = list
+        syncLeadParents()
+    }
+
+    private func removeThreadRow(_ id: String) {
+        guard threads.contains(where: { $0.id == id }) else { return }
+        threads.removeAll { $0.id == id }
+        syncLeadParents()
+    }
+
     private(set) var generatingIds: Set<String> = []
+
+    func modelName(_ id: String) -> ModelPickerView.ButtonName? {
+        // Asked first, so whoever draws the name hears of a new list.
+        let models = models
+        if let modelNames { return modelNames[id] }
+        let names = ModelPickerView.buttonNames(models)
+        modelNames = names
+        return names[id]
+    }
     /// Chats compacting right now, open here or not; see
     /// `CompactionHeal.note(_:_:in:)`. No view reads it.
     @ObservationIgnored private var compactingIds: Set<String> = []
@@ -124,6 +174,12 @@ final class AppModel {
     private(set) var activeLeadIds: Set<String> = []
     /// Alma thread IDs that are Leads with at least one actively working child.
     private(set) var workingLeadIds: Set<String> = []
+    /// Busy chats and their Leads, including those above a waiting turn; every
+    /// Lead while `leadsKnown` is false. A row menu observes this, not the list.
+    private var leadIdsOverWork: Set<String> = []
+    /// False until this computer has said which Leads work, and again once that
+    /// may be out of date: until then a chat that leads others can't be archived.
+    @ObservationIgnored private var leadsKnown = false
     /// Local Herdr pane IDs that are Leads with at least one actively working child.
     private(set) var workingHerdrLeadPaneIds: Set<String> = []
     /// Alma thread IDs currently linked as children of any Lead session.
@@ -144,7 +200,16 @@ final class AppModel {
     /// The Mac's boards (docs/board.md), for the Boards page.
     let boards = BoardStore()
     private(set) var threadsLoaded = false
-    private(set) var workspaces: [Workspace] = []
+    private(set) var workspaces: [Workspace] = [] {
+        didSet { rootProjects = ThreadProjects(workspaces) }
+    }
+    @ObservationIgnored private var rootProjects = ThreadProjects([])
+    /// Which project each workspace belongs to (Threads/ChatSearch.swift).
+    /// Read through `workspaces`, so that a view that asks follows them.
+    var threadProjects: ThreadProjects {
+        _ = workspaces
+        return rootProjects
+    }
     /// The GTD layout's labels (GET /api/thread-labels).
     private(set) var threadLabels: [ThreadLabel] = []
     /// This Mac's chats as the phone last saw them (see ThreadCache).
@@ -218,7 +283,7 @@ final class AppModel {
     /// A thread a tapped notification wants opened; the list consumes it.
     var requestedThreadId: String?
     /// Bumped when a chat's New Replies dots go back to the list, which
-    /// then scrolls to New Replies (ThreadsView.repliesAnchor).
+    /// then scrolls to the first chat that waits or has a new reply.
     var revealRepliesTick = 0
     /// What a shortcut (Siri, the Action Button) asked for; ThreadsView
     /// opens the page and hands the composer its part (AlmaIntents.swift).
@@ -452,7 +517,7 @@ final class AppModel {
         desktopUpdatePoll = nil
         desktopRestartPoll?.cancel()
         desktopRestartPoll = nil
-        threads = []
+        replaceThreads([])
         unseenReplies = [:]
         settingsFresh = false
         workspaces = []
@@ -464,6 +529,9 @@ final class AppModel {
         subagentWorkingIds = []
         activeLeadIds = []
         workingLeadIds = []
+        liveLeadParents = [:]
+        if !leadIdsOverWork.isEmpty { leadIdsOverWork = [] }
+        leadsKnown = false
         workingHerdrLeadPaneIds = []
         leadChildIds = []
         subagentSnapshotIds = []
@@ -512,6 +580,7 @@ final class AppModel {
         self.socket = socket
         status = .connecting
         listFetches = ListFetches()
+        leadFetches = RetriedFetch()
         connectionGeneration &+= 1
         eventTask = Task { [weak self] in
             let events = await socket.events()
@@ -571,7 +640,7 @@ final class AppModel {
                 let cached = await copy.value
                 await knownBots?.value
                 guard let self, let cached, self.pairing?.id == mac, !self.threadsLoaded, self.threads.isEmpty else { return }
-                self.threads = Self.listed(cached.threads)
+                self.replaceThreads(Self.listed(cached.threads))
                 if self.workspaces.isEmpty { self.workspaces = cached.workspaces }
             }
         }
@@ -748,6 +817,7 @@ final class AppModel {
         bootstrapRetry?.cancel()
         bootstrapRetry = nil
         bootstrapRetryDelay = 2
+        leadFetches.stop()
         linkDownAt = nil
         socket = nil
         questionSocket = nil
@@ -807,6 +877,13 @@ final class AppModel {
             for m in self.openThreadModels() where m.needsLoad || m.isGenerating { m.load() }
             self.refreshContextUsage()
         }
+        // What the Mac waits on may have changed while the phone was locked;
+        // a link that stayed up across the resume sends no `connected` frame,
+        // so the socket alone would never say so.
+        Task { [weak self] in
+            await self?.refreshPendingApprovals()
+            await self?.refreshPendingQuestions()
+        }
     }
 
     /// The composer's ring asks again for every chat that shows one: its
@@ -854,6 +931,10 @@ final class AppModel {
             await self.bootstrap()
             for m in self.openThreadModels() where m.needsLoad || m.isGenerating { m.load() }
         }
+        Task { [weak self] in
+            await self?.refreshPendingApprovals()
+            await self?.refreshPendingQuestions()
+        }
     }
 
     /// Every distinct open model (a draft keeps two slots for one model).
@@ -865,6 +946,7 @@ final class AppModel {
     /// Replaced with each connection, so a fetch stuck on the old link is
     /// never waited on.
     @ObservationIgnored private var listFetches = ListFetches<ListFetch>()
+    @ObservationIgnored private var leadFetches = RetriedFetch()
 
     private func bootstrap() async {
         await listFetches.run(.bootstrap) { [weak self] k in await self?.fetchList(k) }
@@ -892,7 +974,7 @@ final class AppModel {
             loadPhoneProjectOrder()
             TerminalScheme.noteMacThemes(dark: settings.darkTheme, light: settings.lightTheme)
             self.models = models
-            self.threads = Self.listed(threads)
+            self.replaceThreads(Self.listed(threads))
             // Projects are decoration on the list; the list must not wait on them.
             self.workspaces = (try? await w) ?? self.workspaces
             self.threadLabels = (try? await l) ?? self.threadLabels
@@ -1221,16 +1303,15 @@ final class AppModel {
         thread.isGenerating || generatingIds.contains(thread.id) || subagentWorkingIds.contains(thread.id) || workingLeadIds.contains(thread.id)
     }
 
-    func hasActiveSubagent(_ id: String) -> Bool {
-        subagentWorkingIds.contains(id)
-    }
-
     private func syncSubagentWorkingIds() {
         var next = subagentSnapshotIds
         for (tid, runs) in liveSubagentRuns where !runs.isEmpty {
             next.insert(tid)
         }
-        if subagentWorkingIds != next { subagentWorkingIds = next }
+        if subagentWorkingIds != next {
+            subagentWorkingIds = next
+            syncArchiveHolds()
+        }
     }
 
     private func settleLiveSubagents(threadId: String) async {
@@ -1248,19 +1329,44 @@ final class AppModel {
     }
 
     func refreshActiveLeads() async {
-        guard let api else { return }
-        guard let summaries = try? await LeadAPI(backend: api.backend).all() else { return }
-        guard self.api === api else { return }
+        await leadFetches.run { [weak self] in await self?.refreshActiveLeadsNow() ?? true }
+    }
+
+    /// False: to be asked again in a while.
+    private func refreshActiveLeadsNow() async -> Bool {
+        guard let api else { return true }
+        var answer: (leads: [LeadSummary], childThreads: [String]) = ([], [])
+        do {
+            answer = try await LeadAPI(backend: api.backend).all()
+        } catch {
+            guard self.api === api else { return true }
+            // An older Alma has no leads (404): an empty answer.
+            if (error as? APIError)?.status != 404 {
+                leadsKnown = false
+                syncArchiveHolds()
+                // With the link down, the reconnect asks.
+                return !status.isOnline
+            }
+        }
+        guard self.api === api else { return true }
+        applyLeads(answer)
+        return true
+    }
+
+    private func applyLeads(_ answer: (leads: [LeadSummary], childThreads: [String])) {
         var ids: Set<String> = []
+        var parents: [String: String] = [:]
         var workingAlma: Set<String> = []
         var workingHerdr: Set<String> = []
-        var kids: Set<String> = []
-        for l in summaries {
+        // The ones a lead has put away or handed over are on no lead's list.
+        var kids = Set(answer.childThreads)
+        for l in answer.leads {
             for cid in l.childThreadIds { kids.insert(cid) }
             let active = l.active || l.working > 0 || l.needsYou > 0
             if l.ref.hasPrefix("alma:") {
                 let tid = String(l.ref.dropFirst(5))
                 if !tid.isEmpty {
+                    for child in l.childThreadIds { parents[child] = tid }
                     if active { ids.insert(tid) }
                     if l.working > 0 { workingAlma.insert(tid) }
                 }
@@ -1270,6 +1376,9 @@ final class AppModel {
         }
         if activeLeadIds != ids { activeLeadIds = ids }
         if workingLeadIds != workingAlma { workingLeadIds = workingAlma }
+        liveLeadParents = parents
+        leadsKnown = true
+        syncArchiveHolds()
         if workingHerdrLeadPaneIds != workingHerdr { workingHerdrLeadPaneIds = workingHerdr }
         if leadChildIds != kids {
             leadChildIds = kids
@@ -1298,7 +1407,7 @@ final class AppModel {
         async let l = api.threadLabels()
         let t = try? await api.threads()
         guard self.api === api else { return }
-        if let t, threadsFetchSeq == tSeq { threads = Self.listed(t) }
+        if let t, threadsFetchSeq == tSeq { replaceThreads(Self.listed(t)) }
         if let w = try? await w, self.api === api, workspacesFetchSeq == wSeq { workspaces = w }
         if let l = try? await l, self.api === api, threadsFetchSeq == tSeq { threadLabels = l }
         if t != nil, self.api === api, threadsFetchSeq == tSeq {
@@ -1376,12 +1485,19 @@ final class AppModel {
     /// This launch has read the computer's settings.
     var settingsKnown: Bool { settingsFresh }
 
-    /// The order the list shows projects in: the phone's own once the
-    /// reader has arranged them, the Mac's otherwise.
     /// Root, durable workspaces: the projects a chat can be started in.
     var projectWorkspaces: [Workspace] {
         workspaces.filter { !$0.isSession && !$0.isTemporary && !$0.isWorktree && $0.parentWorkspaceId == nil }
     }
+    /// The same in the order the list shows them. Kept until a project or
+    /// the order changes: the chat list asks at every render.
+    var orderedProjects: [Workspace] {
+        projectsKept(0) { ThreadGrouping.ordered(projectWorkspaces, order: projectOrder, id: \.id, name: \.displayName) }
+    }
+    @ObservationIgnored private let projectsKept = ObservedMemo<Int, [Workspace]>()
+
+    /// The order the list shows projects in: the phone's own once the
+    /// reader has arranged them, the Mac's otherwise.
     var projectOrder: [String] {
         if let phoneProjectOrder { return phoneProjectOrder }
         if !settingsFresh, let key = macProjectOrderKey, let kept = UserDefaults.standard.stringArray(forKey: key) { return kept }
@@ -1578,7 +1694,7 @@ final class AppModel {
     }
 
     func workspace(for thread: ChatThread) -> Workspace? {
-        ThreadGrouping.project(for: thread, in: workspaces)
+        threadProjects.project(for: thread)
     }
 
     // MARK: Threads
@@ -1774,7 +1890,7 @@ final class AppModel {
         let previous = threads.first { $0.id == id }
         let previousModel = threadModels[id]
         threadsFetchSeq &+= 1
-        threads.removeAll { $0.id == id }
+        removeThreadRow(id)
         threadModels[id] = nil
         do {
             try await api.deleteThread(id)
@@ -1806,7 +1922,7 @@ final class AppModel {
         guard let api, let i = threads.firstIndex(where: { $0.id == id }) else { return }
         let prev = threads[i].gtdStatus
         guard prev != status else { return }
-        if status == "archived" && (threads[i].isGenerating || subagentWorkingIds.contains(id)) { return }
+        if status == "archived" && archiveBlocked(threads[i]) { return }
         let snapshots: [(String, JSONValue)] = [(id, threads[i].raw)] + leadDescendantIds(of: id).compactMap { cid in
             threads.first(where: { $0.id == cid }).map { (cid, $0.raw) }
         }
@@ -1826,6 +1942,7 @@ final class AppModel {
                 for (tid, raw) in snapshots {
                     if let j = threads.firstIndex(where: { $0.id == tid }) { threads[j].apply(raw) }
                 }
+                syncLeadParents()
             }
             Log.app.error("setThreadStatus failed: \(error.localizedDescription)")
         }
@@ -1834,6 +1951,52 @@ final class AppModel {
     /// Archive a chat (same `gtdStatus = "archived"` + `archivedFrom` as desktop).
     func archiveThread(_ id: String) async {
         await setThreadStatus(id, to: "archived")
+    }
+
+    func canArchive(_ t: ChatThread) -> Bool { !t.isArchived && !archiveBlocked(t) }
+
+    func archiveBlocked(_ t: ChatThread) -> Bool {
+        isThreadWorking(t) || leadIdsOverWork.contains(t.id)
+    }
+
+    /// Archives picked chats Leads-first so cascade and Undo preserve original statuses.
+    func archiveThreads(_ ids: Set<String>) async -> (undo: [String], count: Int) {
+        let can = Set(threads.filter { ids.contains($0.id) && canArchive($0) }.map(\.id))
+        var undo: [String] = []
+        for id in Self.leadsFirst(threads, can) {
+            guard let t = threads.first(where: { $0.id == id }), canArchive(t) else { continue }
+            await archiveThread(id)
+            if threads.first(where: { $0.id == id })?.isArchived == true { undo.append(id) }
+        }
+        return (undo, threads.filter { can.contains($0.id) && $0.isArchived }.count)
+    }
+
+    /// The server follows both persisted and live links. A waiting turn can
+    /// still be generating even when the Lead reports zero working children.
+    private func syncArchiveHolds() {
+        var held = workingLeadIds.union(generatingIds).union(subagentWorkingIds).union(listedGenerating)
+        if !leadsKnown { held.formUnion(listedLeadParents.values); held.formUnion(liveLeadParents.values) }
+        var pending = Array(held)
+        while let id = pending.popLast() {
+            if let parent = listedLeadParents[id], held.insert(parent).inserted { pending.append(parent) }
+            if let parent = liveLeadParents[id], held.insert(parent).inserted { pending.append(parent) }
+        }
+        if leadIdsOverWork != held { leadIdsOverWork = held }
+    }
+
+    static func leadsFirst(_ threads: [ChatThread], _ ids: Set<String>) -> [String] {
+        let parents = Dictionary(threads.map { ($0.id, $0.leadParentId) }, uniquingKeysWith: { a, _ in a })
+        func above(_ id: String) -> Int {
+            var n = 0, seen: Set<String> = [id], up = parents[id] ?? nil
+            while let lead = up, seen.insert(lead).inserted {
+                if ids.contains(lead) { n += 1 }
+                up = parents[lead] ?? nil
+            }
+            return n
+        }
+        return threads.filter { ids.contains($0.id) }.enumerated()
+            .map { (id: $1.id, above: above($1.id), place: $0) }
+            .sorted { ($0.above, $0.place) < ($1.above, $1.place) }.map(\.id)
     }
 
     /// Back out of Archived, under the GTD status it had before
@@ -2048,7 +2211,7 @@ final class AppModel {
     #if DEBUG
     /// Tests: a loaded list without a Mac.
     func seedThreadsForTesting(_ list: [ChatThread]) {
-        threads = Self.listed(list)
+        replaceThreads(Self.listed(list))
         threadsLoaded = true
         loadUnseenReplies()
     }
@@ -2060,10 +2223,13 @@ final class AppModel {
         // A bot room member's own thread, or a team channel: never listed,
         // and one that got in goes.
         if t.isHidden {
-            if threads.contains(where: { $0.id == t.id }) { threads.removeAll { $0.id == t.id } }
+            removeThreadRow(t.id)
             return
         }
-        if let i = threads.firstIndex(where: { $0.id == t.id }) { threads[i] = t } else { threads.insert(t, at: 0) }
+        let i = threads.firstIndex { $0.id == t.id }
+        let oldParent = i.flatMap { threads[$0].leadParentId }
+        if let i { threads[i] = t } else { threads.insert(t, at: 0) }
+        if t.leadParentId != oldParent || t.isGenerating != listedGenerating.contains(t.id) { syncLeadParents() }
         threads.sort { $0.updatedAt > $1.updatedAt }
         if t.leadParentId != nil { pruneSuppressedLeadChildUnseen() }
         if let at = unseenReplies[t.id], let read = t.readAt, read >= at {
@@ -2284,6 +2450,14 @@ final class AppModel {
         requestedPush = push
         requestedThreadId = threadId
         landOnAnswerThreadId = threadId
+        // A notification tap (or any way into a chat) pulls what the Mac is
+        // waiting on now: the approval card may have been raised while the
+        // link was reset or the phone locked, and its socket `show` frame is
+        // then long gone.
+        Task { [weak self] in
+            await self?.refreshPendingApprovals()
+            await self?.refreshPendingQuestions()
+        }
     }
 
     /// A tapped herdr alert: its chat opens, unless herdr has closed it
@@ -2341,6 +2515,8 @@ final class AppModel {
             if generatingIds.contains(threadId) || threads.first(where: { $0.id == threadId })?.isGenerating == true { noteReplyEnded(threadId) }
             generatingIds.remove(threadId)
             if let i = threads.firstIndex(where: { $0.id == threadId }) { threads[i].isGenerating = false }
+            listedGenerating.remove(threadId)
+            syncArchiveHolds()
         }
         guard let m = threadModels[threadId] else { return }
         m.replyFinished(at: at)
@@ -2359,16 +2535,64 @@ final class AppModel {
         case .connected:
             Task { await refreshPendingQuestions() }
         case .show(let json):
+            if refreshingQuestions { questionEventsDuringRefresh.append(e) }
             guard let q = PendingQuestion(json) else { return }
             if let i = pendingQuestions.firstIndex(where: { $0.requestId == q.requestId }) { pendingQuestions[i] = q } else { pendingQuestions.append(q) }
         case .resolved(let rid):
+            if refreshingQuestions { questionEventsDuringRefresh.append(e) }
             pendingQuestions.removeAll { $0.requestId == rid }
         }
     }
 
+    private func applyQuestionEvent(_ e: HandoffEvent, to list: inout [PendingQuestion]) {
+        switch e {
+        case .show(let json):
+            guard let q = PendingQuestion(json) else { return }
+            if let i = list.firstIndex(where: { $0.requestId == q.requestId }) { list[i] = q } else { list.append(q) }
+        case .resolved(let rid):
+            list.removeAll { $0.requestId == rid }
+        case .connected:
+            break
+        }
+    }
+
+    /// Pulls the questions the Mac waits on now. A link that was just reset
+    /// can fail the GET, so it is tried a few times; a trigger landing while
+    /// a round is in flight queues another round; and events that arrived
+    /// meanwhile are replayed over the fetched list, so an older answer can
+    /// neither wipe a card just shown nor revive one just answered.
     private func refreshPendingQuestions() async {
-        guard let api else { return }
-        if let list = try? await api.pendingQuestions() { pendingQuestions = list }
+        if refreshingQuestions {
+            questionsRefreshAgain = true
+            return
+        }
+        refreshingQuestions = true
+        defer { refreshingQuestions = false }
+        repeat {
+            questionsRefreshAgain = false
+            questionEventsDuringRefresh = []
+            var list: [PendingQuestion]?
+            var asked: AlmaAPI?
+            for attempt in 0..<3 {
+                if attempt > 0 {
+                    try? await Task.sleep(for: .milliseconds(attempt == 1 ? 500 : 1500))
+                }
+                guard !Task.isCancelled, let api = self.api else { break }
+                asked = api
+                if let got = try? await api.pendingQuestions(), self.api === api {
+                    list = got
+                    break
+                }
+            }
+            if let list, let asked, self.api === asked {
+                var next = list
+                let events = questionEventsDuringRefresh
+                questionEventsDuringRefresh = []
+                for e in events { applyQuestionEvent(e, to: &next) }
+                pendingQuestions = next
+            }
+            if self.api == nil { return }
+        } while questionsRefreshAgain
     }
 
     /// Answer (or skip) a pending question. The row leaves the list at once;
@@ -2414,16 +2638,64 @@ final class AppModel {
         case .connected:
             Task { await refreshPendingApprovals() }
         case .show(let json):
+            if refreshingApprovals { approvalEventsDuringRefresh.append(e) }
             guard let a = PendingApproval(json) else { return }
             if let i = pendingApprovals.firstIndex(where: { $0.requestId == a.requestId }) { pendingApprovals[i] = a } else { pendingApprovals.append(a) }
         case .resolved(let rid):
+            if refreshingApprovals { approvalEventsDuringRefresh.append(e) }
             pendingApprovals.removeAll { $0.requestId == rid }
         }
     }
 
+    private func applyApprovalEvent(_ e: HandoffEvent, to list: inout [PendingApproval]) {
+        switch e {
+        case .show(let json):
+            guard let a = PendingApproval(json) else { return }
+            if let i = list.firstIndex(where: { $0.requestId == a.requestId }) { list[i] = a } else { list.append(a) }
+        case .resolved(let rid):
+            list.removeAll { $0.requestId == rid }
+        case .connected:
+            break
+        }
+    }
+
+    /// Pulls the approvals the Mac waits on now. A link that was just reset
+    /// can fail the GET, so it is tried a few times; a trigger landing while
+    /// a round is in flight queues another round; and events that arrived
+    /// meanwhile are replayed over the fetched list, so an older answer can
+    /// neither wipe a card just shown nor revive one just answered.
     private func refreshPendingApprovals() async {
-        guard let api else { return }
-        if let list = try? await api.pendingApprovals(), self.api === api { pendingApprovals = list }
+        if refreshingApprovals {
+            approvalsRefreshAgain = true
+            return
+        }
+        refreshingApprovals = true
+        defer { refreshingApprovals = false }
+        repeat {
+            approvalsRefreshAgain = false
+            approvalEventsDuringRefresh = []
+            var list: [PendingApproval]?
+            var asked: AlmaAPI?
+            for attempt in 0..<3 {
+                if attempt > 0 {
+                    try? await Task.sleep(for: .milliseconds(attempt == 1 ? 500 : 1500))
+                }
+                guard !Task.isCancelled, let api = self.api else { break }
+                asked = api
+                if let got = try? await api.pendingApprovals(), self.api === api {
+                    list = got
+                    break
+                }
+            }
+            if let list, let asked, self.api === asked {
+                var next = list
+                let events = approvalEventsDuringRefresh
+                approvalEventsDuringRefresh = []
+                for e in events { applyApprovalEvent(e, to: &next) }
+                pendingApprovals = next
+            }
+            if self.api == nil { return }
+        } while approvalsRefreshAgain
     }
 
     /// Allow or deny. The card leaves at once; the socket's `resolved` frame
@@ -2502,6 +2774,9 @@ final class AppModel {
             }
             Log.app.info("sync_connected; resyncing \(self.threadModels.count) open threads")
             status = .online
+            // The Leads may have moved on while the link was down.
+            leadsKnown = false
+            syncArchiveHolds()
             // A first load that failed (the phone had no network yet, as on
             // the first launch after an update) is redone in full: refreshing
             // the list alone left it on skeletons with no models, and with
@@ -2549,6 +2824,8 @@ final class AppModel {
             for i in threads.indices where threads[i].isGenerating != generatingIds.contains(threads[i].id) {
                 threads[i].isGenerating.toggle()
             }
+            listedGenerating = generatingIds
+            syncArchiveHolds()
             let nextSub = Set(e.data["subagents"]?.array?.compactMap(\.string) ?? [])
             subagentSnapshotIds = nextSub
             for tid in Array(liveSubagentRuns.keys) where !nextSub.contains(tid) {
@@ -2575,6 +2852,8 @@ final class AppModel {
                 }
             }
             if let i = threads.firstIndex(where: { $0.id == id }), threads[i].isGenerating != on { threads[i].isGenerating = on }
+            if on { listedGenerating.insert(id) } else { listedGenerating.remove(id) }
+            syncArchiveHolds()
             bots.handleThreadGenerating(threadId: id, isGenerating: on, data: e.data)
             if e.data["reason"]?.string != "reset", on || was {
                 bumpThreadActivity(id, at: e.timestamp)
@@ -2639,7 +2918,7 @@ final class AppModel {
             if let id = e.data["id"]?.string, let ws = e.data["workspaceId"]?.string, !ws.isEmpty,
                let i = threads.firstIndex(where: { $0.id == id }) { threads[i].workspaceId = ws }
         case "thread_deleted":
-            if let id = e.data["id"]?.string { threads.removeAll { $0.id == id }; threadModels[id] = nil }
+            if let id = e.data["id"]?.string { removeThreadRow(id); threadModels[id] = nil }
             deletedTick &+= 1
         case "title_generated":
             if let id = e.data["id"]?.string, let title = e.data["title"]?.string,
@@ -2865,6 +3144,10 @@ extension AppModel {
         unseenReplies = unseen
     }
 
+    func devSeedApprovals(_ threadIds: [String]) {
+        pendingApprovals = threadIds.compactMap { PendingApproval(["requestId": .string("dev-\($0)"), "threadId": .string($0), "title": "Run a command"]) }
+    }
+
     func devSeedSettings(_ json: JSONValue) {
         settings = AppSettings(json)
         foldingSaved = settings.folding
@@ -2875,6 +3158,11 @@ extension AppModel {
         pendingQuestions = questions
     }
 
+    /// Tests: deliver one handoff frame (a socket `show` / `resolved`) the
+    /// way the approval / question socket task would.
+    func devDeliverApproval(_ e: HandoffEvent) { handleApproval(e) }
+    func devDeliverQuestion(_ e: HandoffEvent) { handleQuestion(e) }
+
     func devSeedLeadChildren(_ ids: Set<String>) {
         leadChildIds = ids
         pruneSuppressedLeadChildUnseen()
@@ -2883,7 +3171,7 @@ extension AppModel {
     /// Design mockups: agents from a stand-in Mac, no pairing.
     /// A fixed chat list with no Mac behind it (DevThreadsSurface).
     func devSeedThreads(_ threads: [ChatThread], workspaces: [Workspace], labels: [ThreadLabel] = []) {
-        self.threads = threads.filter { !$0.isHidden }
+        replaceThreads(threads.filter { !$0.isHidden })
         self.workspaces = workspaces
         self.threadLabels = labels
         threadsLoaded = true

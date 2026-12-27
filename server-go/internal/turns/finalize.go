@@ -708,7 +708,7 @@ func (t *turn) postGenMetadata(o *nodebridge.TurnOutcome, resp *nodebridge.TurnF
 			}
 			return r
 		}
-		post.Set("usage", []usageField{
+		usageFields := []usageField{
 			{"inputTokens", in},
 			{"outputTokens", out},
 			{"totalTokens", total},
@@ -719,7 +719,11 @@ func (t *turn) postGenMetadata(o *nodebridge.TurnOutcome, resp *nodebridge.TurnF
 			{"streamingDurationMs", roundMs(streaming)},
 			{"tokensPerSecond", tps},
 			{"peakTokensPerSecond", peakTps},
-		})
+		}
+		if o.ACPContextTokens > 0 {
+			usageFields = append(usageFields, usageField{"contextTokens", float64(o.ACPContextTokens)})
+		}
+		post.Set("usage", usageFields)
 	}
 	for _, k := range []string{"autoSelectedTools", "autoSelectedSkills", "autoSelectedSkillNames", "usedMemories", "autoSelection"} {
 		if v, ok := selections.Get(k); ok {

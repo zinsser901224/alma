@@ -185,6 +185,9 @@ type Service struct {
 	// IdleGauge (G23) is threads-rt context-gauge answered in Go while
 	// Node is idle; nil = Node's, with why as a fixed phrase (G358).
 	IdleGauge func(ctx context.Context, threadID, providerID, modelID string) (*jsonx.Object, string)
+	// ACPLiveContext returns a live Go-hosted ACP session's latest measured
+	// context usage for GET /api/threads/:threadId/context-usage.
+	ACPLiveContext func(threadID, providerID, modelID string) (used int, inflight bool, ok bool)
 	// MemoryEvent (G23, g23inject.go) broadcasts on Go's /ws/memory
 	// (broadcastToClients); nil = Go does not serve it.
 	MemoryEvent func(typ string, data any)

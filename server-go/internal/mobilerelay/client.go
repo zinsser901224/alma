@@ -1436,6 +1436,10 @@ func (c *Client) openHTTPRequestLocked(req *jsonx.Object) func() {
 				c.send(frameOf("t", "herr", "id", rawID, "message", msg))
 			}
 		}
+		if !localPath(path) {
+			herr(badPath)
+			return
+		}
 		hreq, err := http.NewRequestWithContext(ctx, method, "http://"+c.cfg.LocalAddr+path, body)
 		if err != nil {
 			herr(failure(fetchFailed, err))

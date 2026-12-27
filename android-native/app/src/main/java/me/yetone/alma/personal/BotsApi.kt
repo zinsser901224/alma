@@ -397,6 +397,9 @@ data class BotsOverviewPayload(
     val proposals: List<BotProposal>,
     /** The bots as the computer sent them, for the phone's copy. */
     val raw: JsonValue = JsonValue.Arr(emptyList()),
+    /** Whether the bots stand in an order a person gave them. Null from a
+     *  computer that can't be given one. */
+    val arranged: Boolean? = null,
 )
 
 data class RoomsPayload(val rooms: List<BotRoom>, val raw: JsonValue)
@@ -433,7 +436,7 @@ suspend fun AlmaApi.botsOverview(): BotsOverviewPayload? {
             templates = tr.json?.get("templates")?.array.orEmpty().mapNotNull { BotTemplate.from(it) }
         }
     }
-    return BotsOverviewPayload(bots, templates, proposals, JsonValue.Arr(list))
+    return BotsOverviewPayload(bots, templates, proposals, JsonValue.Arr(list), j["arranged"]?.bool)
 }
 
 /** An answer without the list it was asked for is no empty list. */
@@ -464,6 +467,12 @@ suspend fun AlmaApi.updateBot(id: String, body: JsonValue): BotProfile {
 
 suspend fun AlmaApi.deleteBot(id: String) {
     check(backend.delete("/api/bots/${encodeSeg(id)}"))
+}
+
+/** The order the bots stand in, for the computer and every phone; an empty
+ *  one goes back to the computer's own. */
+suspend fun AlmaApi.orderBots(ids: List<String>) {
+    check(backend.put("/api/bots/order", JsonValue.of("ids" to ids)))
 }
 
 suspend fun AlmaApi.updateBotSoul(id: String, content: String) {
@@ -592,12 +601,13 @@ suspend fun AlmaApi.updateRoomGoalTask(threadId: String, taskId: String, body: J
  * desktop's New room and iOS name it the same way. Built here rather than
  * through [L10n.tr]: "%@ & %@" is all slots, which the table skips.
  */
-fun botGroupRoomTitle(names: List<String>, chinese: Boolean = L10n.chinese): String = when (names.size) {
-    0 -> ""
-    1 -> names[0]
-    2 -> if (chinese) "${names[0]} 和 ${names[1]}" else "${names[0]} & ${names[1]}"
-    3 -> if (chinese) "${names[0]}、${names[1]} 和 ${names[2]}" else "${names[0]}, ${names[1]} & ${names[2]}"
-    else -> if (chinese) "${names[0]}、${names[1]} 和另外 ${names.size - 2} 位"
+fun botGroupRoomTitle(names: List<String>, lang: String = L10n.lang): String = when {
+    names.isEmpty() -> ""
+    names.size == 1 -> names[0]
+    lang == "ko" -> if (names.size <= 3) names.joinToString(", ") else "${names[0]}, ${names[1]} 외 ${names.size - 2}명"
+    names.size == 2 -> if (lang == "zh") "${names[0]} 和 ${names[1]}" else "${names[0]} & ${names[1]}"
+    names.size == 3 -> if (lang == "zh") "${names[0]}、${names[1]} 和 ${names[2]}" else "${names[0]}, ${names[1]} & ${names[2]}"
+    else -> if (lang == "zh") "${names[0]}、${names[1]} 和另外 ${names.size - 2} 位"
     else "${names[0]}, ${names[1]} & ${names.size - 2} more"
 }
 

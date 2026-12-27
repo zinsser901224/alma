@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"sync"
 	"time"
 
@@ -371,6 +372,7 @@ func (h *Host) session(threadID, providerID string, c nodebridge.TurnACPConfig, 
 	h.mu.Unlock()
 	m := h.mgr.Wire(s, acpsession.UpdateHooks{
 		OnCompaction:         h.onCompaction,
+		OnContextUsage:       h.onContextUsage,
 		OnToolResult:         h.onToolResult,
 		RequestApproval:      h.requestApproval,
 		RequestUserQuestion:  h.requestQuestion,
@@ -464,6 +466,60 @@ func (h *Host) broadcast(typ string, data any) {
 	if err := h.d.Threads.Broadcast(ctx, typ, data, nil); err != nil {
 		h.d.Log("[ACP] broadcast %s: %v", typ, err)
 	}
+}
+
+// LiveContextUsage returns the latest matching main-session usage_update.used
+// when the session is still current and matches the thread's latest compaction.
+func (h *Host) LiveContextUsage(threadID, providerID, modelID string) (used int, inflight bool, ok bool) {
+	if h == nil || h.mgr == nil {
+		return 0, false, false
+	}
+	s := h.mgr.Get(threadID, providerID)
+	if s == nil || s.ThreadID != s.AlmaThreadID || !h.mgr.IsCurrent(s) {
+		return 0, false, false
+	}
+	if modelID != "" {
+		if cur := s.CurrentModelID(); cur != "" && cur != modelID {
+			return 0, false, false
+		}
+	}
+	used = s.LiveContextUsed()
+	if used <= 0 {
+		return 0, false, false
+	}
+	mark, markOK := h.compactionMark(threadID)
+	if !markOK || mark != s.Config.CompactionMark {
+		return 0, false, false
+	}
+	return used, s.Guard != nil && s.Guard.HasInflight(), true
+}
+
+// TurnContextUsed returns the latest matching usage_update.used recorded
+// during the session's most recent prompt turn.
+func (h *Host) TurnContextUsed(threadID, providerID string) int {
+	if h == nil || h.mgr == nil {
+		return 0
+	}
+	s := h.mgr.Get(threadID, providerID)
+	if s == nil || s.ThreadID != s.AlmaThreadID || s.Guard == nil {
+		return 0
+	}
+	return s.Guard.TurnContextUsed()
+}
+
+// onContextUsage publishes the active prompt's latest measured context usage
+// so the gauge updates during long agent turns and drops after compaction.
+func (h *Host) onContextUsage(threadID string, totalTokens, contextWindow int) {
+	if threadID == "" || contextWindow <= 0 {
+		return
+	}
+	usagePercent := math.Round(float64(totalTokens)/float64(contextWindow)*1000) / 10
+	h.broadcast("context_usage_update", jsjson.Obj(
+		"threadId", threadID,
+		"totalTokens", totalTokens,
+		"contextWindow", contextWindow,
+		"usagePercent", usagePercent,
+	))
 }
 
 // onCompaction is the agent's own context compaction, shown as Alma's.

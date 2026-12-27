@@ -781,6 +781,9 @@ type TurnOutcome struct {
 	LastStreamAtMs           *float64        `json:"lastStreamAtMs,omitempty"`
 	AlmaNotificationOverview *string         `json:"almaNotificationOverview,omitempty"`
 	TotalUsage               json.RawMessage `json:"totalUsage,omitempty"`
+	// ACPContextTokens is the agent's latest usage_update.used for this turn
+	// (avoids double-counting cumulative outputTokens in context size checks).
+	ACPContextTokens         int             `json:"acpContextTokens,omitempty"`
 	AllSteps                 json.RawMessage `json:"allSteps,omitempty"`
 	CacheWriteInputTokens    *float64        `json:"cacheWriteInputTokens,omitempty"`
 	// LoadedTools (StickyTools): the tools the turn ended with active, its

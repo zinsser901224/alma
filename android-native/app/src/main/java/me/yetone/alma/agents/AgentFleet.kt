@@ -229,6 +229,15 @@ class AgentFleet(
             for (m in members) for ((k, v) in AgentSwarmTeam.under(snapshotOf(m), m.model.swarms)) put(HerdrScope.scoped(k, m.scope), HerdrScope.scoped(v, m.scope))
         }
 
+    /** Every computer's Alma leads, by the ids the list knows. */
+    val almaLeads: List<AgentAlmaLead>
+        get() = members.flatMap { m ->
+            m.model.almaLeads.map { l ->
+                if (m.scope == null) l
+                else l.copy(id = HerdrScope.scoped(l.id, m.scope), panes = l.panes.map { HerdrScope.scoped(it, m.scope) }, here = false)
+            }
+        }
+
     val startable: List<AgentKind>
         get() {
             val all = members.flatMap { it.model.startable }.toSet()
@@ -455,11 +464,19 @@ class AgentFleet(
         prompt: String,
         args: List<String> = emptyList(),
         permissionMode: String? = null,
+        account: String? = null,
         onStep: ((WorktreeStep) -> Unit)? = null,
     ): CreatedTab? {
         val m = member(ws.id) ?: return null
-        val out = m.model.newAgentTabAndPrompt(ws.local, cwd, agent, worktree, prompt, args, permissionMode, onStep) ?: return null
+        val out = m.model.newAgentTabAndPrompt(ws.local, cwd, agent, worktree, prompt, args, permissionMode, account, onStep) ?: return null
         return CreatedTab(HerdrScope.scoped(out.paneID, m.scope), out.promptError)
+    }
+
+    /** The further logins a new chat of [agent] in the workspace can start
+     *  on: only in Herdr Core's workspaces on the computer itself. */
+    fun accounts(ws: HerdrWorkspace, agent: AgentKind): List<HerdrAccount> {
+        if (!ws.machine.isNullOrEmpty() || !HerdrScope.local(ws.id).startsWith("hc:")) return emptyList()
+        return member(ws.id)?.model?.accounts?.filter { it.agent == agent.raw }.orEmpty()
     }
 
     /** What [agent] can be started on, on the workspace's computer. */
@@ -470,15 +487,22 @@ class AgentFleet(
     suspend fun commands(ws: HerdrWorkspace, agent: AgentKind, cwd: String? = null): List<AgentCommand> =
         member(ws.id)?.model?.commands(agent.raw, cwd = cwd).orEmpty()
 
+    /** The saved prompts of the workspace's computer. */
+    suspend fun prompts(ws: HerdrWorkspace): List<me.yetone.alma.chat.PromptInfo>? =
+        member(ws.id)?.model?.prompts()
+
     /** "@" subagents / "$" skills for a lazy new chat tab before its pane exists. */
     suspend fun mentions(ws: HerdrWorkspace, agent: AgentKind, cwd: String? = null): List<AgentCommand> =
         member(ws.id)?.model?.mentions(agent.raw, cwd = cwd).orEmpty()
 
-    /** Saves follow-up text typed while a lazy worktree chat was being created. */
-    fun saveDraft(text: String, scopedPaneId: String) {
+    /** Saves follow-up text typed while a lazy worktree chat was being created,
+     *  and its [blank] still selected. A draft the chat has by now is newer: it stays. */
+    fun saveDraft(text: String, scopedPaneId: String, blank: me.yetone.alma.chat.FieldSelection?) {
         val (scope, local) = HerdrScope.split(scopedPaneId)
         val pid = scope ?: member(scopedPaneId)?.model?.pairingId
+        if (AgentComposerDrafts.hasDraft(scopedPaneId, pid)) return
         AgentComposerDrafts.saveText(pid, local, text)
+        if (blank != null) AgentComposerDrafts.giveBlank(pid, local, blank)
     }
 
     /** Uploads raw attachment bytes to the computer owning [workspaceId]. */

@@ -74,6 +74,26 @@ func (a *App) botDMFor(threadID string) *api.BotProfile {
 	return nil
 }
 
+// botTitled is the bot whose own 1:1 chat this thread is: its title is the
+// bot's face and name. The default bot's chat is Alma's own conversation,
+// which goes by hers.
+func (a *App) botTitled(threadID string) *api.BotProfile {
+	if b := a.botDMFor(threadID); b != nil && !b.IsDefault {
+		return b
+	}
+	return nil
+}
+
+// botTitleFace is a bot's face beside its name in a title. At rest whatever
+// the bot is doing: its row in the sidebar and the chat itself say that.
+func botTitleFace(c *ui.Context, p *theme.Palette, bot *api.BotProfile, size float32, slot string) ui.Element {
+	mood := botMoodIdle
+	if !bot.Enabled {
+		mood = botMoodSleep
+	}
+	return botAvatarLive(c.Key("title-face"), p, bot.Avatar, bot.Color, bot.Slug, size, mood, slot, true)
+}
+
 // botIMSender is who a row of the stream belongs to.
 type botIMSender struct {
 	key    string // identity: rows of one sender in one group
@@ -159,6 +179,7 @@ type botIMRow struct {
 	s    botIMSender
 	t    time.Time
 	dm   bool // a bot DM: no avatar, no name
+	live bool // the reply still streaming
 	head bool
 	tail bool
 	sep  string
@@ -202,8 +223,17 @@ func botIMHerdrW(r *botIMRow, avail float32) float32 {
 	return min(botIMHerdrMinW, avail*botIMBodyPct(r)/100)
 }
 
-// botIMHasBubble: the message has something for a bubble — words, a file, a
-// voice capsule.
+// botIMCompletionText returns the user-facing result of an AttemptCompletion
+// tool part, matching n3aPlainText and Android/iOS Bot IM streams.
+func botIMCompletionText(pt *api.Part) string {
+	if (pt.Type == "dynamic-tool" || strings.HasPrefix(pt.Type, "tool-")) && msgIsCompletion(msgToolName(pt)) {
+		return n3aCompletionResult(pt)
+	}
+	return ""
+}
+
+// botIMHasBubble: the message has something for a bubble — words (including an
+// AttemptCompletion result), a file, a voice capsule.
 func botIMHasBubble(m *api.Message) bool {
 	if _, ok := m.Voice(); ok {
 		return true // a voice note, or a reply read aloud
@@ -215,6 +245,10 @@ func botIMHasBubble(m *api.Message) bool {
 			return true
 		case pt.Type == "file" && pt.URL != "":
 			return true
+		default:
+			if res := botIMCompletionText(pt); botIMShowsText(res) {
+				return true
+			}
 		}
 	}
 	return false
@@ -235,8 +269,8 @@ func botIMMsgTime(m *api.Message) time.Time {
 
 // botIMRows turns the thread's messages into the stream's rows: messages with
 // nothing to show dropped, consecutive messages of one sender within 2
-// minutes grouped, and a time separator where more than 5 minutes or a day
-// went by.
+// minutes grouped, and a time separator after a pause of more than 5 minutes
+// or a change of day. In a DM the new day opens a group and shows its date.
 func (a *App) botIMRows(ts *threadState, msgs []api.Message) []botIMRow {
 	const (
 		groupGap = 2 * time.Minute
@@ -244,12 +278,14 @@ func (a *App) botIMRows(ts *threadState, msgs []api.Message) []botIMRow {
 	)
 	rows := make([]botIMRow, 0, len(msgs))
 	dm := a.botRoomFor(ts.id) == nil
+	generating := a.generating[ts.id]
+	tail := n1LiveTailIndex(msgs, generating)
 	for i := range msgs {
 		m := &msgs[i]
 		if !botIMVisible(m) {
 			continue
 		}
-		rows = append(rows, botIMRow{msg: m, s: a.botIMSenderOf(ts, m), t: botIMMsgTime(m), dm: dm})
+		rows = append(rows, botIMRow{msg: m, s: a.botIMSenderOf(ts, m), t: botIMMsgTime(m), dm: dm, live: generating && i == tail})
 	}
 	sameGroup := func(a, b *botIMRow) bool {
 		if a.s.key != b.s.key {
@@ -264,6 +300,16 @@ func (a *App) botIMRows(ts *threadState, msgs []api.Message) []botIMRow {
 		r := &rows[i]
 		r.head = i == 0 || !sameGroup(&rows[i-1], r)
 		r.tail = i == len(rows)-1 || !sameGroup(r, &rows[i+1])
+		if i > 0 && !rows[i-1].t.IsZero() && !r.t.IsZero() {
+			prev := &rows[i-1]
+			newDay := !cvTeamSameDay(prev.t, r.t)
+			if dm && newDay {
+				prev.tail, r.head = true, true
+				r.sep = czDayHM(r.t, true)
+			} else if newDay || r.t.Sub(prev.t) > sepGap {
+				r.sep = czTimeHM(r.t)
+			}
+		}
 		switch {
 		case i == 0:
 			r.gap = 0
@@ -271,12 +317,6 @@ func (a *App) botIMRows(ts *threadState, msgs []api.Message) []botIMRow {
 			r.gap = botIMGroupGap
 		default:
 			r.gap = botIMInsideGap
-		}
-		if i > 0 && !rows[i-1].t.IsZero() && !r.t.IsZero() {
-			prev := &rows[i-1]
-			if r.t.Sub(prev.t) > sepGap || !cvTeamSameDay(prev.t, r.t) {
-				r.sep = czTimeHM(r.t)
-			}
 		}
 	}
 	return rows
@@ -294,7 +334,7 @@ func (a *App) botIMChat(c *ui.Context, p *theme.Palette, ts *threadState) {
 		return
 	}
 	msgs := a.y2VisibleMsgs(ts, ts.data.Messages)
-	pane := ui.Box(c.Key("bot-im-pane")).Grow(1).MinWidth(0)
+	pane := ui.Box(c.Key("bot-im-pane")).Grow(1).MinWidth(0).MinHeight(0)
 	a.cmpNoteFree(pane)            // composer_expand.go
 	a.mpThreadFade(c, pane, ts.id) // mp_messages.go
 	pane.Children(func() {
@@ -321,10 +361,12 @@ func (a *App) botIMApprovals(c *ui.Context, p *theme.Palette, ts *threadState) {
 		return
 	}
 	el, er := a.botIMExtra(ts.id)
-	ui.Column(c.Key("bot-im-approvals")).Shrink(0).Gap(9.75).Padding(0, botIMPadX+er, 9.75, botIMPadX+el).Children(func() {
-		for _, r := range list {
-			ui.Column(c.Key(r.RequestID)).MaxWidth(468).MinWidth(300).Children(func() { a.msgApprovalCard(c, p, r) })
-		}
+	ui.Scroll(c.Key("bot-im-approvals")).Shrink(0).MaxHeight(msgPendingApprovalsMaxH(c)).Children(func() {
+		ui.Column(c).Gap(9.75).Padding(0, botIMPadX+er, 9.75, botIMPadX+el).Children(func() {
+			for _, r := range list {
+				ui.Column(c.Key(r.RequestID)).MaxWidth(468).MinWidth(300).Children(func() { a.msgApprovalCard(c, p, r) })
+			}
+		})
 	})
 }
 
@@ -463,6 +505,9 @@ func (a *App) botIMRowView(c *ui.Context, p *theme.Palette, ts *threadState, r *
 					ui.Column(c.Key("im-herdr")).MinWidth(botIMHerdrW(r, avail)).
 						Children(func() { a.n3aHerdrCards(c, p, r.msg) })
 				}
+				if !r.s.self {
+					a.d6RoutineChip(c, p, r.msg, r.live)
+				}
 				a.n3aReactionChips(c, p, r.msg, r.s.self) // n3a_reactions.go
 			})
 			if !r.s.self {
@@ -536,6 +581,28 @@ func (a *App) botIMBubble(c *ui.Context, p *theme.Palette, ts *threadState, r *b
 		if v, ok := r.msg.Voice(); ok {
 			ui.Row(c.Key("vc")).Children(func() { a.vcCapsule(c, p, r.msg, v, r.s.self) })
 		}
+		renderWords := func(partIdx int, raw string) {
+			// A reply's "\n\n" at its end drew two blank lines at the
+			// bubble's foot.
+			pieces := []string{raw}
+			if !r.s.self {
+				pieces = cvChristmasSplit(raw) // the stocking between each two
+			}
+			for j, piece := range pieces {
+				if j > 0 {
+					a.cvChristmasControl(c, r.msg.ID+"-"+strconv.Itoa(partIdx)+"-"+strconv.Itoa(j-1))
+				}
+				txt := strings.TrimSpace(piece)
+				switch {
+				case txt == "":
+				case !r.s.self && botIMMarkdownRe.MatchString(txt):
+					a.botIMMarkdownText(c, p, txt)
+				default:
+					a.botIMText(c, p, txt, fg, r.s.self)
+				}
+			}
+		}
+		var seenText strings.Builder
 		for i := range r.msg.Message.Parts {
 			pt := &r.msg.Message.Parts[i]
 			switch {
@@ -543,25 +610,9 @@ func (a *App) botIMBubble(c *ui.Context, p *theme.Palette, ts *threadState, r *b
 				if !botIMShowsText(pt.Text) || botIMMarkerComing(r.msg, pt) {
 					continue
 				}
-				// A reply's "\n\n" at its end drew two blank lines at the
-				// bubble's foot.
-				pieces := []string{pt.Text}
-				if !r.s.self {
-					pieces = cvChristmasSplit(pt.Text) // the stocking between each two
-				}
-				for j, piece := range pieces {
-					if j > 0 {
-						a.cvChristmasControl(c, r.msg.ID+"-"+strconv.Itoa(i)+"-"+strconv.Itoa(j-1))
-					}
-					txt := strings.TrimSpace(piece)
-					switch {
-					case txt == "":
-					case !r.s.self && botIMMarkdownRe.MatchString(txt):
-						a.botIMMarkdownText(c, p, txt)
-					default:
-						a.botIMText(c, p, txt, fg, r.s.self)
-					}
-				}
+				seenText.WriteString(pt.Text)
+				seenText.WriteByte('\n')
+				renderWords(i, pt.Text)
 			case pt.Type == "file":
 				if pt.URL == "" {
 					continue
@@ -572,6 +623,10 @@ func (a *App) botIMBubble(c *ui.Context, p *theme.Palette, ts *threadState, r *b
 					continue
 				}
 				a.botIMFile(c, p, pt, fg, r.s.self)
+			default:
+				if res := botIMCompletionText(pt); botIMShowsText(res) && !strings.Contains(seenText.String(), strings.TrimSpace(res)) {
+					renderWords(i, res)
+				}
 			}
 		}
 	})
@@ -622,7 +677,13 @@ func botIMBodyPct(r *botIMRow) float32 {
 	}
 	for i := range r.msg.Message.Parts {
 		pt := &r.msg.Message.Parts[i]
-		if pt.Type == "text" && botIMTableRe.MatchString(pt.Text) {
+		txt := ""
+		if pt.Type == "text" {
+			txt = pt.Text
+		} else {
+			txt = botIMCompletionText(pt)
+		}
+		if txt != "" && botIMTableRe.MatchString(txt) {
 			return 100
 		}
 	}

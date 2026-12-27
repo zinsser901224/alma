@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/yetone/alma/server-go/internal/lazyre"
 	"github.com/yetone/alma/server-go/internal/personal"
+	"github.com/yetone/alma/server-go/internal/toolmodel"
 )
 
 // DefaultBotID is the built-in primary personal agent (backward-compatible 1:1
@@ -378,11 +380,45 @@ type Registry struct {
 	getDB     func() *sql.DB
 	configDir string
 	stateFile string
+	// uiLang reports Settings → General → Language ("" when unread or "auto"):
+	// templates are instantiated in it so a bot created from a template is not
+	// English on a Chinese (or Japanese/Russian) UI. nil reads the setting
+	// straight from the DB.
+	uiLang func(ctx context.Context) string
 
-	mu       sync.Mutex
-	state    runtimeState
-	onChange func()
-	ensured  bool
+	mu        sync.Mutex
+	state     runtimeState
+	onChanges []func()
+	ensured   bool
+}
+
+// SetUILanguage installs the reader CreateBotFromTemplate uses to localize a
+// template's name, description and starter SOUL. Without it the language is
+// read straight from app_settings; English (or "auto") keeps the templates as
+// authored.
+func (r *Registry) SetUILanguage(fn func(ctx context.Context) string) {
+	r.mu.Lock()
+	r.uiLang = fn
+	r.mu.Unlock()
+}
+
+func (r *Registry) language(ctx context.Context) string {
+	r.mu.Lock()
+	fn := r.uiLang
+	r.mu.Unlock()
+	if fn != nil {
+		return fn(ctx)
+	}
+	db := r.getDB()
+	if db == nil {
+		return ""
+	}
+	v, err := toolmodel.Setting(db, "general", "language")
+	if err != nil {
+		return ""
+	}
+	s, _ := v.(string)
+	return s
 }
 
 // DefaultConfigDir returns ~/.config/alma (or ALMA_USER_DATA_DIR if set).
@@ -409,18 +445,21 @@ func NewRegistry(getDB func() *sql.DB, configDir string) *Registry {
 	return r
 }
 
-// SetOnChange registers a callback invoked after any bot/group/proposal write.
-func (r *Registry) SetOnChange(fn func()) {
+// AddOnChange registers a callback invoked after any bot/group/proposal write.
+func (r *Registry) AddOnChange(fn func()) {
+	if fn == nil {
+		return
+	}
 	r.mu.Lock()
-	r.onChange = fn
+	r.onChanges = append(r.onChanges, fn)
 	r.mu.Unlock()
 }
 
 func (r *Registry) emitChange() {
 	r.mu.Lock()
-	fn := r.onChange
+	fns := slices.Clone(r.onChanges)
 	r.mu.Unlock()
-	if fn != nil {
+	for _, fn := range fns {
 		fn()
 	}
 }
@@ -514,7 +553,8 @@ func (r *Registry) GetDefaultBot(ctx context.Context) (*BotProfile, error) {
 	return r.EnsureDefaultBot(ctx, "")
 }
 
-// ListBots lists all bots (default first, then newest).
+// ListBots lists all bots: the default one first, then the order a person
+// arranged them in (OrderBots), then those never arranged, oldest first.
 func (r *Registry) ListBots(ctx context.Context, includeDisabled bool) ([]BotProfile, error) {
 	db, err := r.db(ctx)
 	if err != nil {
@@ -527,7 +567,7 @@ func (r *Registry) ListBots(ctx context.Context, includeDisabled bool) ([]BotPro
 	if !includeDisabled {
 		q += ` WHERE enabled = 1`
 	}
-	q += ` ORDER BY is_default DESC, created_at ASC`
+	q += botOrderSQL
 	rows, err := db.QueryContext(ctx, q)
 	if err != nil {
 		return nil, err
@@ -542,6 +582,95 @@ func (r *Registry) ListBots(ctx context.Context, includeDisabled bool) ([]BotPro
 		out = append(out, *b)
 	}
 	return out, rows.Err()
+}
+
+// botOrderSQL is the one order bots are listed in, on every client.
+const botOrderSQL = ` ORDER BY is_default DESC, sort_order IS NULL, sort_order, created_at, id`
+
+// Arranged reports whether a person put the bots in an order of their own.
+func (r *Registry) Arranged(ctx context.Context) (bool, error) {
+	db, err := r.db(ctx)
+	if err != nil {
+		return false, err
+	}
+	var n int
+	err = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM bots WHERE sort_order IS NOT NULL)`).Scan(&n)
+	return n != 0, err
+}
+
+// OrderBots puts the bots named by ids in that order (X: @ycyc0421). A
+// client may name only the bots it shows: they change places among
+// themselves and every other bot stays where it is. The default bot always
+// comes first, so it has no place of its own; an id nobody knows (deleted
+// meanwhile) is passed over. No ids at all goes back to the order the bots
+// were made in.
+func (r *Registry) OrderBots(ctx context.Context, ids []string) error {
+	db, err := r.db(ctx)
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		_, err := db.ExecContext(ctx, `UPDATE bots SET sort_order = NULL WHERE sort_order IS NOT NULL`)
+		return err
+	}
+	now, err := botIDsInOrder(ctx, db)
+	if err != nil {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for i, id := range orderWithin(now, ids) {
+		if _, err := tx.ExecContext(ctx, `UPDATE bots SET sort_order = ? WHERE id = ?`, i+1, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// botIDsInOrder is every bot but the default one, as ListBots orders them.
+func botIDsInOrder(ctx context.Context, db *sql.DB) ([]string, error) {
+	rows, err := db.QueryContext(ctx, `SELECT id FROM bots WHERE is_default = 0`+botOrderSQL)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// orderWithin is now with the entries named by ids put in the order of ids,
+// in the places those entries already hold.
+func orderWithin(now, ids []string) []string {
+	known := make(map[string]bool, len(now))
+	for _, id := range now {
+		known[id] = true
+	}
+	moved := make(map[string]bool, len(ids))
+	var next []string
+	for _, id := range ids {
+		if known[id] && !moved[id] {
+			moved[id] = true
+			next = append(next, id)
+		}
+	}
+	out := make([]string, 0, len(now))
+	for _, id := range now {
+		if moved[id] {
+			id, next = next[0], next[1:]
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 // GetBot resolves a bot by id or @slug (case-insensitive).
@@ -1138,14 +1267,19 @@ func (r *Registry) CreateBotFromTemplate(ctx context.Context, templateID string,
 	if tpl == nil {
 		return nil, berr(404, fmt.Sprintf("Unknown bot template: %s", templateID))
 	}
+	// Instantiate in the UI language. A template's name, description and
+	// starter SOUL are authored in English, so a Chinese (or Japanese /
+	// Russian) UI used to spin up English bots. Localize the copy first;
+	// explicit overrides below still win.
+	local := localizedTemplate(*tpl, r.language(ctx))
 	in := CreateBotInput{
-		Name:        tpl.Name,
-		Slug:        tpl.Slug,
-		Color:       tpl.Color,
-		Description: tpl.Description,
-		Soul:        tpl.Soul,
+		Name:        local.Name,
+		Slug:        local.Slug,
+		Color:       local.Color,
+		Description: local.Description,
+		Soul:        local.Soul,
 	}
-	av := tpl.Avatar
+	av := local.Avatar
 	in.Avatar = &av
 	if tpl.Model != "" {
 		m := tpl.Model

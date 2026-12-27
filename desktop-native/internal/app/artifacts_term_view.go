@@ -192,6 +192,11 @@ func (a *App) artTermMetrics(st *artTermState) *artTermMetrics {
 	return m
 }
 
+// artTermFit is the grid a w by h box holds (FitAddon).
+func artTermFit(w, h float32, m *artTermMetrics) (cols, rows int) {
+	return max(int((w-artTermScrollbarW)/m.cw), 2), max(int(h/m.ch), 1)
+}
+
 // artTermGrid builds the emulator's element.
 func (a *App) artTermGrid(c *ui.Context, p *theme.Palette, s *artState, ss *artTermSession) {
 	st := &s.term
@@ -209,8 +214,7 @@ func (a *App) artTermGrid(c *ui.Context, p *theme.Palette, s *artState, ss *artT
 	// never lags behind a sidebar/dock/window resize.
 	b := g.LayoutBounds()
 	if b.W > 0 && b.H > 0 {
-		cols := max(int((b.W-artTermScrollbarW)/m.cw), 2)
-		rows := max(int(b.H/m.ch), 1)
+		cols, rows := artTermFit(b.W, b.H, m)
 		if cols != ss.fitCols || rows != ss.fitRows {
 			ss.fitCols, ss.fitRows = cols, rows
 			ss.applySize()

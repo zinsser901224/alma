@@ -230,6 +230,8 @@ type QuotaAccount struct {
 	ID       string `json:"id"`
 	Provider string `json:"provider"`
 	Icon     string `json:"icon,omitempty"`
+	// Label is what the person calls a further login of an agent.
+	Label string `json:"label,omitempty"`
 	GatewayQuotaCard
 }
 

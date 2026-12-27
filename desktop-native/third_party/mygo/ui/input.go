@@ -69,8 +69,10 @@ func (rt *engine) event(ev platform.SurfaceEvent) (taken bool) {
 			rt.requestFrame()
 		}
 	case platform.PointerMove:
+		rt.endStrayDataDrag() // alma patch
 		rt.pointerMove(x, y)
 	case platform.PointerDown:
+		rt.endStrayDataDrag() // alma patch
 		rt.pointerMove(x, y)
 		rt.pointerDown(x, y, ev.Button, Modifiers(ev.Mods), ev.Clicks)
 	case platform.PointerUp:
@@ -298,6 +300,7 @@ func (rt *engine) rehover() {
 	}
 	rt.chain = old[:0]
 	if rt.watchHover(chain) {
+		rt.follow.quiet = false // alma patch
 		rt.redraw, rt.repaintDue = false, time.Time{}
 		rt.host.requestFrame()
 	}
@@ -1310,6 +1313,14 @@ func (rt *engine) editEvent(ev editEvent) {
 	}
 	if h := rt.focusHandler(); h != nil && h.editor == nil {
 		kind := map[editKind]InputKind{editInsert: InputText, editCompose: InputCompose, editCommand: InputCommand}[ev.kind]
+		switch kind {
+		case InputText:
+			rt.ime.preedit = ""
+		case InputCompose:
+			rt.ime.preedit, rt.ime.in = ev.text, h.id
+		case InputCommand:
+			rt.endCompose()
+		}
 		handled := kind != 0 && rt.deliver(h, InputEvent{Kind: kind, Text: ev.text, Caret: ev.caret})
 		if !handled && kind == InputCommand && ev.text == "pasteAndMatchStyle" {
 			// A handler of text without styles pastes it as Paste does.
@@ -1344,6 +1355,16 @@ func (rt *engine) editEvent(ev editEvent) {
 	s.editor.queue = append(s.editor.queue, ev)
 	rt.blinkStart = rt.now()
 	rt.requestFrame()
+}
+
+// endCompose types what an input method composes in an element without a
+// client, as a composition in a text input is committed: before a command,
+// and as the element loses the keyboard.
+func (rt *engine) endCompose() {
+	if text := rt.ime.preedit; text != "" {
+		rt.ime.preedit = ""
+		rt.deliver(rt.states[rt.ime.in], InputEvent{Kind: InputText, Text: text})
+	}
 }
 
 // commandKeys are the keys of the Edit menu's commands.
@@ -1404,10 +1425,14 @@ const imeContext = 512
 // updateTextInput tells the host where text input goes, and the text
 // around the caret.
 func (rt *engine) updateTextInput() {
+	if rt.ime.in != rt.focused || !rt.windowFocused {
+		rt.endCompose()
+	}
 	var t platform.TextInputState
 	base := 0
 	if s := rt.states[rt.focused]; s != nil && s.textClient != nil && rt.windowFocus() && s.flags&flagDisabled == 0 && (s.editor == nil || !s.editor.readOnly) {
 		t.Active, t.Client, t.NoInputMethod = true, s.textAdapter, s.noIME
+		_, t.Composing = s.textAdapter.MarkedRange()
 		sel := s.textAdapter.Selection()
 		caret := sel.Caret()
 		if bounds, _, ok := s.textAdapter.BoundsForRange(TextInputRange{Start: caret, End: caret}); ok {
@@ -1418,7 +1443,7 @@ func (rt *engine) updateTextInput() {
 		}
 	} else if s != nil && s.editor == nil && s.input != nil && s.takesText && rt.windowFocus() {
 		// An element taking text itself: no text around the caret.
-		t.Active, t.NoInputMethod = true, s.noIME
+		t.Active, t.NoInputMethod, t.Composing = true, s.noIME, rt.ime.preedit != ""
 		r := transformRect(s.world, Rect{s.x + s.caret.X, s.y + s.caret.Y, s.caret.W, s.caret.H})
 		t.Caret = rt.toWindow(platform.RectF{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)})
 	}

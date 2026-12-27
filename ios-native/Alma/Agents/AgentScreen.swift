@@ -805,6 +805,33 @@ struct PendingPrompt: Equatable, Sendable {
         String(s.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) && !"│┃║".unicodeScalars.contains($0) })
     }
 
+    /// What a screen shows above its choices, without spaces and frames;
+    /// from Codex's question on, which its transcript is above.
+    private static func aboveChoices(_ p: PendingPrompt, _ screen: String) -> String {
+        let lines = screen.components(separatedBy: "\n")
+        guard let first = p.options.first?.label else { return "" }
+        let cursors = CharacterSet(charactersIn: "❯›>").union(frame)
+        let at = lines.lastIndex { $0.range(of: #"^[\s│┃║]*(?:[❯›>]\s*)?1[.)]\s"#, options: .regularExpression) != nil }
+            ?? lines.lastIndex { String($0.unicodeScalars.drop { cursors.contains($0) }).hasPrefix(first) }
+        guard let at else { return "" }
+        let above = String(unspaced(lines[..<at].joined()).filter { !"─━═╌╭╮╰╯".contains($0) })
+        guard let codex = above.range(of: "Wouldyouliketo", options: .backwards) else { return above }
+        return String(above[codex.lowerBound...])
+    }
+
+    /// Whether two screens ask the same about the same command or change.
+    /// Claude Code asks "Do you want to proceed?" of every command, with
+    /// the same choices, so an answer from a notification also holds what
+    /// stood above them against what stands there now. One screen may show
+    /// less of it than the other.
+    static func sameAsk(_ seen: PendingPrompt, on seenScreen: String, _ now: PendingPrompt, on nowScreen: String) -> Bool {
+        guard now.isSameQuestion(as: seen) else { return false }
+        if seen.context?.command.trimmedNonEmpty != nil, now.context?.command.trimmedNonEmpty != nil { return now.isSameSubject(as: seen) }
+        let a = aboveChoices(seen, seenScreen), b = aboveChoices(now, nowScreen)
+        let (short, long) = a.count <= b.count ? (a, b) : (b, a)
+        return !short.isEmpty && long.hasSuffix(short.suffix(300))
+    }
+
     /// Whether a label read off the screen starts as the transcript's does.
     private static func sameStart(_ word: String, _ seen: String) -> Bool {
         let a = squeezed(word), b = squeezed(seen)
@@ -2263,7 +2290,7 @@ final class AgentScreenFeed {
     private func follow(_ backend: any Backend, paneID: String) async -> FollowEnd {
         var c = URLComponents()
         c.path = "/ws/herdr/screen"
-        c.queryItems = [URLQueryItem(name: "pane", value: paneID)]
+        c.queryItems = [URLQueryItem(name: "patch", value: "1"), URLQueryItem(name: "pane", value: paneID)]
         guard let s = try? await backend.socket(path: c.string ?? c.path) else { return .unsupported }
         // The Mac sends the screen as soon as the socket opens. An Alma that
         // doesn't know the path may leave it open and silent.
@@ -2281,6 +2308,7 @@ final class AgentScreenFeed {
         // A socket that dropped gave the size back: ask again.
         if let asked { try? await s.send(text: Self.sizeMessage(asked)) }
         var seq = 0.0
+        var whole = ""
         for await m in s.messages {
             if Task.isCancelled { break }
             guard case .text(let t) = m, let j = JSONValue.parse(t) else { continue }
@@ -2289,9 +2317,17 @@ final class AgentScreenFeed {
                 heard.value = true
                 let n = j["seq"]?.double ?? seq + 1
                 guard n > seq else { continue }
+                // The rows that changed, on top of the screen before it; one
+                // that doesn't fit starts over.
+                if let patch = j["patch"]?.array {
+                    guard j["base"]?.double == seq, let t = ScreenPatch.text(patch, on: whole) else { return .dropped }
+                    whole = t
+                } else {
+                    whole = j["read"]?["text"]?.string ?? ""
+                }
                 seq = n
                 apply(cols: j["cols"]?.double, rows: j["rows"]?.double)
-                apply(j["read"]?["text"]?.string ?? "", cursor: TerminalCursor.from(j["cursor"] ?? j["read"]?["cursor"]))
+                apply(whole, cursor: TerminalCursor.from(j["cursor"] ?? j["read"]?["cursor"]))
                 applyModes(j["read"])
             case "closed":
                 return .gone
@@ -2314,6 +2350,10 @@ final class AgentScreenFeed {
         var phoneColumns: Int?
 
         func page(_ text: String) -> TerminalPage { TerminalPage(text, paneColumns: paneColumns, phoneColumns: phoneColumns) }
+
+        func page(_ text: String, kept: TerminalReflow.Reflower) -> TerminalPage {
+            TerminalPage(text, paneColumns: paneColumns, phoneColumns: phoneColumns, kept: kept)
+        }
     }
 
     private struct Made {
@@ -2328,6 +2368,8 @@ final class AgentScreenFeed {
     private var laidOut = 0
     /// How the page is laid out now, for a history on its way.
     @ObservationIgnored private var layout: Layout?
+    /// The live screen's rows, so that one that changed is all a frame costs.
+    @ObservationIgnored private let kept = TerminalReflow.Reflower()
 
     /// The text on the page with the cursor marked, on the live screen only:
     /// history has scrolled it out of place.
@@ -2346,7 +2388,7 @@ final class AgentScreenFeed {
         let text = marked
         if made.layout == layout, made.text == text { return made.page }
         guard !long(text) || made.page.rows.isEmpty else { return made.page }
-        return make(text, layout, layout.page(text))
+        return make(text, layout, history == nil ? layout.page(text, kept: kept) : layout.page(text))
     }
 
     /// Lines read back, too many to lay out while the page waits. A screen
@@ -2382,7 +2424,7 @@ final class AgentScreenFeed {
         // The cursor may sit on a blank row past the last written one.
         let lines = max(trimmed.lineBreaks + 1, cursor.map { $0.row + 1 } ?? 0)
         if lines != lineCount { lineCount = lines }
-        let wide = max(TerminalReflow.widest(trimmed), cursor.map { $0.col + 1 } ?? 0)
+        let wide = max(kept.widest(trimmed), cursor.map { $0.col + 1 } ?? 0)
         if wide != widest { widest = wide }
     }
 }

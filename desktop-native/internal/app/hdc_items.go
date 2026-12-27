@@ -368,8 +368,9 @@ func hdcImageVersioned(url, src, home string) string {
 }
 
 type hdcVerE struct {
-	v  int64
-	at time.Time
+	v      int64
+	at     time.Time
+	asking bool
 }
 
 var (
@@ -378,28 +379,39 @@ var (
 )
 
 // hdcFileVer is the file's modification time and size folded together,
-// looked at again every two seconds; 0 when it isn't there.
+// looked at again every two seconds; 0 when it isn't there, and what it was
+// while its disk has not answered (slow_paths.go).
 var hdcFileVer = func(p string) int64 {
+	if pathForeign(p) {
+		return 0
+	}
 	hdcVerMu.Lock()
-	e, ok := hdcVerM[p]
-	hdcVerMu.Unlock()
-	if ok && time.Since(e.at) < 2*time.Second {
+	e := hdcVerM[p]
+	if e.asking || time.Since(e.at) < 2*time.Second {
+		hdcVerMu.Unlock()
 		return e.v
 	}
-	var v int64
-	if st, err := os.Stat(p); err == nil {
-		v = st.ModTime().UnixNano()/1e6 ^ st.Size()<<40
-		if v < 0 {
-			v = -v
-		}
-	}
-	hdcVerMu.Lock()
 	if len(hdcVerM) > 400 {
 		hdcVerM = map[string]hdcVerE{}
 	}
-	hdcVerM[p] = hdcVerE{v, time.Now()}
+	e.asking = true
+	hdcVerM[p] = e
 	hdcVerMu.Unlock()
-	return v
+	pathAsk(p, func() {
+		var v int64
+		if st, err := os.Stat(p); err == nil {
+			v = st.ModTime().UnixNano()/1e6 ^ st.Size()<<40
+			if v < 0 {
+				v = -v
+			}
+		}
+		hdcVerMu.Lock()
+		hdcVerM[p] = hdcVerE{v: v, at: time.Now()}
+		hdcVerMu.Unlock()
+	})
+	hdcVerMu.Lock()
+	defer hdcVerMu.Unlock()
+	return hdcVerM[p].v
 }
 
 // hdcImgMaxPx bounds a chat picture's width in pixels (a wide chat column
@@ -561,7 +573,7 @@ func (a *App) hdcItemView(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, it *he
 			a.hdcNotice(c, p, ps, it)
 		}
 	case herdr.KindRecap:
-		a.hdcRecap(c, p, it.Text)
+		a.hdcRecap(c, p, it.Text, it.Ask)
 	case herdr.KindTeammate:
 		a.hdcTeammate(c, p, ps, it)
 	}
@@ -753,7 +765,7 @@ func hdcThinkLive(ps *hdcPaneSt, it *herdr.ChatItem) (live bool, secs int) {
 	if i < 0 {
 		return false, 0
 	}
-	working := ps.sel != nil && ps.sel.Pane.AgentStatus == "working"
+	working := ps.sel != nil && ps.sel.Pane.AgentStatus == "working" && !ps.send.held
 	if i == len(items)-1 {
 		return working, 0
 	}
@@ -1202,14 +1214,19 @@ func hdcCommandOutput(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, it *herdr.
 	})
 }
 
-func (a *App) hdcRecap(c *ui.Context, p *theme.Palette, text string) {
+func (a *App) hdcRecap(c *ui.Context, p *theme.Palette, text, ask string) {
 	md := a.hdcMarkdown(p)
 	ui.Column(c.Key("recap")).FillWidth().Radius(radiusXl).Border(1, p.Border.Alpha(.6)).Background(p.Muted.Alpha(.4)).Padding(8.125, 11.375).Children(func() {
 		ui.Row(c).Gap(4.875).AlignItems(ui.Center).Margin(0, 0, 3.25, 0).Children(func() {
 			ui.Icon(c, hdciHistory).Size(11.375, 11.375).TextColor(p.MutedForeground)
 			ui.Text(c, i18n.T("herdr.chat.recap", "Recap")).FontSize(11).FontWeight(500).TextColor(p.MutedForeground)
 		})
-		ui.Column(c).Selectable().Children(func() { markdown.View(c, strings.TrimSpace(text), &md.note) })
+		ui.Column(c).Selectable().Children(func() {
+			if ask != "" {
+				ui.Text(c, i18n.T("herdr.chat.recapAsk", "Original request: {{ask}}", "ask", ask)).FontSize(12.5).LineHeight(1.55).TextColor(p.MutedForeground).TextAlign(ui.Start).FillWidth().Margin(0, 0, 4.875, 0)
+			}
+			markdown.View(c, strings.TrimSpace(text), &md.note)
+		})
 	})
 }
 
@@ -1963,7 +1980,13 @@ func (a *App) hdcStepsGroup(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, item
 // it takes them in. The stack RISEs in and out (in the flow, with what it
 // showed last); a message comes as ITEM and goes popLayout, out of the
 // flow at once, while the others slide over (layout="position").
-func (a *App) hdcQueuedStack(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, queued []herdr.QueuedMessage) {
+func (a *App) hdcQueuedStack(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, st *herdr.ChatState, queued []herdr.QueuedMessage) {
+	// A message shown as sent till now goes on from there, and one the
+	// transcript has now is there, not here as well (hdc_sendmotion.go).
+	key := func(q herdr.QueuedMessage) string { return st.ShownAs(q.ID) }
+	fromSent := func(q herdr.QueuedMessage) bool { return ps.send.wasRow(key(q)) }
+	in := ps.takenIn(st)
+	taken := func(q herdr.QueuedMessage) bool { return in[herdr.SendKey(q.Text)] > 0 }
 	var lists [][]herdr.QueuedMessage
 	if len(queued) > 0 {
 		lists = append(lists, queued)
@@ -1974,13 +1997,18 @@ func (a *App) hdcQueuedStack(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, que
 	ps.queuedSeen = true
 	for _, l := range hdcKeep(c, &ps.queuedKept, lists, func([]herdr.QueuedMessage) string { return "queued" }, hdcLeaveD) {
 		queued, leaving := l.V, l.Leaving
+		if leaving && !slices.ContainsFunc(queued, func(q herdr.QueuedMessage) bool { return !taken(q) }) {
+			continue
+		}
+		handed := len(queued) > 0 && fromSent(queued[0])
 		stack := ui.Column(c.Key("queued")).FillWidth().AlignItems(ui.End).Gap(4.875).Padding(0, 0, 0, 39)
-		hdcMoPlay(stack, hdcMoRise, leaving, false, animate)
+		hdcMoPlay(stack, hdcMoRise, leaving, false, animate && !handed)
 		fresh := ui.Local(stack, hdcQueuedStK{}, func() bool { return true })
-		inner := !*fresh // the messages there with the stack come with it
+		first := *fresh
+		inner := !first // the messages there with the stack come with it
 		*fresh = false
-		kept := hdcKeepOn(c, stack, queued, func(q herdr.QueuedMessage) string { return q.ID }, hdcLeaveD)
-		keys := make([]string, 0, len(kept))
+		kept := hdcKeepOn(c, stack, queued, key, hdcLeaveD)
+		keys := append(make([]string, 0, len(kept)+1), hdcQueuedHead)
 		for _, k := range kept {
 			if !k.Leaving {
 				keys = append(keys, k.Key)
@@ -1989,26 +2017,53 @@ func (a *App) hdcQueuedStack(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, que
 		// The view follows the end of a transcript taller than the pane:
 		// the stack stands on the bottom, so the messages before one that
 		// left come down to close ranks. A shorter one stands on its top.
-		flip := hdcFlipOn(c, stack, keys, ps.following && ps.scroll.MaxY > 0).Inset(39, 0)
+		// One that stands on its foot stays there as the chat above it moves.
+		foot := ps.following && ps.scroll.MaxY > 0
+		ps.scroll.FollowTail = foot
+		flip := hdcFlipOn(c, stack, keys, foot).Inset(39, 0)
 		stack.Children(func() {
-			ui.Row(c.Key("head")).Gap(3.25).AlignItems(ui.Center).Children(func() {
+			head := ui.Row(c.Key("head")).Gap(3.25).AlignItems(ui.Center)
+			// The message the agent took in goes up over the head, which is
+			// out of its way meanwhile.
+			passed := ps.send.passed(kept, taken)
+			if v := hdcHandover(head, first && handed) * hdcQueuedHeadIn(head, passed); v < 1 {
+				head.Opacity(v)
+			}
+			flip.Item(head, hdcQueuedHead, false, 4.875)
+			head.Children(func() {
 				ui.Icon(c, hdciClock).Size(9.75, 9.75).TextColor(p.MutedForeground)
 				ui.Text(c, hdcPlural("herdr.chat.queued", "Queued", "{{count}} queued", len(queued))).FontSize(11.5).FontWeight(500).TextColor(p.MutedForeground)
 				if !leaving {
 					a.hdcQueuedSendNow(c, p, ps, queued)
 				}
 			})
+			row := float32(0) // how far below the first bubble the next one stood
 			for _, k := range kept {
-				b := ui.Column(c.Key("q:"+k.Key)).MaxWidthPercent(100).Radius(13).Border(1, p.Border.Alpha(.7)).Background(p.Background.Alpha(.8)).
+				if k.Leaving && taken(k.V) {
+					continue
+				}
+				b := ui.Column(c.Key("q:"+k.Key)).MaxWidthPercent(100).Radius(13).
 					Padding(6.5, 9.75).TransformOrigin(1, .5)
-				hdcMoPlay(b, hdcMoItem, k.Leaving, flip.Held(k.Key), inner)
+				sent := fromSent(k.V)
+				// From the bubble it was sent in to the one it waits in.
+				v := hdcHandover(b, sent)
+				if v < 1 && sent && handed {
+					b.Translate(0, (row-hdcQueuedLift)*(1-v))
+				}
+				row += ps.send.rows[k.Key].h + 18 - hdcQueuedChip
+				b.Border(1, p.Muted.Mix(p.Border.Alpha(.7), v)).Background(p.Muted.Mix(p.Background.Alpha(.8), v))
+				mo := hdcMoItem
+				if len(keys) > 2 {
+					mo.Delay = hdcQueuedRoom
+				}
+				hdcMoPlay(b, mo, k.Leaving, flip.Held(k.Key), inner && !sent)
 				if k.Leaving {
 					hdcPopOut(b, stack, true)
 				} else {
 					flip.Item(b, k.Key, false, 4.875)
 				}
 				b.Children(func() {
-					ui.Text(c, hdcDisplayQueued(k.V.Text)).FontSize(13).TextColor(p.MutedForeground).MaxLines(3).Ellipsis("…")
+					ui.Text(c, hdcDisplayQueued(k.V.Text)).FontSize(13).TextColor(p.Foreground.Mix(p.MutedForeground, v)).MaxLines(3).Ellipsis("…")
 				})
 			}
 		})
@@ -2016,15 +2071,19 @@ func (a *App) hdcQueuedStack(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, que
 	}
 }
 
-// hdcQueuedSendNow is the queued stack's Send now: Claude Code's send-now
-// key, so what waits goes in at the agent's next step rather than after its
-// turn (Discord: xy). Once pressed it rests while the same messages wait —
+// hdcQueuedSendNow is the queued stack's Send now: the agent's own send-now
+// key (herdr.SendNowKeys), so what waits goes in at its next step rather than
+// after its turn (Discord: xy, xiaoyumuxi). Once pressed it rests while the same messages wait —
 // a second press would only send the key again — and for at most
 // hdcQueuedSendRest; the stack goes when the transcript says they were
 // taken in.
 func (a *App) hdcQueuedSendNow(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, queued []herdr.QueuedMessage) {
 	sel := ps.sel
-	if sel == nil || sel.Pane.Agent != "claude" {
+	if sel == nil {
+		return
+	}
+	keys := herdr.SendNowKeys(sel.Pane.Agent, queued)
+	if keys == nil {
 		return
 	}
 	var ids strings.Builder
@@ -2055,7 +2114,7 @@ func (a *App) hdcQueuedSendNow(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, q
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctxOrBg(), 10*time.Second)
 		defer cancel()
-		if err := sel.Backend.SendKeys(ctx, sel.Pane.ID, herdr.SendQueuedNowKeys...); err != nil {
+		if err := sel.Backend.SendKeys(ctx, sel.Pane.ID, keys...); err != nil {
 			a.update(func() {
 				ps.queuedSendAt = time.Time{}
 				headline, _ := uxSplitError(err.Error())
@@ -2066,5 +2125,5 @@ func (a *App) hdcQueuedSendNow(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, q
 }
 
 // hdcQueuedSendRest is the longest Send now rests after a press while the
-// same messages still wait, so a key Claude Code missed can be sent again.
+// same messages still wait, so a key the agent missed can be sent again.
 const hdcQueuedSendRest = 10 * time.Second

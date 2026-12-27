@@ -16,6 +16,9 @@ package herdr
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -24,6 +27,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/yetone/alma/server-go/internal/acpsession"
@@ -616,14 +620,47 @@ func runListCommand(name string, args ...string) (string, error) {
 	return runAgentCommand("", name, args...)
 }
 
+// agentLoginEnv is the login shell's environment (SetAgentLoginEnv).
+var agentLoginEnv atomic.Pointer[func(context.Context) []string]
+
+// SetAgentLoginEnv gives the agents' own lists the environment of the user's
+// login shell (LoginEnv), for an agent whose folder only that knows.
+func SetAgentLoginEnv(env func(context.Context) []string) { agentLoginEnv.Store(&env) }
+
 // runAgentCommand runs an agent's own command as this user's terminal would,
-// in dir ("": this server's folder).
+// in dir ("": this server's folder). One that isn't in the folders every
+// server looks in, or whose interpreter isn't, is looked for on the login
+// shell's PATH: a server started by systemd or launchd has none of
+// ~/.zshrc's (Discord: jym).
 func runAgentCommand(dir, name string, args ...string) (string, error) {
+	out, err := runAgentOnPath("", dir, name, args...)
+	var exit *exec.ExitError
+	missing := errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) ||
+		errors.As(err, &exit) && exit.ExitCode() == 127
+	if !missing || runtime.GOOS == "windows" {
+		return out, err
+	}
+	env := agentLoginEnv.Load()
+	if env == nil {
+		return out, err
+	}
+	more := envValue((*env)(context.Background()), "PATH")
+	if more == "" {
+		return out, err
+	}
+	return runAgentOnPath(more, dir, name, args...)
+}
+
+// runAgentOnPath is runAgentCommand with the folders of more behind PATH's.
+func runAgentOnPath(more, dir, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), listTimeout)
 	defer cancel()
 	home, _ := os.UserHomeDir()
 	host := acpsession.Host{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, Environ: os.Environ, FreshPath: winpath.Now}
 	pathKey, pathVal := host.AugmentedAcpPath()
+	if more != "" {
+		pathVal += string(os.PathListSeparator) + more
+	}
 	bin := name
 	env := withEnvVar(os.Environ(), pathKey, pathVal)
 	stdin := ""
@@ -1156,8 +1193,18 @@ func (s *Service) effortLaunchArgs(agent, cwd, effort string, args []string) []s
 // agentLaunchJS is agentLaunch(): the route's answer, the models with the
 // levels the agent takes and the arguments that start it on them; an agent
 // with no launch can't be started on a pick.
-func (s *Service) agentLaunchJS(agent, cwd string, fast bool) *jsonx.Object {
+func (s *Service) agentLaunchJS(agent, cwd, account string, fast bool) *jsonx.Object {
 	roots := s.modelRoots(cwd)
+	// Resolve only registered IDs on this host. A WSL workspace uses the
+	// distro's own configuration, never a host-side account directory.
+	if agent == "codex" && account != "" && roots.Wsl == "" && s.Runtime != nil {
+		if x, ok := s.Runtime.Accounts.Get(account); ok && x.Agent == agent && x.Dir != "" {
+			env := map[string]string{}
+			maps.Copy(env, roots.Env)
+			env["CODEX_HOME"] = x.Dir
+			roots.Env = env
+		}
+	}
 	list, loading := s.agentModels(agent, roots, fast)
 	var problem *jsonx.Object
 	if len(list) == 0 && !loading {
@@ -1222,7 +1269,7 @@ func (s *Service) agentModelsRoute(w http.ResponseWriter, r *http.Request, _ []b
 	// `current` reads the chat's folder (cwd=, absolute) for its project
 	// settings; one inside WSL has the distro's agent.
 	fast := q["fast"] == "1" || q["fast"] == "true"
-	out := s.agentLaunchJS(agent, q["cwd"], fast)
+	out := s.agentLaunchJS(agent, q["cwd"], q["account"], fast)
 	if s.DB != nil && SupportsPermissionMode(agent) {
 		if s.skipPermissions(r.Context()) {
 			out.Set("defaultPermissionMode", PermissionModeBypass)

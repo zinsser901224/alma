@@ -31,6 +31,10 @@ func (s *Service) registerRuntime(r *router.Registry) {
 	r.Handle(http.MethodGet, "/api/herdr/sleeping", Group, false, s.sleepingList)
 	r.Handle(http.MethodPost, "/api/herdr/sleep", Group, true, s.paneAction(func(pane string) error { return s.Runtime.Calls.SleepPane(pane) }))
 	r.Handle(http.MethodPost, "/api/herdr/wake", Group, true, s.paneAction(func(pane string) error { return s.Runtime.Calls.WakePane(pane) }))
+	r.Handle(http.MethodGet, "/api/herdr/accounts", Group, false, s.accountsList)
+	r.Handle(http.MethodPost, "/api/herdr/accounts", Group, true, s.accountAdd)
+	r.Handle(http.MethodPut, "/api/herdr/accounts/:id", Group, true, s.accountRename)
+	r.Handle(http.MethodDelete, "/api/herdr/accounts/:id", Group, true, s.accountRemove)
 	s.registerWorkspaceRoutes(r)
 	s.registerOngoingRoutes(r)
 	s.registerSetupRoutes(r) // G148
@@ -247,6 +251,11 @@ func (s *Service) archiveTranscript(w http.ResponseWriter, r *http.Request) (q m
 	}
 	if !chatFormat(found.Format) {
 		httpx.JSON(w, r, http.StatusOK, obj("error", obj("code", "unsupported_agent", "message", "no chat transcript for this archived chat")))
+		return nil, nil, "", true
+	}
+	found, err := rt.Transcripts.Unpacked(found)
+	if err != nil {
+		archiveReadFailed(w, r, err)
 		return nil, nil, "", true
 	}
 	s.chatInit()

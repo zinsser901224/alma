@@ -115,9 +115,9 @@ func quotaTestReply(now time.Time) string {
 	at := func(d time.Duration) string { return now.Add(d).UTC().Format(time.RFC3339) }
 	return fmt.Sprintf(`{"accounts":[
 	{"id":"codex:1","provider":"codex","name":"Codex","account":"me@example.com","plan":"Pro","windows":[{"name":"5 hours","used":12,"resetsAt":%q},{"name":"7 days","used":38,"resetsAt":%q}]},
-	{"id":"codex:2","provider":"codex","name":"Codex","account":"work@example.com","plan":"Plus","asOf":%q,"windows":[{"name":"7 days","used":94,"resetsAt":%q}]},
+	{"id":"codex:2","provider":"codex","name":"Codex","label":"Work","plan":"Plus","asOf":%q,"windows":[{"name":"7 days","used":94,"resetsAt":%q}]},
 	{"id":"claude:1","provider":"claude","name":"Claude","account":"me@example.com","plan":"Max","windows":[{"name":"5 hours","used":76,"resetsAt":%q},{"name":"7 days","used":41,"resetsAt":%q},{"name":"7 days · Fable","used":100,"resetsAt":%q}]},
-	{"id":"agy:1","provider":"agy","name":"Antigravity","windows":[{"name":"Weekly","group":"Gemini","used":4,"resetsAt":%q},{"name":"Weekly","group":"Claude","used":80,"resetsAt":%q}]},
+	{"id":"agy:1","provider":"agy","name":"Antigravity","windows":[{"name":"Weekly","group":"Gemini Models","used":4,"resetsAt":%q},{"name":"5 hours","group":"Gemini Models","used":2},{"name":"Weekly","group":"Claude and GPT Models","used":80,"resetsAt":%q}]},
 	{"id":"deepseek:1","provider":"deepseek","icon":"deepseek-color","name":"DeepSeek","balance":"¥42.10","windows":[]}
 	]}`, at(2*time.Hour), at(90*time.Hour), at(-26*time.Hour), at(50*time.Hour), at(time.Hour), at(70*time.Hour), at(70*time.Hour), at(100*time.Hour), at(100*time.Hour))
 }
@@ -207,10 +207,24 @@ func TestQuotaGlance(t *testing.T) {
 	shot("foot")
 
 	click("24%")
-	for _, want := range []string{"work@example.com · Plus", "7-day · Fable", "¥42.10", "Quota left"} {
+	for _, want := range []string{"Work · Plus", "7-day · Fable", "¥42.10", "Quota left"} {
 		if !tt.HasText(want) {
 			t.Errorf("the panel lacks %q; texts: %q", want, tt.Texts())
 		}
+	}
+	// A group's models are named once, whole, above its windows
+	// (Discord: manyu: "Gemini Models ·…" twice, with no window to read).
+	named := 0
+	for _, s := range tt.Texts() {
+		if strings.Contains(s, "Models ·") && !strings.HasPrefix(s, "Quota left: ") { // the foot's own label
+			t.Errorf("a window still named with its group: %q", s)
+		}
+		if s == "Gemini Models" || s == "Claude and GPT Models" {
+			named++
+		}
+	}
+	if named != 2 {
+		t.Errorf("%d group names, want each of the two once; texts: %q", named, tt.Texts())
 	}
 	shot("panel")
 	click("Refresh")
@@ -226,7 +240,7 @@ func TestQuotaGlance(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	frames(40)
-	if a.sb.quota.open || tt.HasText("work@example.com · Plus") {
+	if a.sb.quota.open || tt.HasText("Work · Plus") {
 		t.Error("Escape leaves the panel open")
 	}
 	if !tt.HasText("¥42.10") || tt.HasText("24%") {

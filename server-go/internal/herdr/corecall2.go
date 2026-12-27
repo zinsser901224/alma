@@ -362,17 +362,10 @@ func (s *CoreSource) paneRead(p *jsonx.Object, pane string, timeout time.Duratio
 		if err != nil {
 			return nil, err
 		}
-		read.Set("text", drawn.Text)
 		if wantsCursor {
-			j := drawn.JSON()
-			for _, k := range []string{"cursor", "mouse"} {
-				if v := j.Val(k); v != nil {
-					read.Set(k, v)
-				}
-			}
-			if drawn.Alt {
-				read.Set("alt", true)
-			}
+			setScreen(read, drawn)
+		} else {
+			read.Set("text", drawn.Text)
 		}
 		return obj("read", read), nil
 	}
@@ -566,7 +559,11 @@ func (s *CoreSource) agentPrompt(p *jsonx.Object, timeout time.Duration) (any, e
 				lastScreen, hasScreen = s.readText(address, timeout)
 			}
 			if hasScreen {
-				lastScreen = s.closeGoalPrompt(address, lastScreen, term, timeout)
+				held, err := s.takeOver(address, lastScreen, term, timeout)
+				if err != nil {
+					return nil, err
+				}
+				lastScreen = s.closeGoalPrompt(address, held, term, timeout)
 			}
 		}
 	}
@@ -838,6 +835,14 @@ func (s *CoreSource) startAgent(pane string, p *jsonx.Object) (any, error) {
 			args = append(args, jsonx.ToString(a))
 		}
 	}
+	account, onOne, err := AgentAccount{}, false, error(nil)
+	if asked := paramStr(p, "account"); MachineOf(pane) == "" {
+		if account, onOne, err = s.accounts.For(kind, args, asked); err != nil {
+			return nil, err
+		}
+	} else if asked != "" {
+		return nil, &RPCError{Code: "invalid_params", Message: "accounts are kept on each computer: this one's can't be used on another"}
+	}
 	if err := s.waitForShellPrompt(pane); err != nil {
 		return nil, err
 	}
@@ -886,8 +891,17 @@ func (s *CoreSource) startAgent(pane string, p *jsonx.Object) (any, error) {
 	if kind == "codex" {
 		goalAsk = s.goalAskFor(pane, args)
 	}
-	if err := s.typeInto(pane, strings.Join(words, " ")+"\r", t); err != nil {
+	line := strings.Join(words, " ")
+	if onOne {
+		line = onAccount(shellNameOf(t), line, account)
+	}
+	if err := s.typeInto(pane, line+"\r", t); err != nil {
 		return nil, err
+	}
+	// The terminal says which account it is on until its session's file
+	// does; one started on the default login takes an older one's off.
+	if had, _ := labelOf(t, AccountLabel); had != account.ID {
+		_, _ = s.client.Call("terminal.label", obj("terminal", pane, "labels", obj(AccountLabel, account.ID)), time.Second)
 	}
 	if SupportsPermissionMode(kind) {
 		startedMode := reqPerm
@@ -896,7 +910,7 @@ func (s *CoreSource) startAgent(pane string, p *jsonx.Object) (any, error) {
 			if cwd == "" {
 				cwd, _ = t.Val("cwd").(string)
 			}
-			if sm := s.claudeSettingsPerm(cwd, s.now()); sm != "" {
+			if sm := s.claudeSettingsPerm(cwd, account, s.now()); sm != "" {
 				startedMode = sm
 			}
 		}

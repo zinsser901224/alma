@@ -33,7 +33,7 @@ func (f *imeField) SurfaceEvent(ev platform.SurfaceEvent) bool {
 		f.text = slices.Replace(f.text, from, to, []rune(ev.Text)...)
 	}
 	n := len(f.text)
-	f.s.SetTextInput(platform.TextInputState{Active: true, Text: string(f.text), Start: n, End: n})
+	f.s.SetTextInput(platform.TextInputState{Active: true, Text: string(f.text), Start: n, End: n, Composing: f.s.marked != ""})
 	return false
 }
 
@@ -57,7 +57,7 @@ func newIMEField(t *testing.T, text string) (f *imeField, press func(code uint16
 		release(view)
 	})
 	return f, func(code uint16, chars string, answer func(*surface)) {
-		interpretKeys = func(id, id) { answer(f.s) }
+		interpretKeys = func(id, id) bool { answer(f.s); return true }
 		withPool(func() {
 			c := nsString(chars)
 			send(view, "keyDown:", uintptr(msgKeyEvent(class("NSEvent"), sel("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),

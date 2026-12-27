@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/yetone/alma/server-go/internal/gitprefs"
 	"github.com/yetone/alma/server-go/internal/herdr"
 	"github.com/yetone/alma/server-go/internal/herdrtranscript"
 	"github.com/yetone/alma/server-go/internal/jsonx"
@@ -98,6 +99,9 @@ func (s *Server) herdrGoRuntime(o herdr.RuntimeOptions) *herdr.Runtime {
 	worktreedir.SetSettingSource(func() string { return worktreedir.Stored(context.Background(), s.DB()) })
 	if o.WorktreesDir == nil { // Settings → Projects → "Worktree folder"
 		o.WorktreesDir = func() string { return worktreedir.Override(worktreedir.Stored(context.Background(), s.DB())) }
+	}
+	if o.GitPrefs == nil {
+		o.GitPrefs = func() gitprefs.Prefs { return gitprefs.Stored(context.Background(), s.DB()) }
 	}
 	s.herdrToolModel(&o) // G140: turn titles and recaps
 	hub := herdr.RuntimeHubOptions{Host: func() any {
@@ -254,7 +258,7 @@ func (s *Server) herdrSocketGo(w http.ResponseWriter, r *http.Request) bool {
 		}
 	default:
 		msgs = make(chan string)
-		serve = func(ctx context.Context) { s.herdrSvc.ServeScreen(ctx, q.Get("pane"), sock, msgs) }
+		serve = func(ctx context.Context) { s.herdrSvc.ServeScreen(ctx, q.Get("pane"), q.Get("patch") == "1", sock, msgs) }
 	}
 	if serve != nil {
 		sock.wg.Add(1)

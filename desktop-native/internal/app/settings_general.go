@@ -25,8 +25,44 @@ var translateTargets = []selOpt{
 	{"ko", "한국어"}, {"fr", "Français"}, {"de", "Deutsch"}, {"es", "Español"},
 }
 
+// uiLanguageSystem is the Language row's value for following the system
+// language; general.language stores "" for it.
+const uiLanguageSystem = "system"
+
 // uiLanguages is getSupportedLanguages().
-var uiLanguages = []selOpt{{"en", "English"}, {"zh", "中文"}, {"ja", "日本語"}, {"ru", "Русский"}}
+var uiLanguages = []selOpt{{"en", "English"}, {"zh", "简体中文"}, {"zh-TW", "繁體中文"}, {"ja", "日本語"}, {"ru", "Русский"}, {"ko", "한국어"}, {"vi", "Tiếng Việt"}, {"tr", "Türkçe"}}
+
+// uiLanguageStored maps the Language row's value to general.language:
+// System is stored as "" (no explicit language).
+func uiLanguageStored(v string) string {
+	if v == uiLanguageSystem {
+		return ""
+	}
+	return v
+}
+
+// uiLanguageValue is the Language row's value: System when this computer's
+// general.language names no language (unset, "", "auto" or "system"), else
+// the option its tag reads ("zh-CN" is 简体中文). On a remote computer's settings page it is this
+// computer's, as the words are.
+func (a *App) uiLanguageValue() string {
+	var g map[string]any
+	if a.rcRemote() {
+		if t := a.rcRoot().localTree(); t != nil {
+			g, _ = t["general"].(map[string]any)
+		}
+	} else if a.sw.local != nil {
+		g, _ = a.sw.local["general"].(map[string]any)
+	} else if t := a.localTree(); t != nil {
+		g, _ = t["general"].(map[string]any)
+	}
+	v, _ := g["language"].(string)
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", "auto", "system":
+		return uiLanguageSystem
+	}
+	return i18n.CatalogOf(v)
+}
 
 // generalAdvancedAnchors are the rows inside General's Advanced fold; a
 // search jump to one opens the fold.
@@ -97,6 +133,7 @@ func (a *App) settingsGeneral(c *ui.Context, p *theme.Palette) {
 			a.featuresRow(c, p) // features_shown.go: which optional features show (X: @Ecc1esia_)
 			if s.on("general.herdrEnabled") {
 				a.hdsAgentsSetting(c, p) // hds_agents_setting.go: installed, or Install (X: @heyiwei5)
+				a.hdsAccountsSetting(c, p) // hds_accounts.go: further logins of Claude Code and Codex (X: @denia37x)
 				a.hdsDefaultAgentRow(c, p) // hds_default_agent.go: default agent for new Herdr chats (X: @DesperateGuts)
 				a.hdsNewWorkspacesRow(c, p) // hds_new_ws_backend.go: new workspaces in Herdr Core or the herdr TUI (Discord: xy)
 				s.toggleRow(c, p, "settings-general-herdr-skip-perms", "general.herdrSkipPermissions",
@@ -258,11 +295,13 @@ func (a *App) generalConfirmRows(c *ui.Context, p *theme.Palette, agents bool) {
 // generalLanguageRow is the language of the app's words.
 func (a *App) generalLanguageRow(c *ui.Context, p *theme.Palette) {
 	s, T := &a.sw, i18n.T
-	// a2: getCurrentLanguage(), the live language. The words are
-	// this computer's, on a remote computer's page too.
-	lang := i18n.Language()
+	// System first: the default follows the system language until a
+	// language is picked. The words are this computer's, on a remote
+	// computer's page too.
+	opts := append([]selOpt{{uiLanguageSystem, T("settings.languageSystem", "System")}}, uiLanguages...)
+	lang := a.uiLanguageValue()
 	a2Mark(c, p, "settings-general-language", sRow(c.Key("language"), p, T("settings.language", "Language"), "", func() {
-		if v, ok := s.rowSelect(c, p, "language", lang, uiLanguages); ok {
+		if v, ok := s.rowSelect(c, p, "language", lang, opts); ok {
 			a.setUILanguage(v)
 			a.invalidateAll()
 		}

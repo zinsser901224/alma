@@ -139,7 +139,10 @@ type rig struct {
 	sentTo   [][2]string
 	told     [][2]string
 	busy     atomic.Bool
+	sendErr  atomic.Bool
+	lead     *atomic.Value // the commander's state; nil: not watched
 	pushes   [][2]string
+	threads  []string // the projects chats were started in
 	costs    map[string]float64
 	local    *jsonx.Object
 	svc      *Service
@@ -170,7 +173,13 @@ func (r *rig) open(name string) *Service {
 		},
 		InstalledAgents: func(context.Context) ([]string, error) { return []string{"claude", "codex"}, nil },
 		Computers:       func(context.Context) ([]HostComputer, error) { return nil, nil },
-		CreateThread:    func(context.Context, string, string, string, string) (string, error) { return "T1", nil },
+		CreateThread: func(_ context.Context, _, projectID, _, _ string) (string, error) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.threads = append(r.threads, projectID)
+			return "T1", nil
+		},
+		ProjectForFolder: func(_ context.Context, folder string) string { return "of:" + filepath.Base(folder) },
 		SendAlma: func(_ context.Context, threadID, text, _, _ string) (int, any) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
@@ -204,6 +213,9 @@ func (r *rig) open(name string) *Service {
 		LeadSend: func(_ context.Context, _, child, text string) error {
 			r.mu.Lock()
 			defer r.mu.Unlock()
+			if r.sendErr.Load() {
+				return errors.New("the member is gone")
+			}
 			r.sentTo = append(r.sentTo, [2]string{child, text})
 			return nil
 		},
@@ -232,6 +244,12 @@ func (r *rig) open(name string) *Service {
 		Changes: func(context.Context, string) (*Changes, error) {
 			return &Changes{Files: 7, Branches: []string{"legion/bravo"}}, nil
 		},
+	}
+	if r.lead != nil {
+		h.LeadState = func(context.Context, string) (string, bool) {
+			st, _ := r.lead.Load().(string)
+			return st, st != ""
+		}
 	}
 	if r.local != nil {
 		local := r.local
@@ -452,6 +470,7 @@ func TestCommanderBrief(t *testing.T) {
 		&Op{ID: "op_1", SquadID: "s", Task: "Add dark mode", State: "active"},
 		&Squad{ID: "s", Name: "shop squad", Cwd: "/code/shop", Formation: "pincer", Orders: defaultOrders, Objectives: []Objective{{Cmd: "go test ./...", Dir: "server"}}},
 		[]commandUnit{{unit: cmd, slot: Slot{UnitID: "a"}}, {unit: eng, slot: Slot{UnitID: "b", Area: strp("server")}}},
+		false,
 	)
 	for _, want := range []string{"Task: Add dark mode", `<legion-op id="op_1">`, "alma legion spawn <callsign>", "alma legion plan --file -", "Bravo — engineer, Codex · gpt-5, owns server", "`(cd server && go test ./...)`", "alma legion debrief"} {
 		if !strings.Contains(text, want) {
@@ -1045,6 +1064,104 @@ func TestBattle(t *testing.T) {
 	}
 }
 
+// After the go nobody is asked for a second one: a plan filed again goes on
+// from the round under way (X: @Gordo_Cheung).
+func TestPlanAgainAfterTheGo(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	s := r.scaffold(obj("projectId", "p1"))
+	v, err := r.svc.Deploy(ctx, obj("squad", at(s, "id"), "task", "Ship it"))
+	opID := at(must(t, v, err), "op.id").(string)
+	file := func(plan string) any {
+		t.Helper()
+		v, err := r.svc.Plan(obj("op", opID, "plan", plan))
+		return must(t, v, err)
+	}
+	next := func() any {
+		t.Helper()
+		v, err := r.svc.NextRound(obj("op", opID))
+		return must(t, v, err)
+	}
+	// Before the go a new plan still waits for it.
+	for range 2 {
+		if p := file(battlePlan); at(p, "wait") != true || at(p, "changed") != nil {
+			t.Fatal(p)
+		}
+	}
+	if v, err := r.svc.Confirm(obj("op", opID, "choices", obj("c1", "owner:charlie"))); err != nil {
+		t.Fatal(v, err)
+	}
+	pushed := len(r.pushes)
+
+	// `alma legion go --plan` files the plan it waited with once more.
+	if p := file(battlePlan); at(p, "wait") != false || at(p, "next") != "Interfaces" || at(p, "op.phase") != "battle" ||
+		at(p, "op.conflicts.0.choice") != "owner:charlie" {
+		t.Fatal(p)
+	}
+	if rd := next(); at(rd, "title") != "Interfaces" {
+		t.Fatal(rd)
+	}
+	started := at(r.op(opID), "op.rounds.0.startedAt")
+
+	// Only what is left, with a round more; the started one stays.
+	p := file(`{"rounds":[{"title":"Build","tasks":[{"callsign":"delta","what":"pages, dark too","area":"web"}]},{"title":"Polish","tasks":[{"callsign":"charlie","what":"errors"}]}],"conflicts":[{"path":"web/theme.css","callsigns":["charlie","delta"]},{"path":"shared/types.ts","callsigns":["delta","charlie"]}]}`)
+	if at(p, "wait") != false || at(p, "changed") != true || at(p, "next") != "Build" || len(list(at(p, "op.rounds"))) != 3 ||
+		at(p, "op.round") != 1.0 || started == nil || at(p, "op.rounds.0.startedAt") != started {
+		t.Fatal(p)
+	}
+	if at(p, "op.conflicts.0.choice") != nil || at(p, "op.conflicts.1.choice") != "owner:charlie" {
+		t.Fatal(at(p, "op.conflicts"))
+	}
+	if rd := next(); at(rd, "round") != 2.0 || at(rd, "title") != "Build" || at(rd, "tasks.0.what") != "pages, dark too" {
+		t.Fatal(rd)
+	}
+	// The whole plan again, started rounds and all.
+	p = file(`{"rounds":[{"title":"interfaces","tasks":[{"callsign":"charlie","what":"API types"}]},{"title":"Build","tasks":[{"callsign":"delta","what":"pages"}]},{"title":"Release","tasks":[{"callsign":"charlie","what":"notes"}]}]}`)
+	if at(p, "next") != "Release" || len(list(at(p, "op.rounds"))) != 3 || at(p, "op.rounds.0.endedAt") == nil {
+		t.Fatal(p)
+	}
+	// Nothing new in it: the commander is told so, not sent into an error.
+	if p = file(`{"rounds":[{"title":"Build","tasks":[{"callsign":"delta","what":"pages"}]}]}`); at(p, "changed") != true || at(p, "next") != nil {
+		t.Fatal(p)
+	}
+	if len(r.pushes) != pushed {
+		t.Fatal("the user was called for a go they gave", r.pushes[pushed:])
+	}
+}
+
+func TestReplanned(t *testing.T) {
+	round := func(title, who, what string) *Round {
+		return &Round{Title: title, Tasks: []PlanTask{{Callsign: who, What: what}}}
+	}
+	titles := func(rs []*Round) string {
+		var out []string
+		for _, r := range rs {
+			out = append(out, r.Title+":"+r.Tasks[0].What)
+		}
+		return strings.Join(out, " ")
+	}
+	old := []*Round{round("Round 1", "bravo", "a"), round("Round 2", "bravo", "b"), round("Round 3", "bravo", "c")}
+	for _, c := range []struct {
+		started int
+		plan    []*Round
+		want    string
+	}{
+		{0, []*Round{round("X", "bravo", "x")}, "X:x"},
+		// Rounds without a title are named by their place, which says nothing.
+		{2, []*Round{round("Round 1", "bravo", "c2")}, "Round 1:a Round 2:b Round 1:c2"},
+		{2, []*Round{round("Round 1", "bravo", "a"), round("Round 2", "bravo", "b"), round("Round 3", "bravo", "c2")}, "Round 1:a Round 2:b Round 3:c2"},
+		{2, []*Round{round("Round 1", "bravo", "b"), round("Round 2", "bravo", "d")}, "Round 1:a Round 1:b Round 2:d"},
+		{9, nil, "Round 1:a Round 2:b Round 3:c"},
+	} {
+		if got := titles(replanned(old, c.started, c.plan)); got != c.want {
+			t.Errorf("%d started: %s, want %s", c.started, got, c.want)
+		}
+	}
+	if titles(old) != "Round 1:a Round 2:b Round 3:c" {
+		t.Error("the old plan was written to", titles(old))
+	}
+}
+
 func TestBusyCommanderGetsOneMessage(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -1108,7 +1225,7 @@ func TestOverBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	o = r.op(opID)
-	if at(o, "op.paused") == true || at(o, "squad.orders.budget") != 1.5 {
+	if at(o, "op.paused") == true || at(o, "squad.orders.budget") != 3.0 {
 		t.Fatal(at(o, "op.paused"), at(o, "squad.orders.budget"))
 	}
 }
@@ -1453,5 +1570,126 @@ func TestUnitEffortIsKeptAndSpawned(t *testing.T) {
 	r.mu.Unlock()
 	if jsonx.ToString(b.Val("effort")) != "high" || jsonx.ToString(b.Val("model")) != "gpt-5" || jsonx.ToString(b.Val("agent")) != "codex" {
 		t.Fatalf("spawn body effort=%v model=%v agent=%v", b.Val("effort"), b.Val("model"), b.Val("agent"))
+	}
+}
+
+// A squad of a folder that is no project: its Alma members work in the
+// folder's project, not in the default workspace (X: @Gordo_Cheung).
+func TestAlmaMembersInTheFoldersProject(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	dir := filepath.Join(r.dir, "notes")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		at   *jsonx.Object
+		want string
+	}{{obj("projectId", "p1"), "p1"}, {obj("cwd", dir), "of:notes"}} {
+		s := r.scaffold(c.at)
+		if _, err := r.svc.UpdateSquad(obj("squad", at(s, "id"), "orders", obj("confirmBrief", false))); err != nil {
+			t.Fatal(err)
+		}
+		for _, sl := range list(at(s, "slots")) {
+			if _, err := r.svc.UpdateUnit(obj("unit", at(sl, "unitId"), "agent", "alma")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		v, err := r.svc.Deploy(ctx, obj("squad", at(s, "id"), "task", "Ship it"))
+		d := must(t, v, err)
+		r.mu.Lock()
+		got := r.threads
+		r.threads = nil
+		r.mu.Unlock()
+		if len(got) != 1 || got[0] != c.want {
+			t.Fatalf("the commander's chat is in %q, want %q", got, c.want)
+		}
+		scout := ""
+		for _, m := range list(at(d, "op.members")) {
+			if at(m, "role") == "sco" {
+				scout, _ = at(m, "callsign").(string)
+			}
+		}
+		if _, err := r.svc.Spawn(ctx, obj("op", at(d, "op.id"), "callsign", scout, "text", "Look around")); err != nil {
+			t.Fatal(err)
+		}
+		r.mu.Lock()
+		sent := r.spawned[len(r.spawned)-1]
+		r.mu.Unlock()
+		if sent.Val("agent") != "alma" || sent.Val("projectId") != c.want {
+			t.Fatalf("the member started as %v in %v, want %q", sent.Val("agent"), sent.Val("projectId"), c.want)
+		}
+	}
+}
+
+func TestOpencodeAgentInRecruitUpdateScaffoldAndSpawn(t *testing.T) {
+	r := newRig(t)
+	h := r.svc.host
+	h.InstalledAgents = func(context.Context) ([]string, error) { return []string{"omp", "opencode"}, nil }
+	s2 := New(Options{File: filepath.Join(r.dir, "opencode.json"), Host: h, Now: r.now.Load, Tick: time.Hour, Kill: noKill, Git: noGit})
+	t.Cleanup(s2.Stop)
+
+	rv, err := s2.Recruit(obj("role", "eng", "agent", "opencode", "callsign", "omega", "model", "anthropic/claude-sonnet-5-5"))
+	if err != nil {
+		t.Fatalf("recruit opencode: %v", err)
+	}
+	u := js(t, rv)
+	if at(u, "agent") != "opencode" || at(u, "model") != "anthropic/claude-sonnet-5-5" {
+		t.Fatalf("recruited unit = %v", u)
+	}
+
+	if _, err := s2.UpdateUnit(obj("unit", "omega", "agent", "claude", "effort", "high")); err != nil {
+		t.Fatalf("switch omega to claude: %v", err)
+	}
+	uv, err := s2.UpdateUnit(obj("unit", "omega", "agent", "opencode"))
+	if err != nil {
+		t.Fatalf("switch omega back to opencode: %v", err)
+	}
+	if uu := js(t, uv); at(uu, "agent") != "opencode" || at(uu, "effort") != nil {
+		t.Fatalf("updated unit = %v", uu)
+	}
+
+	sv, err := s2.Scaffold(context.Background(), obj("projectId", "p1", "template", "light"))
+	sq := must(t, sv, err)
+	if got := jstr(at(sq, "scaffold.scan.agents")); got != `["omp","opencode"]` {
+		t.Fatalf("scan.agents = %s, want [\"omp\",\"opencode\"]", got)
+	}
+	var rev string
+	for _, sl := range list(at(sq, "slots")) {
+		if at(sl, "unit.role") == "rev" {
+			rev = at(sl, "unit.callsign").(string)
+			if at(sl, "unit.agent") != "opencode" {
+				t.Fatalf("reviewer agent = %v, want opencode", at(sl, "unit.agent"))
+			}
+		}
+	}
+	if rev == "" {
+		t.Fatal("missing reviewer slot")
+	}
+
+	if _, err := s2.UpdateSquad(obj("squad", at(sq, "id"), "orders", obj("confirmBrief", false))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s2.UpdateUnit(obj("unit", rev, "model", "openai/gpt-5")); err != nil {
+		t.Fatal(err)
+	}
+	dv, err := s2.Deploy(context.Background(), obj("squad", at(sq, "id"), "task", "Review patch", "lead", "herdr:hc:t1", "self", true))
+	d := must(t, dv, err)
+	if brief, _ := at(d, "brief").(string); !strings.Contains(brief, "OpenCode · openai/gpt-5") {
+		t.Fatalf("brief missing OpenCode label:\n%s", brief)
+	}
+	opID := at(d, "op.id")
+	plan := obj("rounds", arr(obj("title", "R1", "tasks", arr(obj("callsign", rev, "what", "review")))))
+	if _, err := s2.Plan(obj("op", opID, "plan", plan)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s2.Spawn(context.Background(), obj("op", opID, "callsign", rev, "text", "review")); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	b := r.spawned[len(r.spawned)-1]
+	r.mu.Unlock()
+	if jsonx.ToString(b.Val("agent")) != "opencode" || jsonx.ToString(b.Val("model")) != "openai/gpt-5" || b.Has("effort") {
+		t.Fatalf("spawn body agent=%v model=%v effort=%v", b.Val("agent"), b.Val("model"), b.Val("effort"))
 	}
 }

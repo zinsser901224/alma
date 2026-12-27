@@ -698,7 +698,7 @@ func TestCodexOpensItsSessionOnce(t *testing.T) {
 	}
 	for _, c := range []struct{ saved, want string }{
 		{"--no-daemon resume", "--no-daemon resume s1"},
-		{"--approve-for-me --add-dir /a resume", "--approve-for-me --add-dir /a resume s1"},
+		{"--approve-for-me --add-dir /a resume", "--approve-for-me resume s1"},
 		{"--brand-new fork", "--brand-new resume s1"},
 		{"", "resume s1"},
 	} {

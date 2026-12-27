@@ -516,7 +516,7 @@ func (a *App) hdsArchiveItem(c *ui.Context, p *theme.Palette, ch herdr.ArchivedC
 				if said := s.find.said[ch.ID]; said != "" {
 					at.LineHeight(lhXs) // on the words' line
 					ui.Column(c.Key("said")).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-						palSnippet(c, p, said, s.find.typed)
+						a.palSnippet(c, p, said, s.find.typed)
 					})
 				}
 			})
