@@ -359,6 +359,9 @@ func (s *CoreSource) terminal(id string) (*jsonx.Object, error) {
 	if t == nil {
 		t = jsonx.NewObject()
 	}
+	if MachineOf(addressOf(t)) == "" {
+		s.followAgentFolders([]*jsonx.Object{t})
+	}
 	return t, nil
 }
 
@@ -374,7 +377,7 @@ func (s *CoreSource) shellNow(id string, fresh bool) (*jsonx.Object, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.opts.Windows && statusAtShell(t) && liveLocal(t) {
+	if statusAtShell(t) && liveLocal(t) && shellMayHoldAgent(s.opts.Windows, t) {
 		s.awaitProcessList(fresh)
 	}
 	s.Status.DropLeftStatus([]*jsonx.Object{t})
@@ -963,15 +966,26 @@ func (s *CoreSource) callCore(method string, p *jsonx.Object, timeout time.Durat
 		})
 
 	case "workspace.rename":
-		if _, err := s.findSpace(paramStr(p, "workspace_id")); err != nil {
+		space, err := s.findSpace(paramStr(p, "workspace_id"))
+		if err != nil {
 			return nil, err
 		}
 		want := fromCoreID(jsString(p, "workspace_id"))
 		return s.editLayout(func(spaces []any) ([]any, any) {
+			named := false
 			for _, v := range spaces {
 				if sp := objOf(v); sp != nil && val(sp, "id") == want {
 					sp.Set("name", paramStr(p, "label"))
+					named = true
 				}
+			}
+			if !named {
+				// One only its terminals name: a workspace of another
+				// computer. The window has no place for its name, so it is
+				// given one, as createOn does; the rename had said ok and
+				// changed nothing (Discord: kars).
+				space.Set("name", paramStr(p, "label"))
+				spaces = append(spaces, space)
 			}
 			return spaces, okResult()
 		})

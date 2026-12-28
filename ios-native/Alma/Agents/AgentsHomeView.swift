@@ -112,7 +112,7 @@ private struct AgentsStandaloneChrome<TitleMenu: View, PageHeader: View, SwitchB
     let title: String
     let menuShown: Bool
     let inHeading: Bool
-    let headingGone: Bool
+    let heading: ScrollMark
     let mark: String?
     let subtitle: String?
     let backHidden: Bool
@@ -125,7 +125,7 @@ private struct AgentsStandaloneChrome<TitleMenu: View, PageHeader: View, SwitchB
     func body(content: Content) -> some View {
         if standalone {
             content
-                .routeTitle(title, menuShown: menuShown, inHeading: inHeading, headingGone: headingGone, mark: mark, subtitle: subtitle) {
+                .routeTitle(title, menuShown: menuShown, inHeading: inHeading, headingGone: heading.gone, mark: mark, subtitle: subtitle) {
                     titleMenu()
                 }
                 .navigationBarBackButtonHidden(backHidden)
@@ -285,6 +285,8 @@ private final class AgentsFrozenState {
     /// places under it (X: @typebymarco). Not while the reader puts the
     /// chats in order: the finger is what moves them then.
     let hand = ListHold()
+    /// Past Needs You; past the page's own heading.
+    let tray = ScrollMark(), heading = ScrollMark()
     var reordering = false
     var held: Bool { active && !covered && seeded && !reordering && hand.held }
     /// Each computer's agents as the list last showed them.
@@ -335,6 +337,18 @@ private final class AgentsFrozenState {
     /// `swarmNest`, worked out once a render: nine parts of the list asked
     /// for it, each walking every tab (PM-393).
     var nest: [String: String] = [:]
+    /// The same whatever space is chosen: the scrubber's, over them all.
+    var wholeNest: [String: String] = [:]
+    /// Every nested chat's lead, whatever was put off.
+    var under: [String: String] = [:]
+    /// The tabs out of the list's own sections: put off until later, or
+    /// marked Done, those under a Done one with it.
+    var away: Set<String> = []
+    /// `nest` the other way round: each lead's workers' tabs.
+    var workers: [String: [String]] = [:]
+    /// The scrubber's grid as last made: the same whichever space is chosen,
+    /// so choosing one doesn't make it again (postmortem/688).
+    let scrub = KeptValue<AgentsHomeView.ScrubKey, AgentScrubGrid?>()
     /// Each chat to the Alma chat it goes under (AgentAlmaLead.over).
     var leads: [String: AgentAlmaLead] = [:]
     /// What every row asks of the whole snapshot, worked out once a render
@@ -467,9 +481,7 @@ struct AgentsHomeView: View {
     /// Needs You shows its first few; the rest wait behind "N more".
     @State private var needsYouAll = false
     /// Needs You has scrolled out of sight: the pill at the top stands in.
-    @State private var trayGone = false
     /// A row to bring into view (the scrubber's pick, the pill's tap).
-    @State private var scrollTarget: String?
     /// Bumped by ⌘K or / to put the keyboard in the search field.
     @State private var searchFocus = 0
     /// What the chats' own words matched: pane → the words around it.
@@ -496,6 +508,7 @@ struct AgentsHomeView: View {
     /// them once.
     @AppStorage(MacScope.active("agents.later")) private var laterRaw = ""
     @AppStorage("agents.laterFolded") private var laterFolded = false
+    @AppStorage("agents.doneFolded") private var doneFolded = true
     @AppStorage("agents.snoozedFolded") private var snoozedFolded = false
     /// The chat whose Later times are being picked.
     @State private var snoozing: HerdrTab?
@@ -524,6 +537,7 @@ struct AgentsHomeView: View {
     @State private var simulatorsShown = false
     /// More → Games: the games, any time, not only while an agent works.
     @State private var gamesShown = false
+    @State private var quotaShown = false
     /// How many squads this computer has; nil before it says.
     @State private var legionSquads: Int?
     @AppStorage(AgentGame.storageKey) private var game: AgentGame = .bubbles
@@ -543,8 +557,6 @@ struct AgentsHomeView: View {
     @FocusState private var sideSearchFocused: Bool
     @State private var simulator: SimulatorDevice?
     @State private var editMode = EditMode.inactive
-    /// The sidebar's heading has scrolled up out of sight.
-    @State private var headingGone = false
     /// The list's own margins differ with the column's width: the heading
     /// held over the rows is put where the list would have it.
     @State private var headingSpan: HeadingSpan?
@@ -703,18 +715,18 @@ struct AgentsHomeView: View {
         let settings: [AnyHashable?] = [
             selected, chatSort, spaceSort, byWorkspace, workspaceStyle, computerFilter, game,
             needsYouFolded, workingFolded, settledFolded, yesterdayFolded, weekFolded, earlierFolded,
-            pinnedFolded, laterFolded, snoozedFolded,
+            pinnedFolded, laterFolded, doneFolded, snoozedFolded,
             pinnedRaw, pinnedWorkspacesRaw, laterRaw, foldedParentsRaw, treeFoldedRaw, migrateClosed,
         ]
         let shown: [AnyHashable?] = [
-            needsYouAll, trayGone, scrollTarget, searchFocus, contentHits, contentSearching, query, clock,
+            needsYouAll, searchFocus, contentHits, contentSearching, query, clock,
             pin?.tab, pin?.working, kidsOpen, starting, archiveError, toast?.id,
-            sideSearchShown, sideSearchFocused, editMode.isEditing, headingGone, headingSpan, rail, raised,
+            sideSearchShown, sideSearchFocused, editMode.isEditing, headingSpan, rail, raised,
             headerWidth, listCellX, listContentX, legionSquads,
         ]
         let sheets: [AnyHashable?] = [
             renaming?.id, closing?.id, renamingSpace?.id, closingSpace?.id, foldersOf?.id, worktreeOf?.id,
-            merging?.id, movingAll?.id, snoozing?.id, handOff, handOffShown, creatingWorkspace, simulatorsShown, gamesShown,
+            merging?.id, movingAll?.id, snoozing?.id, handOff, handOffShown, creatingWorkspace, simulatorsShown, gamesShown, quotaShown,
             simulator, desktop.map(ObjectIdentifier.init),
         ]
         let handed: [AnyHashable?] = [
@@ -750,6 +762,8 @@ struct AgentsHomeView: View {
         }()
         let _ = frozen.index(snapshot, at: clock, needsYou: active ? agents?.needsYou ?? [] : nil)
         let _ = frozen.nest = workOutSwarmNest(snapshot)
+        let _ = frozen.away = AgentAttention.away(done: doneTabs, under: frozen.wholeNest).union(later.keys)
+        let _ = frozen.workers = AgentAttention.workers(snapshot, under: frozen.nest)
         let _ = frozen.leads = AgentAlmaLead.over(snapshot, fleet?.almaLeads ?? [], nest: frozen.nest)
         let hits = AgentSearch.terms(query).isEmpty ? nil : searchHits(snapshot, urgent: urgent)
         scrollingList(agents: agents, snapshot: snapshot, urgent: urgent, later: later, hits: hits)
@@ -821,7 +835,7 @@ struct AgentsHomeView: View {
             title: asSide ? deviceTitle : title(snapshot),
             menuShown: asSide || menuShown(snapshot),
             inHeading: heading,
-            headingGone: headingGone,
+            heading: frozen.heading,
             mark: asSide ? nil : "HerdrMark",
             subtitle: linkNote(agents, snapshot),
             backHidden: asSide && !headerInPage,
@@ -889,6 +903,7 @@ struct AgentsHomeView: View {
         .modifier(RaisedList(sidebar: sidebarSelection != nil, raised: raised))
         .simulatorLauncher(pickerShown: $simulatorsShown, device: $simulator)
         .pageSheet(isPresented: $gamesShown, size: .tall) { BubbleWrapSheet() }
+        .pageSheet(isPresented: $quotaShown, size: .tall) { QuotaSheet(computer: fleet?.primary?.scope) }
         .computerCover(item: $desktop) { desktop in
             ComputerSheet(live: desktop, link: nil) { self.desktop = nil }
         }
@@ -940,7 +955,7 @@ struct AgentsHomeView: View {
             }
         }
         #endif
-        .sheet(isPresented: $creatingWorkspace) {
+        .apartSheet(isPresented: $creatingWorkspace, size: .half) {
             // On the computer on screen, or the one the list is filtered
             // to; with several listed, the sheet picks among them.
             if let agents, let first = workspaceTarget(agents, snapshot) {
@@ -951,7 +966,7 @@ struct AgentsHomeView: View {
                 }
             }
         }
-        .sheet(item: $foldersOf) { ws in
+        .apartSheet(item: $foldersOf, size: .half) { ws in
             let member = fleet?.member(for: ws.id)
             MoreFoldersSheet(title: ws.title, initial: ws.extraDirs,
                              api: member.flatMap { $0.scope == nil ? nil : AlmaAPI(backend: $0.model.backend) }) { dirs in
@@ -959,7 +974,7 @@ struct AgentsHomeView: View {
                 return try await fleet.setWorkspaceDirs(ws, dirs)
             }
         }
-        .sheet(item: $worktreeOf) { ws in
+        .apartSheet(item: $worktreeOf, size: .short) { ws in
             WorktreeSheet(title: ws.title, initial: ws.worktree) { on, base in
                 guard let fleet else { throw AgentError(message: String(localized: "That computer isn't connected.")) }
                 return try await fleet.setWorktree(ws, on: on, base: base)
@@ -1029,13 +1044,13 @@ struct AgentsHomeView: View {
         }
         .overlay(alignment: .bottom) {
             if let toast {
-                UndoToast(text: toast.text) {
+                UndoToast(text: toast.text, undo: toast.undo.map { undo in {
                     Haptics.selection()
                     withAnimation(Motion.snappy) {
-                        toast.undo()
+                        undo()
                         self.toast = nil
                     }
-                }
+                } })
                 .id(toast.id)
                 .padding(.bottom, 8)
             }
@@ -1173,6 +1188,7 @@ struct AgentsHomeView: View {
                 attentionSections(snapshot, urgent: urgent)
             }
             laterSection(snapshot)
+            doneSection(snapshot)
             boardsEndSection
             archivedSection
         }
@@ -1191,22 +1207,23 @@ struct AgentsHomeView: View {
 
     /// The chats the query finds in the spaces shown, in the list's own
     /// order: Pinned, Needs You, then Working and Settled (or each space's
-    /// chats), then Later.
+    /// chats), then Later and Done.
     private func searchHits(_ snapshot: HerdrSnapshot, urgent: [HerdrPane]) -> [SearchHit] {
-        let later = later
+        let away = frozen.away
         let spaces = shown(snapshot)
         let ids = Set(spaces.map(\.id))
         let needs = AgentAttention.needsYou(snapshot, urgent: urgent, under: swarmNest(snapshot))
         var routes: [String: String] = [:]
         for row in needs { routes[row.tab.id] = AgentRoute.pane(row.pane.id) }
-        var order = pinnedTabs(snapshot).filter { later[$0.id] == nil } + needs.map(\.tab)
+        var order = pinnedTabs(snapshot).filter { !away.contains($0.id) } + needs.map(\.tab)
         if byWorkspace || treeOn {
-            order += spaces.flatMap { snapshot.tabs(in: $0, sortedBy: chatSort) }
+            order += spaces.flatMap { snapshot.tabs(in: $0, sortedBy: chatSort) }.filter { !away.contains($0.id) }
         } else {
-            let split = AgentAttention.split(snapshot, workspaces: spaces, sort: chatSort, urgent: urgent, pin: pin, pinned: Set(pinnedIDs).union(later.keys), under: swarmNest(snapshot), activeLeadPanes: app.workingHerdrLeadPaneIds)
+            let split = AgentAttention.split(snapshot, workspaces: spaces, sort: chatSort, urgent: urgent, pin: pin, pinned: Set(pinnedIDs).union(away), under: swarmNest(snapshot), activeLeadPanes: app.workingHerdrLeadPaneIds)
             order += split.working + split.settled
         }
         order += later.sorted { $0.value < $1.value }.compactMap { snapshot.tab($0.key) }
+        order += AgentAttention.newestFirst(doneTabs).compactMap { snapshot.tab($0) }
         // Anything the sections above leave out is still found, last.
         order += spaces.flatMap { snapshot.tabs(in: $0, sortedBy: chatSort) }
         let agents = fleet
@@ -1254,7 +1271,7 @@ struct AgentsHomeView: View {
                     // One space's chats have no header under the bar, and
                     // the sidebar's gap between sections stood empty there.
                     .listSectionSpacing(rail ? .compact : .default)
-                    .onScrolledPast(40) { headingGone = $0 }
+                    .onScrolledPast(40) { if $0 != frozen.heading.gone { frozen.heading.gone = $0 } }
                     .background { ListScrollViewFinder(found: { frozen.hand.follow($0) }) }
             } else {
                 // Rows straight on the page, no card behind them.
@@ -1287,7 +1304,7 @@ struct AgentsHomeView: View {
         .refreshable { agents?.kick() }
         .coordinateSpace(.named("herdrList"))
         .onScrolledPast(trayEnd(urgent: urgent)) { gone in
-            if gone != trayGone { withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.2)) { trayGone = gone } }
+            if gone != frozen.tray.gone { withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.2)) { frozen.tray.gone = gone } }
         }
         #if DEBUG
         // ALMA_DEV_HERDR_SCROLL=<tab>: the list scrolled to that chat (the pill shows).
@@ -1295,35 +1312,29 @@ struct AgentsHomeView: View {
             guard let tab = ProcessInfo.processInfo.environment["ALMA_DEV_HERDR_SCROLL"] else { return }
             try? await Task.sleep(for: .seconds(1.5))
             earlierFolded = false
-            scrollTarget = Self.rowID(tab)
+            bring(Self.rowID(tab), by: proxy, waits: true)
         }
         #endif
-        .onChange(of: scrollTarget) { _, id in
-            guard let id else { return }
-            // After the update that unfolded or filtered the list has laid
-            // the row out.
-            Task {
-                try? await Task.sleep(for: .milliseconds(80))
-                withAnimation(.timingCurve(0.77, 0, 0.175, 1, duration: 0.3)) { proxy.scrollTo(id, anchor: .top) }
-                scrollTarget = nil
-            }
-        }
-        }
         .overlay(alignment: .top) {
-            if trayGone, hits == nil, !editMode.isEditing, let agents {
-                QueuePill(blocked: urgent.filter { later[$0.tabID] == nil }.count, done: doneUnread(agents, snapshot).count) {
-                    Haptics.selection()
-                    scrollTarget = pillTarget(agents, snapshot: snapshot, urgent: urgent)
+            if hits == nil, !editMode.isEditing, let agents {
+                PastTray(tray: frozen.tray) {
+                    QueuePill(blocked: urgent.filter { later[$0.tabID] == nil }.count, done: doneUnread(agents, snapshot).count) {
+                        Haptics.selection()
+                        let id = pillTarget(agents, snapshot: snapshot, urgent: urgent)
+                        // A short way back up is slid; a long one is cut.
+                        bring(id, by: proxy, waits: true, slides: frozen.hand.nearTop && id.hasPrefix(Self.needsRowID("")))
+                    }
+                    .padding(.top, 6)
+                    .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .top)))
                 }
-                .padding(.top, 6)
-                .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .top)))
             }
         }
         .overlay {
             if hits == nil, !byWorkspace, !treeOn, !editMode.isEditing, let grid = scrubGrid(snapshot, urgent: urgent) {
-                AgentScrubber(grid: grid) { tab, row, column in land(on: tab, row: row, column: column, snapshot: snapshot) }
+                AgentScrubber(grid: grid) { tab, row, column in land(on: tab, row: row, column: column, snapshot: snapshot, by: proxy) }
                     .coordinateSpace(.named("agentScrub"))
             }
+        }
         }
     }
 
@@ -1388,10 +1399,14 @@ struct AgentsHomeView: View {
                 do { try await agents.setLater(tab.id, until: date) } catch { Haptics.notify(.error) }
             }
             if let date {
+                // Later took it out of Done: Undo gives the mark back.
+                let marked = doneTabs[tab.id]
                 withAnimation(Motion.snappy) {
                     toast = UndoNote(text: String(localized: "Moved to Later · \(LaterChoice.when(date))")) {
                         Task {
-                            do { try await agents.setLater(tab.id, until: before) } catch { Haptics.notify(.error) }
+                            do {
+                                if let marked { try await agents.setDone(tab.id, true, at: marked) } else { try await agents.setLater(tab.id, until: before) }
+                            } catch { Haptics.notify(.error) }
                         }
                     }
                 }
@@ -1406,6 +1421,74 @@ struct AgentsHomeView: View {
                 }
             }
         }
+    }
+
+    // MARK: Done
+
+    /// The chats marked Done, and when. The computer takes one out as soon
+    /// as it works or asks again, or a message is sent to it.
+    private var doneTabs: [String: Date] { fleet?.doneTabs ?? [:] }
+
+    /// Whether the chat can be marked Done: its computer keeps the marks,
+    /// and nothing in it works or waits.
+    private func canDone(_ tab: HerdrTab, _ snapshot: HerdrSnapshot) -> Bool {
+        fleet?.keepsDone(tab.id) == true && AgentAttention.canSettle(tab.id, snapshot, under: frozen.under, activeLeadPanes: app.workingHerdrLeadPaneIds)
+    }
+
+    /// Marks a chat Done, or puts it back in the list.
+    private func setDone(_ tab: HerdrTab, _ done: Bool) {
+        guard let agents = fleet else { return }
+        Haptics.selection()
+        let now = Date()
+        // It was put off: Undo puts it back there.
+        let until = laterAll[tab.id].flatMap { $0 > now ? $0 : nil }
+        var said: UUID?
+        if done {
+            let note = UndoNote(text: String(localized: "Marked as Done")) {
+                Task {
+                    do {
+                        if let until, until > .now { try await agents.setLater(tab.id, until: until) } else { try await agents.setDone(tab.id, false) }
+                    } catch { Haptics.notify(.error) }
+                }
+            }
+            said = note.id
+            withAnimation(Motion.snappy) { toast = note }
+        }
+        Task {
+            do {
+                try await agents.setDone(tab.id, done)
+            } catch {
+                Haptics.notify(.error)
+                // The note said it was done: it says why it isn't instead.
+                guard toast == nil || toast?.id == said else { return }
+                withAnimation(Motion.snappy) { toast = UndoNote(text: error.localizedDescription, undo: nil) }
+            }
+        }
+    }
+
+    /// The chats the user is done with, last of all, the newest marked
+    /// first, folded until opened. Those listed under one come along.
+    @ViewBuilder
+    private func doneSection(_ snapshot: HerdrSnapshot) -> some View {
+        let done = editMode.isEditing ? [:] : doneTabs
+        let later = later
+        let snz = snoozedPanes(in: snapshot)
+        let spaces = Set(shown(snapshot).map(\.id))
+        let nest = swarmNest(snapshot)
+        let tabs = AgentAttention.newestFirst(done).compactMap { snapshot.tab($0) }
+            .filter { spaces.contains($0.workspaceID) && nest[$0.id] == nil && later[$0.id] == nil && snz[$0.id] == nil }
+        Section {
+            if !doneFolded {
+                ForEach(lines(tabs, id: \.id, snapshot: snapshot, nest: nest)) { line in
+                    lineRow(line, snapshot: snapshot, time: true, dimmed: true, foldKey: "done")
+                }
+            }
+        } header: {
+            if !tabs.isEmpty {
+                foldHeader("herdr.done.section", key: "done", count: tabs.count, folded: $doneFolded)
+            }
+        }
+        .listSectionSeparator(.hidden)
     }
 
     /// Takes what a chat waits for out of Needs You, until it waits again.
@@ -1718,13 +1801,15 @@ struct AgentsHomeView: View {
     private func swarmNest(_ snapshot: HerdrSnapshot) -> [String: String] { frozen.nest }
 
     private func workOutSwarmNest(_ snapshot: HerdrSnapshot) -> [String: String] {
-        guard let under = fleet?.swarmUnder(in: snapshot), !under.isEmpty else { return [:] }
+        frozen.wholeNest = [:]
+        frozen.under = fleet?.swarmUnder(in: snapshot) ?? [:]
+        let under = frozen.under
+        guard !under.isEmpty else { return [:] }
         let later = later
+        let whole = under.filter { child, parent in later[child] == nil && later[parent] == nil && snapshot.tab(parent) != nil }
+        frozen.wholeNest = whole
         let spaces = Set(shown(snapshot).map(\.id))
-        return under.filter { child, parent in
-            later[child] == nil && later[parent] == nil &&
-            snapshot.tab(parent).map { spaces.contains($0.workspaceID) } == true
-        }
+        return whole.filter { snapshot.tab($0.value).map { spaces.contains($0.workspaceID) } == true }
     }
 
     /// The pinned chats of the spaces shown, in the order they were pinned.
@@ -1739,10 +1824,10 @@ struct AgentsHomeView: View {
     /// empty, as the header's does.
     @ViewBuilder
     private func pinnedSection(_ snapshot: HerdrSnapshot) -> some View {
-        let later = later
+        let away = frozen.away
         let snz = snoozedPanes(in: snapshot)
         let nest = swarmNest(snapshot)
-        let tabs = editMode.isEditing ? [] : pinnedTabs(snapshot).filter { later[$0.id] == nil && snz[$0.id] == nil }
+        let tabs = editMode.isEditing ? [] : pinnedTabs(snapshot).filter { !away.contains($0.id) && snz[$0.id] == nil }
         Section {
             if !pinnedFolded {
                 ForEach(lines(tabs, id: \.agentsPinRowID, snapshot: snapshot, nest: nest)) { line in
@@ -1764,9 +1849,9 @@ struct AgentsHomeView: View {
     private var treeOn: Bool { workspaceStyle == .tree && workspaceID == nil }
 
     /// The chats' folders, in the workspaces' order and each one's chats in
-    /// theirs; what has a section of its own (Pinned, Later, Snoozed) isn't here.
+    /// theirs; what has a section of its own (Pinned, Later, Done, Snoozed) isn't here.
     private func tree(_ snapshot: HerdrSnapshot, nest: [String: String]) -> FolderTree {
-        let elsewhere = Set(pinnedIDs).union(later.keys).union(snoozedPanes(in: snapshot).keys)
+        let elsewhere = Set(pinnedIDs).union(frozen.away).union(snoozedPanes(in: snapshot).keys)
         let agents = fleet
         var rows: [FolderTree.Row] = [], spaces: [FolderTree.Space] = []
         for ws in agents?.byComputer(shown(snapshot)) ?? shown(snapshot) {
@@ -1865,7 +1950,7 @@ struct AgentsHomeView: View {
 
     @ViewBuilder
     private func workspaceSections(_ snapshot: HerdrSnapshot) -> some View {
-        let pins = editMode.isEditing ? [] : Set(pinnedIDs).union(later.keys)
+        let pins = editMode.isEditing ? [] : Set(pinnedIDs).union(frozen.away)
         // Reordering moves tabs: a swarm's workers are rows of their own then.
         let nest = editMode.isEditing ? [:] : swarmNest(snapshot)
         let agents = fleet
@@ -1937,7 +2022,7 @@ struct AgentsHomeView: View {
     private func attentionSections(_ snapshot: HerdrSnapshot, urgent: [HerdrPane]) -> some View {
         let nest = swarmNest(snapshot)
         let snz = snoozedPanes(in: snapshot)
-        let split = AgentAttention.split(snapshot, workspaces: shown(snapshot), sort: chatSort, urgent: urgent, pin: pin, pinned: Set(pinnedIDs).union(later.keys).union(snz.keys), under: nest, activeLeadPanes: app.workingHerdrLeadPaneIds)
+        let split = AgentAttention.split(snapshot, workspaces: shown(snapshot), sort: chatSort, urgent: urgent, pin: pin, pinned: Set(pinnedIDs).union(frozen.away).union(snz.keys), under: nest, activeLeadPanes: app.workingHerdrLeadPaneIds)
         let open = sidebarSelection?.wrappedValue
         Section {
             if !workingFolded {
@@ -1988,9 +2073,7 @@ struct AgentsHomeView: View {
     /// computer says when chats moved; else all in the first, in order.
     private func timeSections(_ tabs: [HerdrTab], snapshot: HerdrSnapshot) -> [AgentTimeSection: [HerdrTab]] {
         guard snapshot.knowsTimes else { return [.today: tabs] }
-        let dated = tabs.map { (tab: $0, at: snapshot.lastActive(of: $0)) }
-        let ordered = chatSort == .name ? dated : dated.sorted { ($0.at ?? .distantPast) > ($1.at ?? .distantPast) }
-        return Dictionary(grouping: ordered, by: { AgentTimeSection.of($0.at, now: clock) }).mapValues { $0.map(\.tab) }
+        return AgentTimeSection.group(tabs, inOrder: chatSort == .name, now: clock) { snapshot.lastActive(of: $0) }
     }
 
     private static func foldKey(_ section: AgentTimeSection) -> String {
@@ -2070,27 +2153,62 @@ struct AgentsHomeView: View {
     /// The scrubber's grid over the settled chats, when there are enough
     /// to need it and the computer says when they moved.
     private func scrubGrid(_ snapshot: HerdrSnapshot, urgent: [HerdrPane]) -> AgentScrubGrid? {
-        guard snapshot.knowsTimes else { return nil }
-        let split = AgentAttention.split(snapshot, workspaces: snapshot.workspaces, sort: chatSort, urgent: urgent, pin: pin, pinned: Set(pinnedIDs).union(later.keys), under: swarmNest(snapshot), activeLeadPanes: app.workingHerdrLeadPaneIds)
-        // One space's page: its own chats, with no project columns.
-        let tabs = workspaceID.map { id in split.settled.filter { $0.workspaceID == (snapshot.workspace(id)?.id ?? id) } } ?? split.settled
-        guard tabs.count >= 12 else { return nil }
-        let items = tabs.map { AgentScrubGrid.Item(tabID: $0.id, workspaceID: $0.workspaceID, date: snapshot.lastActive(of: $0)) }
-        let grid = AgentScrubGrid(items: items, workspaces: workspaceID == nil ? snapshot.workspaces : [], maxColumns: sidebarSelection != nil ? 4 : 6, now: clock)
-        return grid.rows.count > 1 || grid.columns.count > 1 ? grid : nil
+        let key = ScrubKey(snapshot: snapshot, sort: chatSort, urgent: urgent.map(\.tabID), pinTab: pin?.tab, pinWorking: pin?.working ?? false,
+                           pinned: Set(pinnedIDs).union(frozen.away), under: frozen.wholeNest, leads: app.workingHerdrLeadPaneIds,
+                           space: workspaceID, columns: sidebarSelection != nil ? 4 : 6, now: clock)
+        return frozen.scrub(key) {
+            guard snapshot.knowsTimes else { return nil }
+            let split = AgentAttention.split(snapshot, workspaces: snapshot.workspaces, sort: key.sort, urgent: urgent, pin: pin, pinned: key.pinned, under: key.under, activeLeadPanes: key.leads)
+            // One space's page: its own chats, with no project columns.
+            let tabs = workspaceID.map { id in split.settled.filter { $0.workspaceID == (snapshot.workspace(id)?.id ?? id) } } ?? split.settled
+            guard tabs.count >= 12 else { return nil }
+            let items = tabs.map { AgentScrubGrid.Item(tabID: $0.id, workspaceID: $0.workspaceID, date: snapshot.lastActive(of: $0)) }
+            let grid = AgentScrubGrid(items: items, workspaces: workspaceID == nil ? snapshot.workspaces : [], maxColumns: key.columns, now: key.now)
+            return grid.rows.count > 1 || grid.columns.count > 1 ? grid : nil
+        }
+    }
+
+    /// All the scrubber's grid is made from.
+    fileprivate struct ScrubKey: Equatable {
+        var snapshot: HerdrSnapshot, sort: AgentSort, urgent: [String], pinTab: String?, pinWorking: Bool
+        var pinned: Set<String>, under: [String: String], leads: Set<String>, space: String?, columns: Int, now: Date
     }
 
     /// Where the scrubber let go: that project shown (or every one), the
     /// section holding the chat unfolded, and the chat brought to the top.
-    private func land(on tab: String, row: AgentScrubGrid.Row, column: AgentScrubGrid.Column, snapshot: HerdrSnapshot) {
+    private func land(on tab: String, row: AgentScrubGrid.Row, column: AgentScrubGrid.Column, snapshot: HerdrSnapshot, by proxy: ScrollViewProxy) {
         Haptics.impact(.light)
+        var changed = false
         if workspaceID == nil, selected != (column.workspaceID ?? "") {
             withAnimation(Motion.snappy) { selected = column.workspaceID ?? "" }
+            changed = true
         }
-        let section = AgentTimeSection.of(snapshot.tab(tab).flatMap { snapshot.lastActive(of: $0) }, now: clock)
-        foldBinding(section).wrappedValue = false
-        openLead(over: tab)
-        scrollTarget = Self.rowID(tab)
+        let fold = foldBinding(AgentTimeSection.of(snapshot.tab(tab).flatMap { snapshot.lastActive(of: $0) }, now: clock))
+        if fold.wrappedValue {
+            fold.wrappedValue = false
+            changed = true
+        }
+        if openLead(over: tab) { changed = true }
+        bring(Self.rowID(tab), by: proxy, waits: changed)
+    }
+
+    /// Brings a row to the top of the list, once what unfolded or filtered
+    /// it in has been laid out (`waits`).
+    ///
+    /// Cut to, unless it is close by: SwiftUI builds every row a slide
+    /// passes, all in its first frame (485 chats: 170 to 200 rows, a third
+    /// of a second standing still). And told to the list itself: a state of
+    /// the page's would build the list again, once to set it and once more
+    /// to clear it (postmortem 689).
+    private func bring(_ id: String, by proxy: ScrollViewProxy, waits: Bool, slides: Bool = false) {
+        let go = {
+            withAnimation(slides ? .timingCurve(0.77, 0, 0.175, 1, duration: 0.3) : nil) { proxy.scrollTo(id, anchor: .top) }
+        }
+        guard waits else { return go() }
+        Task {
+            try? await Task.sleep(for: .milliseconds(80))
+            go()
+        }
     }
 
     private func foldHeader(_ title: LocalizedStringKey, key: String, count: Int, folded: Binding<Bool>) -> some View {
@@ -2168,12 +2286,14 @@ struct AgentsHomeView: View {
     }
 
     /// Opens the lead's row a chat is folded under, so that its own is in sight.
-    private func openLead(over tabID: String) {
-        guard let lead = frozen.leads[tabID] else { return }
+    @discardableResult
+    private func openLead(over tabID: String) -> Bool {
+        guard let lead = frozen.leads[tabID] else { return false }
         var folds = AgentAlmaLead.decodeFolds(leadFoldsRaw)
-        guard folds[lead.id] ?? app.foldLeadThreads else { return }
+        guard folds[lead.id] ?? app.foldLeadThreads else { return false }
         folds[lead.id] = false
         leadFoldsRaw = AgentAlmaLead.encodeFolds(folds)
+        return true
     }
 
     private func leadContent(_ lead: AgentAlmaLead, count: Int, _ state: AgentLine.FolderState, inset: CGFloat) -> some View {
@@ -2249,11 +2369,17 @@ struct AgentsHomeView: View {
                         Task { try? await agents.cancelScheduledResume(snoozedPane) }
                     }
                     .tint(Theme.Swipe.neutral)
+                } else if doneTabs[tab.id] != nil {
+                    Button("Back to List", systemImage: "arrow.uturn.backward") { setDone(tab, false) }
+                        .tint(Theme.Swipe.neutral)
                 } else if later[tab.id] != nil {
                     Button("Back to List", systemImage: "arrow.uturn.backward") { setLater(tab, nil) }
                         .tint(Theme.Swipe.neutral)
                 } else {
-                    if let waiting {
+                    if canDone(tab, snapshot) {
+                        Button("Done", systemImage: "checkmark") { setDone(tab, true) }
+                            .tint(Theme.Swipe.done)
+                    } else if let waiting {
                         Button("Handled", systemImage: "checkmark") { handle(waiting) }
                             .tint(Theme.Swipe.done)
                     }
@@ -2285,8 +2411,15 @@ struct AgentsHomeView: View {
                 }
                 pinButton(tab)
                 if snoozedPanes(in: snapshot)[tab.id] == nil {
-                    if later[tab.id] != nil {
-                        Button("Back to List", systemImage: "arrow.uturn.backward") { setLater(tab, nil) }
+                    if doneTabs[tab.id] != nil {
+                        Button("Back to List", systemImage: "arrow.uturn.backward") { setDone(tab, false) }
+                    } else {
+                        if later[tab.id] != nil {
+                            Button("Back to List", systemImage: "arrow.uturn.backward") { setLater(tab, nil) }
+                        }
+                        if canDone(tab, snapshot) {
+                            Button("Done", systemImage: "checkmark") { setDone(tab, true) }
+                        }
                     }
                     Button("Later", systemImage: "clock") { snoozing = tab }
                 }
@@ -2315,7 +2448,7 @@ struct AgentsHomeView: View {
         let leadWorking = !app.workingHerdrLeadPaneIds.isEmpty && snapshot.panes(in: tab).contains {
             $0.agent != nil && !$0.sleeping && $0.agentStatus != .blocked && app.workingHerdrLeadPaneIds.contains($0.id)
         }
-        let rowContent = TabRow(snapshot: snapshot, tab: tab, muted: agents?.tabMuted(tab) == true, read: agents?.isReadDone(tab, in: snapshot) == true, note: note(tab, snapshot: snapshot), pr: pr?.pr, landed: agents?.landed(for: tab, in: snapshot), ongoing: agents?.rowOngoing(for: tab, in: snapshot), time: at, snippet: snippet, query: snippet == nil ? nil : query,
+        let rowContent = TabRow(snapshot: snapshot, tab: tab, muted: agents?.tabMuted(tab) == true, read: doneTabs[tab.id] != nil || agents?.isReadDone(tab, in: snapshot) == true, note: note(tab, snapshot: snapshot), pr: pr?.pr, landed: agents?.landed(for: tab, in: snapshot), ongoing: agents?.rowOngoing(for: tab, in: snapshot), time: at, snippet: snippet, query: snippet == nil ? nil : query,
                                 computer: agents?.computer(of: tab.id), offline: agents?.many == true && agents?.isOffline(tab.id) == true, workingOverride: leadWorking, placed: placed)
         if kids.canFoldParent {
             HStack(spacing: 8) {
@@ -2385,7 +2518,7 @@ struct AgentsHomeView: View {
     /// collapse hides all non-blocked/non-open children under the parent row.
     private func visibleKids(_ tab: HerdrTab, snapshot: HerdrSnapshot, nest: [String: String], foldedParents: Set<String>) -> KidVisibility {
         let open = sidebarSelection?.wrappedValue
-        let all = AgentAttention.furtherAgents(tab, snapshot, under: nest)
+        let all = AgentAttention.furtherAgents(tab, snapshot, workers: nest.isEmpty ? [:] : frozen.workers)
         let unfolded = kidsOpen.contains(tab.id)
         let parentFolded = !all.isEmpty && foldedParents.contains(tab.id)
         let r = AgentAttention.kidsShown(all, under: nest, open: open, unfolded: unfolded, parentFolded: parentFolded)
@@ -2848,6 +2981,10 @@ struct AgentsHomeView: View {
         if app.settings.shows(.simulator) {
             rows.append(AttachMenuItem(title: String(localized: "Simulators"), image: "iphone") { simulatorsShown = true })
         }
+        // What the agents' logins have left (X: @Karmiator, #236).
+        if app.settings.shows(.quota) {
+            rows.append(AttachMenuItem(title: String(localized: "Quota Left"), image: "gauge.with.dots.needle.33percent") { quotaShown = true })
+        }
         // Every game in one place: the working bar's hint offers them
         // only while an agent works.
         rows.append(AttachMenuItem(title: String(localized: "Games"), image: "gamecontroller", children: AgentGame.allCases.map { g in
@@ -3054,12 +3191,40 @@ enum AgentAttention {
     /// The tab whose row a tab's agents are listed under.
     static func home(_ tab: String, _ under: [String: String]) -> String { under[tab] ?? tab }
 
+    /// The tabs put away as Done: the chats marked, with those listed under
+    /// one, which go along. A chat under another goes where that one is,
+    /// whatever its own mark.
+    static func away(done: [String: Date], under: [String: String]) -> Set<String> {
+        guard !done.isEmpty else { return [] }
+        let leads = Set(done.keys.lazy.filter { under[$0] == nil })
+        return leads.union(under.lazy.filter { leads.contains($0.value) }.map(\.key))
+    }
+
+    /// The chats marked Done, the last one marked first.
+    static func newestFirst(_ done: [String: Date]) -> [String] {
+        done.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
+    }
+
+    /// Whether a chat can be marked Done: it has a row of its own, and no
+    /// agent in it or listed under it works or asks. One out of quota has
+    /// stopped.
+    static func canSettle(_ tab: String, _ snapshot: HerdrSnapshot, under: [String: String], activeLeadPanes: Set<String> = []) -> Bool {
+        guard under[tab] == nil else { return false }
+        let tabs = [tab] + under.lazy.filter { $0.value == tab }.map(\.key)
+        return !tabs.contains { id in
+            snapshot.panes(inTab: id).contains {
+                atWork($0, activeLeadPanes) || ($0.agent != nil && $0.agentStatus == .blocked && $0.usageLimit == nil)
+            }
+        }
+    }
+
     static func split(_ snapshot: HerdrSnapshot, workspaces: [HerdrWorkspace], sort: AgentSort, urgent: [HerdrPane], pin: (tab: String, working: Bool)?, pinned: Set<String> = [], under: [String: String] = [:], activeLeadPanes: Set<String> = []) -> (working: [HerdrTab], settled: [HerdrTab]) {
         let carded = Set(urgent.map { home($0.tabID, under) }).union(pinned)
+        let busyHomes = workingHomes(snapshot, under: under, activeLeadPanes: activeLeadPanes)
         var working: [HerdrTab] = [], settled: [HerdrTab] = []
         for ws in workspaces {
             for tab in snapshot.tabs(in: ws, sortedBy: sort) where !carded.contains(tab.id) && under[tab.id] == nil {
-                let busy = pin.flatMap { $0.tab == tab.id ? $0.working : nil } ?? isWorking(tab, snapshot, under: under, activeLeadPanes: activeLeadPanes)
+                let busy = pin.flatMap { $0.tab == tab.id ? $0.working : nil } ?? busyHomes.contains(tab.id)
                 if busy { working.append(tab) } else { settled.append(tab) }
             }
         }
@@ -3079,13 +3244,27 @@ enum AgentAttention {
 
     /// The tab's agents other than its lead pane, each a row of its own, as on
     /// the desktop; then its nested child/worker tabs' agents, tab by tab.
-    static func furtherAgents(_ tab: HerdrTab, _ snapshot: HerdrSnapshot, under: [String: String] = [:]) -> [HerdrPane] {
-        let leadID = snapshot.leadPane(in: tab)?.id
-        var out = snapshot.panes(in: tab).filter { $0.agent != nil && $0.id != leadID }
-        guard under.values.contains(tab.id) else { return out }
-        for worker in snapshot.tabs where under[worker.id] == tab.id {
-            out += snapshot.panes(in: worker).filter { $0.agent != nil }
+    static func furtherAgents(_ tab: HerdrTab, _ snapshot: HerdrSnapshot, workers: [String: [String]]) -> [HerdrPane] {
+        let panes = snapshot.panes(in: tab)
+        var out: [HerdrPane] = []
+        // One pane is its own lead.
+        if panes.count > 1 {
+            let leadID = snapshot.leadPane(in: tab)?.id
+            out = panes.filter { $0.agent != nil && $0.id != leadID }
         }
+        for worker in workers[tab.id] ?? [] { out += snapshot.panes(inTab: worker).filter { $0.agent != nil } }
+        return out
+    }
+
+    static func furtherAgents(_ tab: HerdrTab, _ snapshot: HerdrSnapshot, under: [String: String] = [:]) -> [HerdrPane] {
+        furtherAgents(tab, snapshot, workers: workers(snapshot, under: under))
+    }
+
+    /// Each lead's workers' tabs, in the order the tabs stand.
+    static func workers(_ snapshot: HerdrSnapshot, under: [String: String]) -> [String: [String]] {
+        guard !under.isEmpty else { return [:] }
+        var out: [String: [String]] = [:]
+        for tab in snapshot.tabs { if let lead = under[tab.id] { out[lead, default: []].append(tab.id) } }
         return out
     }
 
@@ -3150,6 +3329,19 @@ enum AgentAttention {
         ids.filter { !$0.isEmpty }.sorted().joined(separator: "\n")
     }
 
+    /// The tabs `isWorking` answers yes for, in one walk over the panes: asked
+    /// tab by tab it looked through all of `under` for each (postmortem/688).
+    static func workingHomes(_ snapshot: HerdrSnapshot, under: [String: String] = [:], activeLeadPanes: Set<String> = []) -> Set<String> {
+        var out = Set<String>()
+        for pane in snapshot.panes where atWork(pane, activeLeadPanes) { out.insert(home(pane.tabID, under)) }
+        return out
+    }
+
+    private static func atWork(_ pane: HerdrPane, _ activeLeadPanes: Set<String>) -> Bool {
+        guard pane.agent != nil && !pane.sleeping else { return false }
+        return pane.agentStatus == .working || (pane.agentStatus != .blocked && activeLeadPanes.contains(pane.id))
+    }
+
     /// An agent at work, read from the panes as the desktop does: a plain
     /// shell's busy prompt is not one, and the tab's own status is the
     /// Mac's roll-up, which an older herdr leaves out.
@@ -3158,12 +3350,7 @@ enum AgentAttention {
         // workers' — by the index, as this runs for every row.
         var homes = under[tab.id] == nil ? [tab.id] : []
         if !under.isEmpty { homes += under.lazy.filter { $0.value == tab.id }.map(\.key) }
-        return homes.contains { id in
-            snapshot.panes(inTab: id).contains { pane in
-                guard pane.agent != nil && !pane.sleeping else { return false }
-                return pane.agentStatus == .working || (pane.agentStatus != .blocked && activeLeadPanes.contains(pane.id))
-            }
-        }
+        return homes.contains { id in snapshot.panes(inTab: id).contains { atWork($0, activeLeadPanes) } }
     }
 }
 
@@ -3222,6 +3409,7 @@ private struct RenameTabSheet: View {
                     }
                 }
             }
+            .clearOnGlass()
             .navigationTitle(heading)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -3265,7 +3453,7 @@ private struct TabDialogs: ViewModifier {
             // A sheet, not an alert: iOS 26 lays an alert's text field out
             // wider than the alert, and an alert has no room for the titles
             // the tab's agents gave their sessions.
-            .sheet(item: $renaming) { tab in
+            .apartSheet(item: $renaming, size: .short) { tab in
                 RenameTabSheet(tab: tab, titles: agents?.snapshot.sessionTitles(of: tab) ?? []) { label in
                     Task { try? await agents?.rename(tab, to: label) }
                 }
@@ -3281,7 +3469,7 @@ private struct TabDialogs: ViewModifier {
             } message: {
                 Text("Everything running in this tab on your computer stops.")
             }
-            .sheet(item: $renamingSpace) { ws in
+            .apartSheet(item: $renamingSpace, size: .short) { ws in
                 RenameTabSheet(workspace: ws) { label in
                     Task {
                         do { try await agents?.rename(ws, to: label) } catch { Haptics.notify(.error) }
@@ -3388,11 +3576,8 @@ private struct TabRow: View {
                 if let pr { PRBadge(pr: pr).transition(.opacity) }
                 if !loopInTrailing, let loop = ongoing?.loop { LoopRowTime(loop: loop).transition(.opacity) }
             }
-            .animation(Motion.snappy, value: pr)
-            .animation(Motion.snappy, value: landed?.state)
-            .animation(Motion.snappy, value: ongoing)
-            .animation(Motion.snappy, value: lead?.sleeping)
-            .animation(Motion.snappy, value: lead?.permissionMode)
+            // One value for them all: a modifier each is a pass each, in every row.
+            .animation(Motion.snappy, value: Marks(pr: pr, landed: landed?.state, ongoing: ongoing, sleeping: lead?.sleeping, mode: lead?.permissionMode))
 
             HStack(spacing: 8) {
                 if loopInTrailing, let loop = ongoing?.loop {
@@ -3434,9 +3619,14 @@ private struct TabRow: View {
         // Greyed: its state is the last the computer sent.
         .grayscale(offline ? 1 : 0)
         .opacity(offline ? 0.7 : 1)
-        .animation(Motion.snappy, value: offline)
-        .animation(Motion.snappy, value: status)
-        .animation(Motion.snappy, value: note)
+        .animation(Motion.snappy, value: Standing(offline: offline, status: status, note: note))
+    }
+
+    private struct Marks: Equatable {
+        var pr: HerdrPR?, landed: HerdrLanded.State?, ongoing: HerdrOngoing?, sleeping: Bool?, mode: String?
+    }
+    private struct Standing: Equatable {
+        var offline: Bool, status: AgentStatus, note: RowNote?
     }
 
     /// Its folder already says which computer it's on, but not that it's
@@ -4259,6 +4449,7 @@ private struct NewWorkspaceSheet: View {
                     Section { Text(error).foregroundStyle(Theme.Text.destructive) }
                 }
             }
+            .clearOnGlass()
             .navigationTitle("New Workspace")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -4306,6 +4497,7 @@ private struct NewWorkspaceSheet: View {
             if !empty { detent = .large }
         }
         .presentationDetents([.medium, .large], selection: $detent)
+        .raisesSheet(!browse.isEmpty)
         // A folder or an agent picked on one computer means nothing on another.
         .task(id: computerID) {
             await agents.loadAgents()
@@ -4683,7 +4875,8 @@ enum RowNote: Hashable {
 struct UndoNote {
     let id = UUID()
     let text: String
-    let undo: () -> Void
+    /// nil when there is nothing to take back: it says why it didn't happen.
+    let undo: (() -> Void)?
     /// What makes it final once Undo is no longer on offer.
     var commit: (() -> Void)? = nil
 }
@@ -4719,7 +4912,7 @@ struct LaterChoice {
 /// bottom of the list for a few seconds.
 struct UndoToast: View {
     let text: String
-    let undo: () -> Void
+    let undo: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -4727,13 +4920,15 @@ struct UndoToast: View {
                 .font(.subheadline)
                 .foregroundStyle(Theme.Text.primary)
                 .lineLimit(1)
-            Button("Undo", action: undo)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.accent)
-                .buttonStyle(.pressable)
+            if let undo {
+                Button("Undo", action: undo)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .buttonStyle(.pressable)
+            }
         }
         .padding(.leading, 18)
-        .padding(.trailing, 16)
+        .padding(.trailing, undo == nil ? 18 : 16)
         .frame(height: 44)
         .floatingChrome(Capsule())
         .transition(.floatUp)
@@ -4781,6 +4976,24 @@ private struct PullPast: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// Whether the list is past a line. Read by what changes there alone: as a
+/// state of the page's it built the whole list again each time a finger took
+/// the list over the line (postmortem 689).
+@MainActor
+@Observable
+final class ScrollMark {
+    var gone = false
+}
+
+private struct PastTray<Content: View>: View {
+    let tray: ScrollMark
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if tray.gone { content() }
     }
 }
 

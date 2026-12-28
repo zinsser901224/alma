@@ -18,7 +18,10 @@ export interface HerdrChatItem {
     text?: string;
     /** `teammate`: the agent-teams teammate that sent the message. */
     from?: string;
-    /** `teammate`: the sender's one-line summary of the message, if it gave one. */
+    /**
+     * `teammate`: the sender's one-line summary of the message, if it gave one.
+     * `notice` of a compaction: the summary the conversation goes on from.
+     */
     summary?: string;
     images?: HerdrChatImage[];
     tool?: HerdrChatTool;
@@ -142,6 +145,7 @@ export class HerdrTranscript {
             // times, for every pane of a computer watched through the relay)
             // send up to 2 MB of history each.
             let chunk = Math.min(2 * MB, Math.max(64 * 1024, want * 8 * 1024));
+            let whole = false;
             for (;;) {
                 let start = Math.max(0, end - chunk);
                 let buf = readAt(fd, start, end - start);
@@ -162,12 +166,33 @@ export class HerdrTranscript {
                     if (page) return page;
                 }
                 if (start === 0 && this.format === 'agy') items.unshift(...this.agyHead());
-                if (items.length >= want || start === 0 || chunk >= 256 * MB) return { items, start, end };
+                // Once: a record that names no summary here won't further back either.
+                const cut: boolean = !whole && start > 0 && this.codexCutSummary(items);
+                whole ||= cut;
+                if ((items.length >= want && !cut) || start === 0 || chunk >= 256 * MB) return { items, start, end };
                 chunk *= 4;
             }
         } finally {
             fs.closeSync(fd);
         }
+    }
+
+    /**
+     * Whether a window may start between a compaction's summary and its
+     * record: the page before would show the summary as a reply.
+     */
+    private codexCutSummary(items: HerdrChatItem[]): boolean {
+        const first = items[0];
+        return this.format === 'codex' && first?.kind === 'notice' && !!first.summary && first.id.startsWith('codex-');
+    }
+
+    /**
+     * Seeds a live read with the last thing said in the items before it: a
+     * summary written there may be told from a reply only by a line to come.
+     */
+    keepSaid(tools: Map<string, HerdrChatItem>, items: HerdrChatItem[]): void {
+        const said = this.format === 'codex' ? items.findLast(item => item.kind === 'assistant') : undefined;
+        if (said) tools.set(CODEX_SAID, said);
     }
 
     /**
@@ -271,7 +296,9 @@ export class HerdrTranscript {
         // those calls, as the live stream does.
         const tools = new Map<string, HerdrChatItem>();
         if (since > 0) {
-            for (const item of this.readBefore(since, 40).items) if (item.tool && !item.tool.done) tools.set(item.tool.id, item);
+            const before = this.readBefore(since, 40).items;
+            for (const item of before) if (item.tool && !item.tool.done) tools.set(item.tool.id, item);
+            this.keepSaid(tools, before);
         }
         // A rewind among the lines since, or an index-only rewind ceiling active
         // on this file: what the client holds is the abandoned branch, which
@@ -1070,7 +1097,7 @@ export class HerdrTranscript {
             // Not every item carries an ID; the line itself is stable.
             const id = p.id || 'codex-' + crypto.createHash('sha1').update(line).digest('hex').slice(0, 16);
             if (e.type === 'compacted') {
-                out.push({ id, kind: 'notice', time, text: 'Context compacted' });
+                codexCompacted(id, time, typeof p.message === 'string' ? p.message : '', out, local, tools);
                 continue;
             }
             if (e.type === 'event_msg') {
@@ -1156,7 +1183,11 @@ export class HerdrTranscript {
                         // stream, but writes the raw markup into rollout `response_item` text.
                         const cleaned = stripCodexCitations(text).trim();
                         // The approval reviewer's verdict, wherever Codex wrote it.
-                        if (cleaned && !isGuardianAssessment(cleaned)) out.push({ id, kind: 'assistant', time, text: cleaned });
+                        if (cleaned && !isGuardianAssessment(cleaned)) {
+                            const item: HerdrChatItem = { id, kind: 'assistant', time, text: cleaned };
+                            local.set(CODEX_SAID, item);
+                            out.push(item);
+                        }
                     }
                     break;
                 }
@@ -2053,6 +2084,46 @@ function isMachineMessage(text: string): boolean {
 
 const RE_SYSTEM_REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
 const RE_CODEX_MEM_CITATION = /<oai-mem-citation>[\s\S]*?<\/oai-mem-citation>/g;
+
+/** Marks the last thing Codex said, by the key it has in the map of calls. */
+const CODEX_SAID = 'codex:said';
+
+/**
+ * A context's compaction. Done on the computer (any provider but OpenAI's own),
+ * it writes the summary the conversation goes on from as a reply like any
+ * other, then this record with the same text after a preface of Codex's. That
+ * reply becomes the marker, with the text inside, so pages of notes to itself
+ * aren't read as an answer (X: elespitter).
+ */
+function codexCompacted(
+    id: string,
+    time: string | undefined,
+    message: string,
+    out: HerdrChatItem[],
+    local: Map<string, HerdrChatItem>,
+    tools: Map<string, HerdrChatItem> | null
+): void {
+    const text = 'Context compacted';
+    let summary = stripCodexCitations(message).trim();
+    if (!summary) {
+        // Done by OpenAI's servers, which hand back no text.
+        out.push({ id, kind: 'notice', time, text });
+        return;
+    }
+    const said = local.get(CODEX_SAID) ?? tools?.get(CODEX_SAID);
+    if (said?.text && `\n${summary}`.endsWith(`\n${said.text}`)) {
+        const marker: HerdrChatItem = { id: said.id, kind: 'notice', time: said.time, summary: said.text, text };
+        const at = local.get(CODEX_SAID) === said ? out.lastIndexOf(said) : -1;
+        // Sent in an earlier read (-1): it goes out again under its id.
+        if (at >= 0) out[at] = marker;
+        else out.push(marker);
+        local.delete(CODEX_SAID);
+        tools?.delete(CODEX_SAID);
+        return;
+    }
+    if (summary.startsWith('Another language model started') && summary.includes('\n')) summary = summary.slice(summary.indexOf('\n') + 1).trim();
+    out.push({ id, kind: 'notice', time, summary, text });
+}
 
 /** Strip Codex's hidden memory-citation XML blocks from assistant rollout text. */
 export function stripCodexCitations(text: string): string {
@@ -3866,6 +3937,8 @@ function codexWaitCell(args: string | undefined): string | undefined {
 
 interface CodexItem {
     type?: string;
+    /** Of a `compacted` record: the preface and the summary. */
+    message?: string;
     item?: CodexCommandExecution;
     id?: string;
     role?: string;

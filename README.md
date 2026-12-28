@@ -16,7 +16,7 @@ don't need to build anything. The docs are there too.
 <td align="center" width="240" height="72"><a href="https://…" rel="sponsored"><picture><source media="(prefers-color-scheme: dark)" srcset="website/assets/sponsors/acme-dark.svg"><img src="website/assets/sponsors/acme.svg" height="40" alt="Acme"></picture></a></td> -->
 <table>
 <tbody><tr>
-<td align="center" width="240" height="72"><a href="mailto:yetoneful@gmail.com?subject=Sponsoring%20Alma"><sub>Your logo</sub></a></td>
+<td align="center" width="240" height="72"><a href="https://modelflare.dev/sign-up?utm_source=github&amp;utm_campaign=alma" rel="sponsored"><picture><source media="(prefers-color-scheme: dark)" srcset="website/assets/sponsors/modelflare-dark.svg"><img src="website/assets/sponsors/modelflare.svg" height="40" alt="Modelflare"></picture></a></td>
 <td align="center" width="240" height="72"><a href="mailto:yetoneful@gmail.com?subject=Sponsoring%20Alma"><sub>Your logo</sub></a></td>
 <td align="center" width="240" height="72"><a href="mailto:yetoneful@gmail.com?subject=Sponsoring%20Alma"><sub>Your logo</sub></a></td>
 </tr></tbody>

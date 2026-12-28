@@ -86,7 +86,7 @@ enum HerdrSent {
     static func sends(command cmd: String) -> [Sent] {
         guard cmd.contains("send") else { return [] }
         let words = shellWords(cmd)
-        let ops: Set<String> = ["&&", "||", ";", "|"]
+        let ops: Set<String> = ["&&", "||", ";", "|", "&"]
         var out: [Sent] = []
         var i = 0
         while i + 2 < words.count {
@@ -149,16 +149,23 @@ enum HerdrSent {
     }
 
     /// Splits a command line as a shell would its words: quotes and
-    /// backslashes, with && || ; | and newlines words of their own.
+    /// backslashes, with && || ; | & and newlines words of their own, and
+    /// redirections left out.
     static func shellWords(_ s: String) -> [String] {
         var words: [String] = []
         var b = String.UnicodeScalarView()
         var inWord = false
+        // Part of the word was quoted, so its digits are no descriptor.
+        var quoted = false
+        // The next word is where a redirection goes.
+        var target = false
         func flush() {
             if inWord {
-                words.append(String(b))
+                if !target { words.append(String(b)) }
                 b = String.UnicodeScalarView()
                 inWord = false
+                quoted = false
+                target = false
             }
         }
         let rs = Array(s.unicodeScalars)
@@ -169,6 +176,7 @@ enum HerdrSent {
             switch r {
             case "'":
                 inWord = true
+                quoted = true
                 i += 1
                 while i < rs.count, rs[i] != "'" {
                     b.append(rs[i])
@@ -176,6 +184,7 @@ enum HerdrSent {
                 }
             case "\"":
                 inWord = true
+                quoted = true
                 i += 1
                 while i < rs.count, rs[i] != "\"" {
                     if rs[i] == "\\", i + 1 < rs.count, escapable.contains(rs[i + 1]) { i += 1 }
@@ -186,15 +195,29 @@ enum HerdrSent {
                 i += 1
                 if rs[i] != "\n" {
                     inWord = true
+                    quoted = true
                     b.append(rs[i])
                 }
             case " ", "\t":
                 flush()
             case "\n", ";":
                 flush()
+                target = false
                 words.append(";")
+            case "<", ">":
+                // 2>&1, >/dev/null, &>log: the digits right before it are its own.
+                if inWord, !quoted, b.allSatisfy({ ("0"..."9").contains($0) }) {
+                    b = String.UnicodeScalarView()
+                    inWord = false
+                }
+                flush()
+                while i + 1 < rs.count, ["<", ">", "&", "|"].contains(rs[i + 1]) { i += 1 }
+                target = true
+            case "&" where i + 1 < rs.count && rs[i + 1] == ">":
+                flush()
             case "&", "|":
                 flush()
+                target = false
                 var op = String(r)
                 if i + 1 < rs.count, rs[i + 1] == r {
                     op += String(r)

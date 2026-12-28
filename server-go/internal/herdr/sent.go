@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/yetone/alma/server-go/internal/chatpic"
 	"github.com/yetone/alma/server-go/internal/herdrtranscript"
 	"github.com/yetone/alma/server-go/internal/httpx"
 )
@@ -94,6 +95,9 @@ func (s *Service) sentFile(w http.ResponseWriter, r *http.Request, _ []byte, _ b
 	}
 	if st.Size() > sentLimit {
 		text(w, r, http.StatusRequestEntityTooLarge, "too large to open here")
+		return nil
+	}
+	if chatpic.Serve(w, r, p, "private, no-cache") {
 		return nil
 	}
 	h := w.Header()
@@ -340,7 +344,7 @@ func SentFiles(cmd string) []string {
 		}
 		if i > 0 { // a command, not a word of another's
 			switch words[i-1] {
-			case "&&", "||", ";", "|":
+			case "&&", "||", ";", "|", "&":
 			default:
 				continue
 			}
@@ -352,7 +356,7 @@ func SentFiles(cmd string) []string {
 		}
 		for j := i + 3; j < len(words); j++ {
 			a := words[j]
-			if a == "&&" || a == "||" || a == ";" || a == "|" {
+			if a == "&&" || a == "||" || a == ";" || a == "|" || a == "&" {
 				break
 			}
 			if a == "--chat" || a == "--thread" || a == "--text" {
@@ -370,16 +374,21 @@ func SentFiles(cmd string) []string {
 }
 
 // shellWords splits a command line as a shell would its words: quotes
-// and backslashes, with && || ; | and newlines words of their own.
+// and backslashes, with && || ; | & and newlines words of their own, and
+// redirections left out.
 func shellWords(s string) []string {
 	var words []string
 	var b strings.Builder
-	in := false
+	// quoted: part of the word was quoted, so its digits are no descriptor.
+	// target: the next word is where a redirection goes.
+	in, quoted, target := false, false, false
 	flush := func() {
 		if in {
-			words = append(words, b.String())
+			if !target {
+				words = append(words, b.String())
+			}
 			b.Reset()
-			in = false
+			in, quoted, target = false, false, false
 		}
 	}
 	rs := []rune(s)
@@ -387,12 +396,12 @@ func shellWords(s string) []string {
 		r := rs[i]
 		switch {
 		case r == '\'':
-			in = true
+			in, quoted = true, true
 			for i++; i < len(rs) && rs[i] != '\''; i++ {
 				b.WriteRune(rs[i])
 			}
 		case r == '"':
-			in = true
+			in, quoted = true, true
 			for i++; i < len(rs) && rs[i] != '"'; i++ {
 				if rs[i] == '\\' && i+1 < len(rs) && strings.ContainsRune("\"\\$`", rs[i+1]) {
 					i++
@@ -402,16 +411,31 @@ func shellWords(s string) []string {
 		case r == '\\' && i+1 < len(rs):
 			i++
 			if rs[i] != '\n' {
-				in = true
+				in, quoted = true, true
 				b.WriteRune(rs[i])
 			}
 		case r == ' ' || r == '\t':
 			flush()
 		case r == '\n' || r == ';':
 			flush()
+			target = false
 			words = append(words, ";")
+		case r == '<' || r == '>':
+			// 2>&1, >/dev/null, &>log: the digits right before it are its own.
+			if in && !quoted && strings.Trim(b.String(), "0123456789") == "" {
+				b.Reset()
+				in = false
+			}
+			flush()
+			for i+1 < len(rs) && strings.ContainsRune("<>&|", rs[i+1]) {
+				i++
+			}
+			target = true
+		case r == '&' && i+1 < len(rs) && rs[i+1] == '>':
+			flush()
 		case r == '&' || r == '|':
 			flush()
+			target = false
 			op := string(r)
 			if i+1 < len(rs) && rs[i+1] == r {
 				op += string(r)

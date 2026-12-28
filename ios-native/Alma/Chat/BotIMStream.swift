@@ -60,12 +60,14 @@ enum BotIMLayout {
             let side: Side = m.role == .user ? .mine : .theirs
             let author: BotAuthorMeta? = side == .mine ? nil : BotAuthorMeta(m.metadata.raw["botAuthor"])
             // Who is talking: you, or the bot that wrote this turn. Two bots
-            // in a room are two senders, so their bubbles never group.
+            // in a room are two senders, so their bubbles never group; nor do
+            // one bot's from two models, as the group's head names one.
             let sender: String
             if side == .mine {
                 sender = "you"
             } else if let author {
                 sender = "bot:" + (author.botId.isEmpty ? author.name : author.botId)
+                    + (kind == .room ? "\n" + (author.ran ?? "") : "")
             } else {
                 sender = "bot:"
             }
@@ -286,7 +288,7 @@ struct BotIMRow: View {
         maxBubble.map { max(80, $0 - 2 * Self.padH) }
     }
 
-    private var images: [Part] { message.parts.filter { $0.kind == .file && ($0.mediaType ?? "").hasPrefix("image/") } }
+    private var images: [MessagePicture] { MessagePicture.all(of: message.parts.filter { $0.kind == .file }) }
     private var files: [Part] { message.parts.filter { $0.kind == .file && !($0.mediaType ?? "").hasPrefix("image/") } }
     /// The bubble's words, parsed once per look: mentions inline, machine
     /// blocks peeled off.
@@ -403,10 +405,21 @@ struct BotIMRow: View {
     private var bubbleColumn: some View {
         VStack(alignment: info.side == .mine ? .trailing : .leading, spacing: 3) {
             if info.kind == .room, info.groupHead, let author = info.author, !author.name.isEmpty {
-                Text(author.name)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Theme.Text.secondary)
-                    .lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(author.name)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.Text.secondary)
+                        .layoutPriority(1)
+                    // The harness and the model it was written with: a room
+                    // said only who (X: @ycyc0421).
+                    if let ran = author.ran {
+                        Text(ran)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.Text.tertiary)
+                    }
+                }
+                .lineLimit(1)
+                .accessibilityElement(children: .combine)
             }
             if message.imHasContent {
                 bubble
@@ -439,8 +452,8 @@ struct BotIMRow: View {
                              tint: info.side == .mine ? ink : .primary,
                              onTint: info.side == .mine ? fill : Color(uiColor: .systemBackground))
             }
-            ForEach(images) { part in
-                RemoteImage(url: part.url ?? "", maxHeight: 260)
+            ForEach(images) { picture in
+                RemoteImage(url: picture.url, maxHeight: 260, parts: picture.parts)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .frame(maxWidth: maxContent, alignment: info.side == .mine ? .trailing : .leading)
             }

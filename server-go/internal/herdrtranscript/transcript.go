@@ -165,6 +165,7 @@ func (t *Transcript) readBefore(end int64, want int) (*Page, error) {
 		return nil, err
 	}
 	chunk := firstChunk(want)
+	whole := false
 	for {
 		start, err := lineStart(f, max(0, end-chunk), end)
 		if err != nil {
@@ -192,7 +193,10 @@ func (t *Transcript) readBefore(end int64, want int) (*Page, error) {
 			}
 			items = append(head, items...)
 		}
-		if len(items) >= want || start == 0 || chunk >= 256*mb {
+		// Once: a record that names no summary here won't further back either.
+		cut := !whole && start > 0 && t.codexCutSummary(items)
+		whole = whole || cut
+		if len(items) >= want && !cut || start == 0 || chunk >= 256*mb {
 			return &Page{Items: items, Start: start, End: end}, nil
 		}
 		chunk *= 4
@@ -403,6 +407,7 @@ func (t *Transcript) ReadSince(since int64, maxItems int, maxBytes int64) (page 
 				tools[item.Tool.ID()] = item
 			}
 		}
+		t.KeepSaid(tools, before.Items)
 	}
 	// A rewind among the lines since, or an index-only rewind ceiling active
 	// on this file: what the client holds is the abandoned branch, which

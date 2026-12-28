@@ -91,6 +91,9 @@ func (h *legionHost) host() legion.Host {
 			return h.s.leads.TellRef(ctx, ref, text), nil
 		},
 		LeadState:  h.s.leads.StateOf,
+		StopTurn:   h.stopTurn,
+		HoldLead:   h.s.leads.Hold,
+		LetLeadGo:  h.s.leads.LetGo,
 		Notify:     h.notify,
 		CostOf:     h.costOf,
 		LocalBase:  h.localBase,

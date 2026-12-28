@@ -2693,7 +2693,7 @@
             },
             "settleThread": {
                 "label": "Mark Done and Next",
-                "description": "Mark the open thread Done and open the next one; again on a Done thread puts it back"
+                "description": "Mark the open conversation Done, an agent chat too, and open the next one; again on a Done one puts it back"
             },
             "archiveConversation": {
                 "label": "Archive Conversation",
@@ -3079,6 +3079,7 @@
             "deliverAlma": "Results stay in the task's chat.",
             "chatId": "Chat ID",
             "noChats": "No chats yet: message the bot once, or type a chat ID.",
+            "noPluginChats": "No chat is allowed yet: allow one in Settings → Channels.",
             "weixin": "WeChat",
             "saved": "Saved",
             "new": "New task",
@@ -4275,6 +4276,7 @@
             },
             "channels": "Channels",
             "channelsHint": "Chats here continue this bot's conversation in Alma — one context everywhere.",
+            "pluginChatsHint": "A plugin's chats keep a conversation of their own with it.",
             "unbind": "Unbind",
             "noChannels": "No chats yet — message the Telegram, Discord, Feishu or WeChat bot first.",
             "bindById": "Add by chat ID…",
@@ -6891,12 +6893,24 @@
             "oldCore": "Herdr Core on {{name}} is too old. Alma can update it there.",
             "installAdd": "Install and add",
             "updateAdd": "Update and add",
-            "unreachable": "Can't reach {{name}}: {{error}}. Check that “ssh {{name}}” logs in without asking for a password.",
+            "unreachable": "Can't reach {{name}}: {{error}}. Check that “ssh {{name}}” works in a terminal.",
             "alreadyAdded": "That computer is already added.",
             "nameTaken": "Another computer already has that name.",
             "badName": "Use letters a–z, digits, - _ and . in the name.",
             "noCore": "SSH needs Herdr Core running on this computer.",
-            "installFailed": "Couldn't install Herdr Core on {{name}}: {{error}}"
+            "installFailed": "Couldn't install Herdr Core on {{name}}: {{error}}",
+            "password": "Password",
+            "passwordOnce": "Used once, to put this computer's SSH key on {{name}}. Alma doesn't keep it.",
+            "newKey": "First connection to {{name}}. Its key:",
+            "signInAdd": "Sign in and add",
+            "trustAdd": "Trust and add",
+            "wrongPassword": "{{name}} didn't take that password.",
+            "keysOnly": "{{name}} takes SSH keys only. Put this computer's SSH key there, then add it again.",
+            "needsCode": "{{name}} asks for more than a password. Put this computer's SSH key there, then add it again.",
+            "keyChanged": "The key of {{name}} isn't the one this computer knows. If it was set up anew, remove the old key from ~/.ssh/known_hosts, then add it again.",
+            "keyLocked": "This computer's SSH key has a passphrase. Add it to ssh-agent, then try again.",
+            "keyFailed": "Couldn't put this computer's SSH key on {{name}}: {{error}}",
+            "keyRefused": "This computer's SSH key is on {{name}} now, but it still isn't let in. Check the SSH settings there."
         },
         "manage": {
             "title": "Computers",
@@ -7386,6 +7400,9 @@
             "forceQuit": "Force Quit (⌥⌘Esc)",
             "lockScreen": "Lock Screen (⌃⌘Q)",
             "stats": "Show Stats",
+            "privacy": "Privacy Screen",
+            "privacyLifted": "Turned off at the computer",
+            "privacyFailed": "This computer couldn’t turn on the privacy screen",
             "openInBrowser": "Open in Browser",
             "substitutes": "⌥Tab sends ⌘Tab, ⌃⌘Space sends ⌘Space",
             "offline": "Away",
@@ -7486,6 +7503,7 @@
             "sessionShared": "Another {{name}} tab in this folder, {{panes}}, could have started the same session ({{thread}}), so Alma won't guess which pane it belongs to. Send a message in this pane, or close the other tab, and Alma will pick up the session that answers.",
             "sessionNotStarted": "No {{name}} session in this folder has started since this pane opened.",
             "sessionUnknownAgent": "Alma can't tell which {{name}} session this pane is in yet.",
+            "sessionNotSaved": "This {{name}} was started with --no-session, so it saves no conversation to show here. Use the screen view instead.",
             "sessionPane": "Pane {{pane}}",
             "sessionLookedIn": "Looked in {{dirs}}",
             "commandOnTerminal": "Shown on the terminal",
@@ -7721,6 +7739,13 @@
             "backToList": "Back to list",
             "moved": "Moved to Later · {{when}}",
             "changeFailed": "Couldn't update Later: {{error}}"
+        },
+        "done": {
+            "menu": "Done",
+            "section": "Done",
+            "back": "Back in the list",
+            "busy": "This chat isn't finished yet",
+            "changeFailed": "Couldn't update Done: {{error}}"
         },
         "widget": {
             "thisComputer": "this computer",
@@ -8135,7 +8160,8 @@
             "last": "Last operation",
             "mvp": "MVP {{name}}",
             "retreat": "Retreat",
-            "paused": "Paused"
+            "paused": "Paused",
+            "stopped": "Stopped"
         },
         "role": {
             "cmd": "Commander",
@@ -8209,7 +8235,27 @@
             "pick": "Pick",
             "title": "{{name}} is now {{rank}}",
             "desc": "Pick one ability; it goes on every operation.",
-            "skip": "Skip"
+            "skip": "Skip",
+            "text": {
+                "tests-first": "Runs its area’s tests before handing in, and says how many passed.",
+                "small-diffs": "Keeps each commit to one concern; no drive-by changes.",
+                "read-neighbours": "Reads the interfaces it calls before changing them.",
+                "ask-with-options": "When stuck, asks once with two options instead of stopping.",
+                "steps": "Splits the work into steps it can check one by one.",
+                "notes": "Leaves a three-line note of what changed and why.",
+                "migrations": "Ships a migration with every schema change.",
+                "run-all": "Runs every objective itself, not just the changed ones.",
+                "one-list": "Sends back one list of everything wrong, not one issue at a time.",
+                "diff-first": "Reads the whole diff before running anything.",
+                "edge-cases": "Checks empty, huge and unicode input on every changed path.",
+                "map-tests": "Lists each area’s test command and how long it takes.",
+                "hot-files": "Names the files several members will touch.",
+                "entry-points": "Starts the map from the entry points, not the folder tree.",
+                "contracts-first": "Fixes the shared interfaces in round 1, before anyone builds on them.",
+                "fewer-asks": "Batches questions for the user into one request.",
+                "budget-check": "Checks spend at every round and trims the plan before going over.",
+                "parallel": "Starts every member that does not depend on another at once."
+            }
         },
         "busyShort": "In operation",
         "unit": {
@@ -8291,6 +8337,9 @@
             "ignore": "Leave it"
         },
         "pause": "Pause all",
+        "pauseTip": "Everyone finishes their current step, then waits.",
+        "stop": "Stop all",
+        "stopTip": "Ends everyone's current step. Nobody goes on until you resume.",
         "resume": "Resume",
         "ask": {
             "title": "asks",
@@ -8316,6 +8365,7 @@
             "reinforce": "reinforces {{name}}",
             "withdraw": "withdrawn",
             "paused": "The squad paused",
+            "stopped": "The squad was stopped",
             "resumed": "The squad resumed",
             "failed": "Debrief: {{n}} of {{of}} objectives failed",
             "debrief": "Debrief"
@@ -8409,6 +8459,9 @@
             "roleLead": "Lead",
             "roleReviewer": "Rev",
             "addMember": "+ Member",
+            "modelOwn": "{{model}} · set on this bot",
+            "modelRoom": "{{model}} · the room's model",
+            "modelDefault": "{{model}} · default model",
             "done": "Done",
             "resume": "Resume",
             "pause": "Pause",
