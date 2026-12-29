@@ -105,6 +105,9 @@ func (a *App) cmpMoreBody(c *ui.Context, p *theme.Palette, key string, home, too
 			a.cmp.capsPinned = true
 		}
 	}
+	if tools {
+		a.cmpPermRow(c, p, key) // composer_perm.go
+	}
 	on := a.cmpIncognito(key)
 	icon := luEye
 	if on {

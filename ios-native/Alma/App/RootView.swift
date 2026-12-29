@@ -40,7 +40,12 @@ struct RootView: View {
             } else if ProcessInfo.processInfo.environment["ALMA_DEV_SCREEN"] == "bots" {
                 DevBotsSurface()
             } else if ProcessInfo.processInfo.environment["ALMA_DEV_SCREEN"] == "settings" {
-                SettingsView()
+                SettingsView().onAppear {
+                    // ALMA_DEV_TOOL_MODE=ask|auto|bypass: the computer's default.
+                    guard let mode = ProcessInfo.processInfo.environment["ALMA_DEV_TOOL_MODE"].flatMap(ToolMode.init(rawValue:)) else { return }
+                    app.toolModes.devSeed(base: mode)
+                    app.toolModes.devSeed(ToolModes.newChat, .init(mode: mode, asks: true))
+                }
             } else if ProcessInfo.processInfo.environment["ALMA_DEV_SCREEN"] == "appearance" {
                 DevAppearanceSurface()
             } else if ProcessInfo.processInfo.environment["ALMA_DEV_SCREEN"] == "switches" {

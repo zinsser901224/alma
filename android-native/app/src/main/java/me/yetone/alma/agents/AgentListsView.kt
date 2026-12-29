@@ -238,7 +238,7 @@ internal fun permissionSymbol(mode: String): String = when (mode) {
 }
 
 @Composable
-internal fun PermissionMark(mode: String) {
+internal fun PermissionMark(mode: String, size: androidx.compose.ui.unit.Dp? = null) {
     val tint = when (mode) {
         "bypass" -> bypassPermColor.value
         "auto" -> autoPermColor.value
@@ -249,6 +249,7 @@ internal fun PermissionMark(mode: String) {
         "auto" -> "Auto mode"
         else -> "Ask every time"
     }
+    if (size != null) return Sym(permissionSymbol(mode), size, tint)
     Sym(
         permissionSymbol(mode),
         IosFont.caption2,

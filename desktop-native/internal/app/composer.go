@@ -391,6 +391,9 @@ func (a *App) composer(c *ui.Context, p *theme.Palette, home bool) {
 				if !qc {
 					more = a.cmpMore(c, p, key, home, tools, busy)
 					a.cmpGoalAction(c, p, key, cur, false, more) // held by the server until the turn ends
+					if tools {
+						a.cmpPermAction(c, p, key, showLabel, more) // composer_perm.go
+					}
 				}
 				if tools && !qc && !sideDock {
 					a.cmpWorkspace(c, p, key, busy)
