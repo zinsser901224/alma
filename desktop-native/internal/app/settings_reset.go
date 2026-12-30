@@ -79,6 +79,7 @@ var settingsResetPaths = map[string][]string{
 		"chat.singleDollarTextMath", "chat.infographicEnabled", "chat.companionEnabled", "chat.sidebarAlmaCard", "chat.browserAutoPip", "chat.browserPipAboveApps", "tools.hashlineEdit",
 		"chat.followUpBehavior", "chat.agentFollowUpBehavior", "chat.imageOffloadAt",
 		"chat.maxTurnMinutes", "chat.maxTurnCostUsd", "chat.acpIdleTimeoutMinutes", "chat.acpMaxIdleSessions",
+		"chat.codexEphemeralChats", "chat.codexEphemeralScheduled",
 		"chat.listUnpickedSkills", "chat.autoSelectWaitSeconds",
 	},
 	"whisper": {"whisper.enabled", "whisper.model", "whisper.language", "tts.autoReadReplies", "tts.readNotifications"},

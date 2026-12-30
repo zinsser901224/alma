@@ -244,6 +244,12 @@ func (a *App) settingsMobileRelay(c *ui.Context, p *theme.Palette) {
 	v.custom = v.relayURL != mobileRelayDefaultURL
 	v.lastErr = mobileRelayStr(status.LastError)
 	v.refused = status.State == "error" && mobileRelayUnauthorizedRE.MatchString(v.lastErr)
+	if in := status.SignIn; in != nil {
+		v.expiring = in.State == "expiring" && in.NeedsSignIn
+		if v.refused && in.State == "renewing" { // the server is at it: nothing to do here
+			v.refused, status.State, v.lastErr = false, "connecting", ""
+		}
+	}
 
 	link := mobileRelayStr(status.PairingLink)
 	if !status.Enabled || link == "" {
@@ -432,6 +438,7 @@ type mobileRelayView struct {
 	custom   bool   // it is not Alma's
 	lastErr  string
 	refused  bool // the relay turned the account token or key down
+	expiring bool // the sign-in ends soon, and it takes the user to go on
 }
 
 // mobileRelaySwitchRow lets phones in, and says how the connection is doing.
@@ -503,7 +510,7 @@ func (a *App) mobileRelayAccountRow(c *ui.Context, p *theme.Palette, st *mobileR
 		}
 		return
 	}
-	in := v.status.HasToken && !v.refused
+	in := v.status.HasToken && !v.refused && !v.expiring
 	spec := sRowSpec{title: T("settings.mobileRelay.account", "Alma account")}
 	switch e := mobileRelayStr(v.status.AccountEmail); {
 	case e != "" && v.status.HasToken:
@@ -518,6 +525,8 @@ func (a *App) mobileRelayAccountRow(c *ui.Context, p *theme.Palette, st *mobileR
 		if strings.Contains(strings.ToLower(v.lastErr), "expired") {
 			spec.alert = v.lastErr // says which sign-in ran out
 		}
+	} else if v.expiring {
+		spec.alert, _ = relaySignInWords(*v.status.SignIn)
 	}
 	spec.control = func() {
 		if in {

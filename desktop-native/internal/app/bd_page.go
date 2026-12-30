@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -193,13 +194,21 @@ func (a *App) bdPage(c *ui.Context, p *theme.Palette) {
 		default:
 			a.bdHeader(c, p)
 			bdIssuesError(c, p, st.board())
-			a.bdColumns(c, p, root.LayoutBounds().W)
+			switch st.view {
+			case "runs":
+				a.bdRunsView(c, p, root.LayoutBounds().W)
+			case "overview":
+				a.bdOverviewView(c, p)
+			default:
+				a.bdColumns(c, p, root.LayoutBounds().W)
+			}
 		}
 	})
 	a.bdBoardDialog(c, p)
 	a.bdDeleteBoardDialog(c, p)
 	a.bdCardDialog(c, p)
 	a.bdDeleteCardDialog(c, p)
+	a.bdRunDiffDialog(c, p)
 	a.bdLightbox(c, p) // bd_files.go: a card's image, over all of it
 }
 
@@ -248,6 +257,58 @@ func (a *App) bdHeader(c *ui.Context, p *theme.Palette) {
 				ui.Icon(c, bdIPlay).Size(8, 8).TextColor(p.MutedForeground)
 				ui.Text(c, i18n.T("board.autoRunOn", "Auto-run")).FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground).NoWrap()
 			})
+		}
+		// Board | Runs segmented switch (zero new sidebar top-level items).
+		ui.Row(c.Key("bd-view-seg")).Shrink(0).Height(24).Padding(2).Radius(7).Background(p.Foreground.Alpha(.05)).Gap(2).AlignItems(ui.Center).Children(func() {
+			seg := func(id, label string, activeDot bool) {
+				on := (id == "board" && (st.view == "" || st.view == "board")) || st.view == id
+				sb := ui.ButtonBase(c.Key("bd-seg:"+id)).Height(20).Padding(0, 8).Radius(5).Gap(4).AlignItems(ui.Center).Label(label)
+				fg := p.MutedForeground
+				if on {
+					sb.Background(p.Background).Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, .06))
+					fg = p.Foreground
+				} else if sb.Hovered() {
+					fg = p.Foreground
+				}
+				sb.Children(func() {
+					if activeDot {
+						ui.Box(c).Size(5.5, 5.5).Radius(2.75).Background(bdKeptColor(p)).Shrink(0)
+					}
+					ui.Text(c, label).FontSize(textXs).LineHeight(lhXs).FontWeight(500).TextColor(fg).NoWrap()
+				})
+				if sb.Clicked() {
+					st.view = id
+					if id == "runs" {
+						a.bdFetchBoardRunsOf(st)
+					}
+				}
+			}
+			seg("board", i18n.T("board.view.board", "Board"), false)
+			seg("runs", i18n.T("board.view.runs", "Runs"), st.runsOv != nil && st.runsOv.ActiveRuns > 0)
+		})
+		if len(st.boards) > 1 {
+			onOv := st.view == "overview"
+			ovb := ui.ButtonBase(c.Key("bd-ov-btn")).Height(24).Padding(0, 8).Radius(7).Gap(4).AlignItems(ui.Center).Label(i18n.T("board.overview.short", "All"))
+			fg := p.MutedForeground
+			if onOv {
+				ovb.Background(p.Foreground.Alpha(.08))
+				fg = p.Foreground
+			} else if ovb.Hovered() {
+				ovb.Background(p.Foreground.Alpha(.05))
+				fg = p.Foreground
+			}
+			ovb.Children(func() {
+				ui.Icon(c, bdILayers).Size(11, 11).TextColor(fg)
+				ui.Text(c, i18n.T("board.overview.short", "All")).FontSize(textXs).TextColor(fg).NoWrap()
+			})
+			if ovb.Clicked() {
+				if onOv {
+					st.view = "board"
+				} else {
+					st.view = "overview"
+					a.bdFetchOverviewOf(st)
+				}
+			}
 		}
 		ui.Spacer(c).Grow(1)
 		g := ghostIcon{w: 26, radius: radiusMd, icon: 14, fg: p.MutedForeground, hoverFg: p.Foreground}
@@ -496,6 +557,36 @@ func (a *App) bdCardTile(c *ui.Context, p *theme.Palette, cd *bdCard) {
 			})
 		}
 		a.bdTileFiles(c, p, cd) // bd_files.go
+		// Live tool-level progress on active doing cards (#252).
+		if cd.Column == "doing" && cd.Chat != nil && cd.Chat.Progress != nil && cd.Chat.Progress.Tool != "" {
+			pl := cd.Chat.Progress.Tool
+			if cd.Chat.Progress.Target != "" {
+				pl += " · " + cd.Chat.Progress.Target
+			}
+			ui.Text(c, pl).FontSize(10.5).LineHeight(1.3).TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…")
+		}
+		// Compact Autopilot Run pill when this card has a run.
+		if rs := cd.RunSummary; rs != nil {
+			rb := ui.ButtonBase(c.Key("bd-card-run:"+cd.ID)).AlignSelf(ui.Start).Height(18).Padding(0, 6.5).Radius(9).Gap(4).AlignItems(ui.Center).
+				Background(p.Foreground.Alpha(.05)).Label("Run")
+			rb.Children(func() {
+				dotCol := p.MutedForeground
+				if rs.Status == "running" {
+					dotCol = bdKeptColor(p)
+				} else if rs.Status == "needs_you" {
+					dotCol = hdsOrange500
+				}
+				ui.Box(c).Size(5, 5).Radius(2.5).Background(dotCol).Shrink(0)
+				txt := fmt.Sprintf("%d/%d %s", rs.KeptCount, rs.TotalAttempts, i18n.T("board.runs.kept", "kept"))
+				if rs.MetricName != "" && rs.BestMetric != nil {
+					txt += " · " + bdFormatMetricVal(*rs.BestMetric, rs.MetricUnit)
+				}
+				ui.Text(c, txt).FontSize(10).LineHeight(1).TextColor(p.MutedForeground).FontFeatures("tnum").NoWrap()
+			})
+			if rb.Clicked() {
+				a.bdOpenCardRuns(st, cd.ID)
+			}
+		}
 		if cd.Column == "review" && cd.LastReply != "" {
 			ui.Text(c, bdPlain(cd.LastReply)).FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground).TextAlign(ui.Start).MaxLines(2).Ellipsis("…")
 		}
@@ -1224,17 +1315,18 @@ func (a *App) bdInstalled(f *bdForm, card bool) []herdr.AgentKind {
 	return s.State().Installed
 }
 
-// bdBoardKinds is the agents a board runs (agy since Discord: tovelo),
+// bdBoardKinds is the coding agents a board runs (all Herdr coding agents),
 // narrowed to the ones installed when that is known (Discord: jym); the
 // one already chosen stays.
 func bdBoardKinds(installed []herdr.AgentKind, cur string) []herdr.AgentKindInfo {
 	var all, have []herdr.AgentKindInfo
 	for _, k := range herdr.AgentKinds {
-		if k.Kind == "claude" || k.Kind == "codex" || k.Kind == "pi" || k.Kind == "agy" {
-			all = append(all, k)
-			if slices.Contains(installed, k.Kind) || string(k.Kind) == cur {
-				have = append(have, k)
-			}
+		if k.Kind == "" {
+			continue
+		}
+		all = append(all, k)
+		if slices.Contains(installed, k.Kind) || string(k.Kind) == cur {
+			have = append(have, k)
 		}
 	}
 	if installed == nil || !slices.ContainsFunc(have, func(k herdr.AgentKindInfo) bool { return slices.Contains(installed, k.Kind) }) {

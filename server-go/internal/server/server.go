@@ -253,6 +253,7 @@ type Server struct {
 	ACP           *acphost.Host                   // nil while Node owns the ACP agents (B102)
 	Relay         *mobilerelay.Runtime            // nil while Node owns the mobile relay connection
 	RelaySync     *mobilerelay.Syncer             // G37: the relay settings applied in Go; nil while Node computes them
+	RelayRenew    *mobilerelay.Renewer            // keeps the Alma account's relay sign-in alive (relay.go)
 	Push          *mobilepush.Sender              // G37b: the phone pushes Go sends (push.go); nil while they are Node's
 	RelayOAuth    *mobilerelay.OAuth              // the relay sign-in flow (B80); nil while Node owns it
 	TeamHost      *teamhost.Runtime               // nil while Node owns the team listener and relay
@@ -1591,6 +1592,7 @@ func New(cfg Config) *Server {
 		if relaySyncOn(r) {
 			s.RelaySync = s.newRelaySyncer(cfg.PublicPort) // G37: relay.go
 		}
+		s.RelayRenew = s.newRelayRenewer()
 	}
 	// B19: Node's TelegramBot keeps its brain; its Bot API requests and its
 	// getUpdates poll run here (the wire is served only while the group is on).
@@ -1762,6 +1764,7 @@ func New(cfg Config) *Server {
 		},
 		Firewall: s.relayFirewall(), // B96 (G37: Go's LAN direct)
 		Sync:     s.relaySyncFunc(), // G37
+		SignIn:   s.relaySignIn(),
 	})
 	skillspath.Register(r)
 	pluginspath.Register(r)
@@ -2042,6 +2045,8 @@ func New(cfg Config) *Server {
 			// its own (toolapproval's mode.go).
 			if s.Approvals != nil && toolapproval.DefaultModeOf(previous) != toolapproval.DefaultModeOf(current) {
 				s.Approvals.DefaultModeSet()
+			} else if s.Approvals != nil && toolapproval.AutoApproveOn(previous) != toolapproval.AutoApproveOn(current) {
+				s.Approvals.AutoApproveSet()
 			}
 		}
 	}
@@ -2933,6 +2938,7 @@ func (s *Server) Run(ctx context.Context) error {
 	threads.Run(ctx, s.Registry, s.Threads)
 	go s.Providers.Run(ctx)
 	go s.runRelaySync(ctx) // G37
+	go s.runRelayRenew(ctx)
 	go s.runMacNotify(ctx) // G38b
 	go func() {            // the models.dev (and AIHubMix) catalogs, as Node's startup prewarms them
 		if s.goReady(ctx) == nil {

@@ -1133,16 +1133,8 @@ func (a *App) msgMermaidBlock(dark bool) func(c *ui.Context, b *markdown.CodeBlo
 		box := ui.Column(c).AlignSelf(ui.Stretch).MinHeight(97.5).Background(p.Background).Border(1, p.Border).
 			Radius(radiusXl).Clip().Justify(ui.Center).AlignItems(ui.Stretch).Unselectable()
 		azZoomInput(box, &st.zoom, 0.25, 4, 0.25, true)
-		dragging := false
-		if dx, dy, ok := box.Dragged(); ok {
-			st.panX += dx
-			st.panY += dy
-			dragging = true
-		}
-		if dragging {
-			box.Cursor(ui.CursorGrabbing)
-		} else {
-			box.Cursor(ui.CursorGrab)
+		if open, _ := st.pointer(box); open {
+			a.apExpandMermaid(code)
 		}
 		hover := box.Hovered()
 		box.Children(func() {
@@ -1185,7 +1177,7 @@ func (a *App) msgMermaidBlock(dark bool) func(c *ui.Context, b *markdown.CodeBlo
 				if merToolBtn(c, p, icon, label, false) {
 					mdCopy(c, st, code)
 				}
-				a.polMerToolbar(c, p, d, code, dark)
+				a.polMerToolbar(c, p, d, code)
 			})
 		})
 	}

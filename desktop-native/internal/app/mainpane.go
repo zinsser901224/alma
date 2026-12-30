@@ -40,6 +40,7 @@ func (a *App) main(c *ui.Context, p *theme.Palette) {
 		// built them afresh and lost what was being typed (Discord:
 		// tangcuyu, over the relay).
 		defer a.ux4ConnBanner(c, p)
+		defer a.relaySignInBanner(c, p) // relay_signin.go: over the pane too, for the same reason
 		a.topBar(c, p)
 		if a.backendErr != "" || a.bkStuck() {
 			a.bkPanel(c, p) // bk_wait.go: Retry, Open Log Folder

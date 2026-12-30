@@ -23,6 +23,8 @@ func init() {
 		"chat.maxTurnCostUsd":                 0.0,
 		"chat.acpIdleTimeoutMinutes":          10.0,
 		"chat.acpMaxIdleSessions":             4.0,
+		"chat.codexEphemeralChats":            false,
+		"chat.codexEphemeralScheduled":        false,
 		"chat.streamResponse":                 true,
 		"chat.showTokenUsage":                 true,
 		"chat.enableMarkdown":                 true,
@@ -105,22 +107,24 @@ var (
 
 // chatAdvancedAnchors are the rows inside Chat's Advanced fold.
 var chatAdvancedAnchors = map[string]bool{
-	"settings-chat-agent-follow-up":  true,
-	"settings-chat-max-turn-minutes": true,
-	"settings-chat-max-turn-cost":    true,
-	"settings-chat-acp-idle-timeout": true,
-	"settings-chat-acp-max-idle":     true,
-	"settings-chat-image-offload":    true,
-	"settings-chat-fallback-models":  true, // settings_fallback.go
-	"settings-chat-single-dollar":    true,
-	"settings-chat-infographic":      true,
-	"settings-chat-companion":        true,
-	"settings-chat-browser-pip":      true,
-	"settings-chat-browser-pip-top":  true,
-	"settings-chat-hashline-edit":    true,
-	"settings-chat-unpicked-skills":  true,
-	"settings-chat-pick-wait":        true,
-	"settings-chat-live-model":       true, // lt_settings.go
+	"settings-chat-agent-follow-up":           true,
+	"settings-chat-max-turn-minutes":          true,
+	"settings-chat-max-turn-cost":             true,
+	"settings-chat-acp-idle-timeout":          true,
+	"settings-chat-acp-max-idle":              true,
+	"settings-chat-codex-ephemeral-chats":     true,
+	"settings-chat-codex-ephemeral-scheduled": true,
+	"settings-chat-image-offload":             true,
+	"settings-chat-fallback-models":           true, // settings_fallback.go
+	"settings-chat-single-dollar":             true,
+	"settings-chat-infographic":               true,
+	"settings-chat-companion":                 true,
+	"settings-chat-browser-pip":               true,
+	"settings-chat-browser-pip-top":           true,
+	"settings-chat-hashline-edit":             true,
+	"settings-chat-unpicked-skills":           true,
+	"settings-chat-pick-wait":                 true,
+	"settings-chat-live-model":                true, // lt_settings.go
 }
 
 // ChatSettings.tsx as grouped rows (after T3Code's settings): Responses,
@@ -298,6 +302,12 @@ func (a *App) chatAdvanced(c *ui.Context, p *theme.Palette) {
 	chatNumRow(c, p, s, "settings-chat-acp-idle-timeout", "chat.acpIdleTimeoutMinutes", T("settings.chat.acpIdleTimeoutMinutes", "ACP agent idle timeout"),
 		T("settings.chat.acpIdleTimeoutDesc", ""), mins, 10, 1, 1440)
 	chatNumRow(c, p, s, "settings-chat-acp-max-idle", "chat.acpMaxIdleSessions", T("settings.chat.acpMaxIdleSessions", "Idle ACP agents kept"), "", "", 4, 1, 32)
+	// Codex (ACP) keeps the session in memory only (server-go codexEphemeral).
+	chatSwitch(c, p, s, "settings-chat-codex-ephemeral-chats", "chat.codexEphemeralChats",
+		T("settings.chat.codexEphemeralChats", "Temporary Codex sessions in chats"),
+		T("settings.chat.codexEphemeralDesc", "Codex (ACP) saves nothing in ~/.codex/sessions; the chat stays in Alma. Needs codex-acp 2.17 or later"), false, nil)
+	chatSwitch(c, p, s, "settings-chat-codex-ephemeral-scheduled", "chat.codexEphemeralScheduled",
+		T("settings.chat.codexEphemeralScheduled", "Temporary Codex sessions in scheduled tasks"), "", false, nil)
 	// imageOffload.ts: at this many images the oldest half go as paths; 0 never (Discord: flydreamu2).
 	chatNumRow(c, p, s, "settings-chat-image-offload", "chat.imageOffloadAt", T("settings.chat.imageOffloadAt", "Images kept in a request"),
 		T("settings.chat.imageOffloadDesc", ""), "", 16, 0, 500)

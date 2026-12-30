@@ -318,6 +318,7 @@
             "emptyHint": "暫存是空的。輸入框裡有內容時按 {{key}} 即可暫存。"
         },
         "continueTurnMessage": "繼續",
+        "responseInterrupted": "回覆已中斷，以上內容可能不完整。可以繼續提問。",
         "enterToContinue": "按 Enter 繼續，或輸入新訊息",
         "loadSlow": "對話仍在載入…",
         "loadFailed": "無法載入這個對話",
@@ -362,7 +363,7 @@
         "askAnything": "隨便問 — @ 引用檔案，/ 使用指令",
         "expandComposer": "展開輸入框",
         "collapseComposer": "收起輸入框",
-        "moreOptions": "更多選項",
+        "addMenu": "新增檔案和更多",
         "scheduledSend": {
             "menu": "排程傳送…",
             "title": "排程傳送",
@@ -1151,6 +1152,7 @@
         },
         "generalGroups": {
             "models": "模型",
+            "permissions": "工具權限",
             "behavior": "行為",
             "system": "系統"
         },
@@ -1763,6 +1765,9 @@
             "acpIdleTimeoutMinutes": "ACP 代理程式空閒回收時間",
             "acpIdleTimeoutDesc": "再傳訊息時，代理程式支援的話會接回原會話",
             "acpMaxIdleSessions": "保留的空閒 ACP 代理程式數",
+            "codexEphemeralChats": "聊天使用臨時 Codex 會話",
+            "codexEphemeralDesc": "Codex（ACP）不在 ~/.codex/sessions 留下記錄，聊天內容仍保存在 Alma。需要 codex-acp 2.17 或更新版本",
+            "codexEphemeralScheduled": "排程任務使用臨時 Codex 會話",
             "imageOffloadAt": "請求中保留的圖片數",
             "imageOffloadDesc": "一次請求裡的圖片達到這個數，最早的一半改為以檔案路徑傳送。0 = 從不",
             "showTokenUsage": "顯示 token 使用情況",
@@ -2037,6 +2042,14 @@
         },
         "mobileRelay": {
             "title": "遠端存取",
+            "signIn": {
+                "away": "手機出門後會連不上這台電腦。",
+                "soon": "到期後，手機出門就連不上這台電腦。",
+                "key": "中繼拒絕了這台電腦的金鑰",
+                "expiring": "遠端存取的登入將於{{date}}到期",
+                "expired": "遠端存取的登入已過期",
+                "refused": "中繼拒絕了這台電腦的登入"
+            },
             "description": "透過中繼連線，不必開放連接埠。",
             "relayConnection": "中繼連線",
             "deviceName": "裝置名稱",
@@ -2413,6 +2426,10 @@
             "nextTurn": {
                 "label": "下一輪",
                 "description": "把目前對話捲動到下一則提問，最後一輪之後回到底部"
+            },
+            "retryTurn": {
+                "label": "重試中斷的回覆",
+                "description": "重新執行意外中斷的這一輪，已完成的步驟會保留並接著做"
             },
             "regenerateTitle": {
                 "label": "重新生成標題",
@@ -3965,6 +3982,11 @@
         }
     },
     "sidebar": {
+        "quota": {
+            "off": "關閉",
+            "offDone": "剩餘額度已關閉",
+            "offHint": "不再讀取。可在「設定 → 通用 → 顯示哪些功能」重新開啟。"
+        },
         "collapseAllProjects": "摺疊所有專案",
         "expandAllProjects": "展開所有專案",
         "trash": {
@@ -7312,6 +7334,7 @@
         "parallelMore": "增加",
         "follow": "個人代理程式跟進",
         "archiveDone": "驗收後封存卡片的對話",
+        "worktrees": "每張卡片使用獨立的 Git 工作樹",
         "storeInProject": "存到專案裡",
         "syncIssues": "同步 Issue",
         "issueLabel": "只要帶此標籤的",
@@ -7361,6 +7384,72 @@
             "openFailed": "無法開啟 {{name}}",
             "prev": "上一張",
             "next": "下一張"
+        },
+        "worktreeBase": "工作樹基準分支（選填）",
+        "view": {
+            "board": "看板",
+            "runs": "脈絡"
+        },
+        "overview": {
+            "short": "總覽",
+            "title": "跨專案看板總覽",
+            "empty": "目前沒有進行中的卡片。"
+        },
+        "verify": {
+            "command": "驗證指令",
+            "commandPh": "例如 go test ./... 或 pnpm test",
+            "metric": "目標指標（選填）",
+            "targetVal": "目標值",
+            "frozen": "凍結路徑（禁止修改）"
+        },
+        "autopilot": {
+            "enable": "自動駕駛（迭代直至驗證通過）",
+            "keepOrRevert": "改善保留，退步自動還原",
+            "reviewGate": "零上下文獨立審查閘道",
+            "tracks": "並行賽道"
+        },
+        "runs": {
+            "emptyTitle": "尚無自動駕駛執行紀錄",
+            "emptyDesc": "為看板或卡片設定驗證指令後，即可啟動無人值守的迭代與保優還原。",
+            "configure": "設定驗證指令",
+            "attempts": "次嘗試",
+            "kept": "保留",
+            "undone": "已還原",
+            "replay": "重播",
+            "stopReplay": "停止重播",
+            "pause": "暫停",
+            "resume": "繼續",
+            "stop": "停止",
+            "attemptStrip": "嘗試脈絡",
+            "waitingFirst": "等待首次驗證檢查點…",
+            "target": "目標 {{v}}",
+            "noMetricYet": "等待基準測量…",
+            "diff": "差異",
+            "diffTitle": "嘗試變更差異",
+            "gitDiff": "Git 差異",
+            "verifyLog": "驗證輸出紀錄",
+            "reviewGate": "獨立審查閘道",
+            "colNext": "下一步",
+            "colTrying": "嘗試中",
+            "colKept": "已保留",
+            "addIdeaPh": "排隊下一個想法…",
+            "addIdea": "加入佇列",
+            "checkNow": "立即驗證",
+            "undoneCount": "{{n}} 次已還原",
+            "merge": "合併",
+            "openPr": "建立 PR",
+            "noKeptYet": "尚未保留新的改進。",
+            "viewRun": "檢視脈絡",
+            "startAutopilot": "自動駕駛",
+            "startFailed": "無法啟動自動駕駛：{{error}}",
+            "landed": "已併入 {{branch}}（{{result}}）",
+            "status": {
+                "running": "執行中",
+                "paused": "已暫停",
+                "completed": "已完成",
+                "stopped": "已停止",
+                "needs_you": "等你處理"
+            }
         }
     },
     "liveTranslate": {
@@ -7830,6 +7919,15 @@
             "pincer": "按區域分頭，同時開工",
             "race": "同題並做，擇優留下",
             "cover": "每一步都有人把關"
+        },
+        "plainTerms": "使用常規工程術語",
+        "plain": {
+            "cmd": "負責人",
+            "eng": "開發",
+            "rev": "審查",
+            "sco": "探索",
+            "deploy": "開始執行",
+            "deleteTeam": "刪除團隊"
         }
     },
     "bots": {

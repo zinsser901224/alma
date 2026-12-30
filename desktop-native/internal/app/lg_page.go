@@ -553,7 +553,38 @@ func (a *App) lgSquadForPlace(st *lgState) string {
 
 // ---- labels ----
 
+// lgPlainTerms caches the user's plain-engineering-terminology preference for Legion (#13).
+var lgPlainTermsRead bool
+var lgPlainTermsOn bool
+
+func lgPlainTerms() bool {
+	if !lgPlainTermsRead {
+		lgPlainTermsRead = true
+		artPrefGet("alma.legion.plainTerms", &lgPlainTermsOn)
+	}
+	return lgPlainTermsOn
+}
+
+func lgSetPlainTerms(on bool) {
+	lgPlainTermsRead = true
+	lgPlainTermsOn = on
+	artPrefSet("alma.legion.plainTerms", on)
+}
+
 func lgRole(r string) string {
+	if lgPlainTerms() {
+		switch r {
+		case "cmd":
+			return i18n.T("legion.plain.cmd", "Lead")
+		case "eng":
+			return i18n.T("legion.plain.eng", "Builder")
+		case "rev":
+			return i18n.T("legion.plain.rev", "Reviewer")
+		case "sco":
+			return i18n.T("legion.plain.sco", "Explorer")
+		}
+		return r
+	}
 	switch r {
 	case "cmd":
 		return i18n.T("legion.role.cmd", "Commander")
@@ -884,13 +915,28 @@ func (a *App) lgHeader(c *ui.Context, p *theme.Palette) {
 		if more.Clicked() {
 			st.moreOpen = !st.moreOpen
 		}
-		hdsPopover(c, p, more, &st.moreOpen, &st.morePres, 200, true, func() {
+		hdsPopover(c, p, more, &st.moreOpen, &st.morePres, 220, true, func() {
 			if hdsPopItem(c, p, "lg-refresh", lgIRefresh, i18n.T("legion.refresh", "Refresh"), p.Foreground, false).Clicked() {
 				st.moreOpen = false
 				a.lgFetch()
 			}
+			ptLabel := i18n.T("legion.plainTerms", "Plain engineering terms")
+			ptItem := hdsPopItem(c, p, "lg-plain-terms", nil, ptLabel, p.Foreground, false)
+			if lgPlainTerms() {
+				ptItem.Children(func() {
+					ui.Icon(c, bdICheck).Size(13, 13).Shrink(0).TextColor(p.Foreground)
+				})
+			}
+			if ptItem.Clicked() {
+				lgSetPlainTerms(!lgPlainTerms())
+				st.moreOpen = false
+			}
 			hdsPopSep(c, p)
-			if hdsPopItem(c, p, "lg-del", bdITrash, i18n.T("legion.deleteSquad", "Delete squad"), p.Destructive, s.ActiveOp != nil).Clicked() && s.ActiveOp == nil {
+			delLabel := i18n.T("legion.deleteSquad", "Delete squad")
+			if lgPlainTerms() {
+				delLabel = i18n.T("legion.plain.deleteTeam", "Delete team")
+			}
+			if hdsPopItem(c, p, "lg-del", bdITrash, delLabel, p.Destructive, s.ActiveOp != nil).Clicked() && s.ActiveOp == nil {
 				st.moreOpen = false
 				st.del = true
 			}
@@ -901,8 +947,12 @@ func (a *App) lgHeader(c *ui.Context, p *theme.Palette) {
 			if len(s.Slots) == 0 {
 				tip = i18n.T("legion.deployNeedsMembers", "Add someone to the squad first")
 			}
+			depLabel := i18n.T("legion.deploy", "Deploy")
+			if lgPlainTerms() {
+				depLabel = i18n.T("legion.plain.deploy", "Start run")
+			}
 			ui.Box(c.Key("lg-deploy-tip")).Shrink(0).Tooltip(tip).Children(func() {
-				if g4Btn(c.Key("lg-deploy"), p, g4B{v: g4Primary, sm: true, icon: lgIPlay, iconSize: 10, label: i18n.T("legion.deploy", "Deploy"), disabled: len(s.Slots) == 0}).Clicked() {
+				if g4Btn(c.Key("lg-deploy"), p, g4B{v: g4Primary, sm: true, icon: lgIPlay, iconSize: 10, label: depLabel, disabled: len(s.Slots) == 0}).Clicked() {
 					st.lgOpenDeploy(s.ID)
 				}
 			})

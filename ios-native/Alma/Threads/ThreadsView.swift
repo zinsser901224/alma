@@ -903,6 +903,7 @@ struct ThreadsView: View {
             // containers (folding, unfolding): that is not closing the page.
             if Self.folds, id == nil { return }
             steady { path = id.map { [$0] } ?? [] }
+            if Self.folds { DuoHomeController.current?.bringPage() }
         })
     }
 
@@ -987,7 +988,11 @@ struct ThreadsView: View {
     }
 
     private var agentSelection: Binding<String?> {
-        Binding(get: { path.count > 1 ? path[1] : nil }, set: { id in if Self.folds, id == nil { return }; steady { path = [AgentRoute.home] + (id.map { [$0] } ?? []) } })
+        Binding(get: { path.count > 1 ? path[1] : nil }, set: { id in
+            if Self.folds, id == nil { return }
+            steady { path = [AgentRoute.home] + (id.map { [$0] } ?? []) }
+            if Self.folds { DuoHomeController.current?.bringPage() }
+        })
     }
 
     private var agentsDetailPath: Binding<[String]> {

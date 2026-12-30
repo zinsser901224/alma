@@ -811,8 +811,8 @@ fun AgentsHomeView(
                 agent = agent,
                 launch = launch,
                 onFollowUpDraft = { paneID, followUp, blank -> model.saveDraft(followUp, paneID, blank) },
-                uploadData = { data, mime, name -> model.upload(data, mime, name, ws.id) },
-                uploadFile = { file, mime, name -> model.upload(file, mime, name, ws.id) },
+                uploadData = { data, mime, name -> model.upload(data, mime, name, ws) },
+                uploadFile = { file, mime, name -> model.upload(file, mime, name, ws) },
                 loadCommands = agent?.let { kind -> { model.commands(ws, kind, cwd) } },
                 loadMentions = agent?.takeIf { AgentCommand.mentionSigil(it.raw) != null }?.let { kind -> { model.mentions(ws, kind, cwd) } },
                 loadPrompts = { model.prompts(ws) },
@@ -1421,7 +1421,7 @@ fun AgentsHomeView(
                 } else if (asSide) {
                     // The chats' foot (SidebarFootTools): Settings and More on
                     // the left, a new tab on the right.
-                    val updateDot = if (app.desktopUpdate?.needsAttention == true && app.desktopRestarting == null) Theme.accent else null
+                    val updateDot = if (app.settingsNeedsAttention) Theme.accent else null
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,

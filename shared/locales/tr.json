@@ -318,6 +318,7 @@
       "emptyHint": "Henüz deftere koyulan şey yok. Kutu içindeki mesajla birlikte {{key}} tuşuna basıp deftere koyun."
     },
     "continueTurnMessage": "Devam et",
+    "responseInterrupted": "Yanıt kesildi. Yukarıdaki içerik eksik olabilir; devam etmek için yeni bir mesaj gönderin.",
     "enterToContinue": "Devam etmek için Enter tuşuna basın, ya da bir mesaj yazın",
     "loadSlow": "Bu konuşma hala yükleniyor…",
     "loadFailed": "Bu konuşma yüklenemedi",
@@ -362,7 +363,7 @@
     "askAnything": "Her şeyi sorun — dosyalar için @, komutlar için /",
     "expandComposer": "Mesaj kutusunu genişlet",
     "collapseComposer": "Mesaj kutusunu daralt",
-    "moreOptions": "Daha fazla seçenek",
+    "addMenu": "Dosya ekle ve daha fazlası",
     "scheduledSend": {
       "menu": "Gönderi planla…",
       "title": "Gönderi planla",
@@ -1157,6 +1158,7 @@
     },
     "generalGroups": {
       "models": "Modeller",
+      "permissions": "Araç izinleri",
       "behavior": "Davranış",
       "system": "Sistem"
     },
@@ -1769,6 +1771,9 @@
       "acpIdleTimeoutMinutes": "ACP ajanı boşta kalma zaman aşımı",
       "acpIdleTimeoutDesc": "Sonraki mesajınız, ajan destekliyorsa oturumu sürdürür",
       "acpMaxIdleSessions": "Saklanan boşta ACP ajanı",
+      "codexEphemeralChats": "Sohbetlerde geçici Codex oturumları",
+      "codexEphemeralDesc": "Codex (ACP) ~/.codex/sessions içine kayıt bırakmaz; sohbet Alma'da kalır. codex-acp 2.17 veya üstü gerekir",
+      "codexEphemeralScheduled": "Zamanlanmış görevlerde geçici Codex oturumları",
       "imageOffloadAt": "İstekte tutulan görsel sayısı",
       "imageOffloadDesc": "Bir sohbetin isteği bu kadar görsel taşıdığında en eski yarısı dosya yolu olarak gönderilir. 0 = asla",
       "showTokenUsage": "Token Kullanımını Göster",
@@ -2043,6 +2048,14 @@
     },
     "mobileRelay": {
       "title": "Uzaktan Erişim",
+      "signIn": {
+        "away": "Dışarıdayken telefonunuz bu bilgisayara ulaşamaz.",
+        "soon": "Sonrasında dışarıdayken telefonunuz bu bilgisayara ulaşamaz.",
+        "key": "Aktarıcı bu bilgisayarın anahtarını reddetti",
+        "expiring": "Uzaktan Erişim oturumu {{date}} tarihinde sona eriyor",
+        "expired": "Uzaktan Erişim oturumunun süresi doldu",
+        "refused": "Aktarıcı bu bilgisayarın oturumunu reddetti"
+      },
       "description": "Aktarıcı üzerinden bağlanır, port açmanız gerekmez.",
       "relayConnection": "Aktarıcı bağlantısı",
       "deviceName": "Cihaz adı",
@@ -2419,6 +2432,10 @@
       "nextTurn": {
         "label": "Sonraki Tur",
         "description": "Açık konuyu sonraki prompta veya son prompttan sonra sonuna kaydır"
+      },
+      "retryTurn": {
+        "label": "Kesilen turu yeniden dene",
+        "description": "Yarıda kesilen turu yeniden çalıştır, biten adımlardan devam et"
       },
       "regenerateTitle": {
         "label": "Başlığı Yeniden Oluştur",
@@ -4218,7 +4235,10 @@
     "quota": {
       "title": "Kalan kota",
       "pin": "Kenar çubuğunda göster",
-      "unpin": "Kenar çubuğundan çıkar"
+      "unpin": "Kenar çubuğundan çıkar",
+      "off": "Kapat",
+      "offDone": "Kalan kota kapatıldı",
+      "offHint": "Artık hiçbir şey okunmuyor. Yeniden açmak için: Ayarlar → Genel → Gösterilecek özellikler."
     },
     "smart": {
       "title": "Akıllı kategoriler",
@@ -7382,6 +7402,7 @@
     "parallelMore": "Daha fazla",
     "follow": "Kişisel ajan takip eder",
     "archiveDone": "Bir kart bittiğinde sohbetini arşivle",
+    "worktrees": "Her kart için ayrı bir Git çalışma ağacı",
     "storeInProject": "Projeye kaydet",
     "syncIssues": "Issue'ları senkronize et",
     "issueLabel": "Sadece etiketli",
@@ -7431,6 +7452,72 @@
       "openFailed": "{{name}} açılamadı",
       "prev": "Önceki",
       "next": "Sonraki"
+    },
+    "worktreeBase": "Worktree temel referansı (isteğe bağlı)",
+    "view": {
+      "board": "Pano",
+      "runs": "Çalıştırmalar"
+    },
+    "overview": {
+      "short": "Tümü",
+      "title": "Tüm panolar özeti",
+      "empty": "Devam eden kart yok."
+    },
+    "verify": {
+      "command": "Doğrulama komutu",
+      "commandPh": "ör. go test ./... veya pnpm test",
+      "metric": "Hedef metrik (isteğe bağlı)",
+      "targetVal": "Hedef",
+      "frozen": "Dondurulmuş yollar"
+    },
+    "autopilot": {
+      "enable": "Otopilot (doğrulanana kadar yinele)",
+      "keepOrRevert": "İyileştirmeleri koru, gerilemeleri geri al",
+      "reviewGate": "Bağlamsız inceleme kapısı",
+      "tracks": "Paralel izler"
+    },
+    "runs": {
+      "emptyTitle": "Henüz otopilot çalıştırması yok",
+      "emptyDesc": "Gözetimsiz yineleme ve geri alma çalıştırmak için bir doğrulama komutu ekleyin.",
+      "configure": "Doğrulamayı yapılandır",
+      "attempts": "deneme",
+      "kept": "korundu",
+      "undone": "geri alındı",
+      "replay": "Tekrar oynat",
+      "stopReplay": "Durdur",
+      "pause": "Duraklat",
+      "resume": "Devam et",
+      "stop": "Bitir",
+      "attemptStrip": "Deneme zaman çizelgesi",
+      "waitingFirst": "İlk kontrol bekleniyor…",
+      "target": "Hedef {{v}}",
+      "noMetricYet": "Temel ölçüm bekleniyor…",
+      "diff": "Diff",
+      "diffTitle": "Deneme Farkı",
+      "gitDiff": "Git Diff",
+      "verifyLog": "Doğrulama Çıktısı",
+      "reviewGate": "İnceleme Kapısı",
+      "colNext": "Sıradaki",
+      "colTrying": "Deneniyor",
+      "colKept": "Korunan",
+      "addIdeaPh": "Sıradaki fikri ekle…",
+      "addIdea": "Kuyruğa ekle",
+      "checkNow": "Şimdi doğrula",
+      "undoneCount": "{{n}} geri alındı",
+      "merge": "Birleştir",
+      "openPr": "PR Aç",
+      "noKeptYet": "Henüz korunan iyileştirme yok.",
+      "viewRun": "Çalıştırmayı gör",
+      "startAutopilot": "Otopilot",
+      "startFailed": "Otopilot başlatılamadı: {{error}}",
+      "landed": "{{branch}} uygulandı ({{result}})",
+      "status": {
+        "running": "Çalışıyor",
+        "paused": "Duraklatıldı",
+        "completed": "Tamamlandı",
+        "stopped": "Durduruldu",
+        "needs_you": "Seni bekliyor"
+      }
     }
   },
   "liveTranslate": {
@@ -7914,6 +8001,15 @@
     "note": {
       "brief": "Operasyon özeti",
       "update": "Operasyon güncellemesi"
+    },
+    "plainTerms": "Standart mühendislik terimleri",
+    "plain": {
+      "cmd": "Lider",
+      "eng": "Geliştirici",
+      "rev": "İnceleyici",
+      "sco": "Keşif",
+      "deploy": "Çalıştırmayı başlat",
+      "deleteTeam": "Ekibi sil"
     }
   },
   "bots": {

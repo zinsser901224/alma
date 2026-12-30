@@ -19,7 +19,7 @@ import { acpAgentPid, disposeAcpProvider } from './acp-dispose';
 import { acpThreadEnv, acpTurnFilePath, removeAcpTurnFile, turnStateFor, writeAcpTurnState } from './acp-thread-env';
 import { withReadableToolError } from './acp-tool-error';
 import { agentTree, backgroundProcesses, formatBackgroundProcesses, killTurnCommands, listProcessesDetailed, turnCommands } from './acp-turn-processes';
-import { installAcpSystemPrompt } from './acp-system-prompt';
+import { CODEX_EPHEMERAL_META, installAcpSystemPrompt } from './acp-system-prompt';
 import { acpCompactCommand, acpCompactDue, acpCompactWindowFor, acpCompactWindowOf, acpUsedOf } from './acp-compact-guard';
 import { guardAcpModel, noteAcpSessionUpdate, getAcpTurnContextUsed, softCancelAcpPrompt } from './acp-turn-guard';
 import {
@@ -217,6 +217,10 @@ export interface ACPSessionConfig {
     passthroughModelIds?: string[];
     /** The project's additional folders (projectFolders.ts), ACP's session additionalDirectories. */
     additionalDirectories?: string[];
+    /** Codex keeps the session in memory only, without a record in
+     * ~/.codex/sessions (codex-ephemeral.ts). Part of the agent's
+     * identity: switched, the next turn opens a new session with the history. */
+    ephemeral?: boolean;
     /** The Context Window set on the model, for any agent: past it Alma compacts
      * the agent's session (acp-compact-guard.ts). Not part of the agent's
      * identity: changing it never restarts the agent by itself. */
@@ -1145,7 +1149,7 @@ class ACPSessionManager {
 
     /**
      * Get an existing session or create a new one for a thread
-     * If the cwd or apiProviderEnv has changed, recreate the session
+     * If the cwd, apiProviderEnv or ephemeral has changed, recreate the session
      */
     async getOrCreateSession(threadId: string, providerId: string, wanted: ACPSessionConfig): Promise<ACPProviderInstance> {
         const sessionKey = this.getSessionKey(threadId, providerId);
@@ -1161,6 +1165,7 @@ class ACPSessionManager {
         const mayCreate =
             !preexisting ||
             preexisting.config.cwd !== config.cwd ||
+            !!preexisting.config.ephemeral !== !!config.ephemeral ||
             sameDirs(preexisting.config.additionalDirectories, config.additionalDirectories) === false ||
             (preexisting.secretsStamp ?? '') !== secretsStamp ||
             JSON.stringify(preexisting.config.apiProviderEnv || {}) !== JSON.stringify(config.apiProviderEnv || {});
@@ -1177,6 +1182,7 @@ class ACPSessionManager {
             const newEnv = config.apiProviderEnv;
             const envChanged = JSON.stringify(oldEnv || {}) !== JSON.stringify(newEnv || {});
             const secretsChanged = (existingSession.secretsStamp ?? '') !== secretsStamp;
+            const ephemeralChanged = !!existingSession.config.ephemeral !== !!config.ephemeral;
 
             // Past the window set on the model, an agent with no compact command
             // of its own starts afresh: the new session's first prompt replays
@@ -1186,7 +1192,10 @@ class ACPSessionManager {
                 acpCompactDue(existingSession.contextUsed, acpCompactWindowFor(config));
             // Alma compacted the thread since the agent started.
             const compacted = (existingSession.compactionMark ?? '') !== (compactionMark ?? '');
-            if (cwdChanged || envChanged || secretsChanged || overWindow || compacted) {
+            if (cwdChanged || envChanged || secretsChanged || ephemeralChanged || overWindow || compacted) {
+                if (ephemeralChanged) {
+                    console.log(`[ACP] Codex temporary mode turned ${config.ephemeral ? 'on' : 'off'}, recreating session`);
+                }
                 if (compacted) {
                     console.log(`[ACP] Alma compacted the thread; starting a fresh session with the compacted history`);
                 }
@@ -1229,11 +1238,14 @@ class ACPSessionManager {
         const mcpServersConfig = convertMcpServersToACPFormat(config.mcpServers, { local: !launch.remote });
 
         // The window set on the model, over what the user's Claude Code settings say.
-        const sessionMeta = claudeCodeSessionMeta(
-            isClaudeCodeAcp(config.agent?.command ?? config.command, config.agent?.args ?? config.args),
-            acpCompactWindowOf(config.apiProviderEnv),
-            config.apiProviderEnv?.CLAUDE_MODEL_CONFIG ?? process.env.CLAUDE_MODEL_CONFIG
-        );
+        // A Codex session kept in memory only; an adapter before 2.17 saves it as before.
+        const sessionMeta = config.ephemeral
+            ? CODEX_EPHEMERAL_META
+            : claudeCodeSessionMeta(
+                  isClaudeCodeAcp(config.agent?.command ?? config.command, config.agent?.args ?? config.args),
+                  acpCompactWindowOf(config.apiProviderEnv),
+                  config.apiProviderEnv?.CLAUDE_MODEL_CONFIG ?? process.env.CLAUDE_MODEL_CONFIG
+              );
 
         const providerOptions: Parameters<typeof createACPProvider>[0] = {
             command: launch.command,

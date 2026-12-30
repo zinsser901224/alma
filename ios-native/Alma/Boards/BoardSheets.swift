@@ -6,8 +6,8 @@ import SwiftUI
 
 // MARK: - Place and agent
 
-/// The agents a board can start: the ones Alma reads a transcript of.
-private let boardAgents: [AgentKind] = [.claude, .codex, .pi]
+/// The coding agents a board can start (all Herdr coding agents).
+private let boardAgents: [AgentKind] = AgentKind.allCases
 
 /// Where chats open: one of herdr's workspaces, or a folder when none is
 /// picked. A value herdr doesn't list (a folder, an old label) stays a choice.
@@ -797,6 +797,16 @@ struct BoardSettingsSheet: View {
     @State private var closeIssues = true
     // Board project sync (X: @JonahFu)
     @State private var syncProject: BoardProject?
+    // Board Autopilot & deterministic verification
+    @State private var worktrees = false
+    @State private var worktreeBase = ""
+    @State private var verifyCmd = ""
+    @State private var autopilotOn = false
+    @State private var metricName = ""
+    @State private var metricTarget = ""
+    @State private var keepOrRevert = false
+    @State private var reviewGate = false
+    @State private var tracksCount = 1
     @State private var advanced = false
     @State private var saving = false
     @State private var error: String?
@@ -829,6 +839,42 @@ struct BoardSettingsSheet: View {
                         }
                         Toggle("Personal agent follows", isOn: $follow)
                             .toggleStyle(.almaSwitch)
+                        Toggle("A Git worktree for each card", isOn: $worktrees)
+                            .toggleStyle(.almaSwitch)
+                        if worktrees {
+                            TextField("Worktree base ref", text: $worktreeBase, prompt: Text("origin/main"))
+                                .font(.body.monospaced())
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+                        TextField("Verification command", text: $verifyCmd, prompt: Text("go test ./..."))
+                            .font(.body.monospaced())
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        if !verifyCmd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Toggle("Autopilot (iterate until verified)", isOn: $autopilotOn)
+                                .toggleStyle(.almaSwitch)
+                            if autopilotOn {
+                                TextField("Target metric (optional)", text: $metricName, prompt: Text("val_bpb / ns/op"))
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                if !metricName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    TextField("Target value", text: $metricTarget, prompt: Text("0.95"))
+                                        .keyboardType(.decimalPad)
+                                }
+                                Toggle("Keep improvements, undo regressions", isOn: $keepOrRevert)
+                                    .toggleStyle(.almaSwitch)
+                                Toggle("Zero-context review gate", isOn: $reviewGate)
+                                    .toggleStyle(.almaSwitch)
+                                Stepper(value: $tracksCount, in: 1...8) {
+                                    HStack {
+                                        Text("Parallel tracks")
+                                        Spacer()
+                                        Text("\(tracksCount)").monospacedDigit().foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
                         if hasPlace {
                             Toggle("Store in project", isOn: $project)
                                 .toggleStyle(.almaSwitch)
@@ -903,6 +949,15 @@ struct BoardSettingsSheet: View {
                 issueLabel = board.issues?.label ?? ""
                 closeIssues = board.issues?.close ?? true
                 syncProject = board.projectSync.map { BoardProject($0) }
+                worktrees = board.worktrees
+                worktreeBase = board.worktreeBase ?? ""
+                verifyCmd = board.verify?.command ?? ""
+                metricName = board.verify?.metric?.name ?? ""
+                if let t = board.verify?.metric?.target { metricTarget = String(t) }
+                reviewGate = board.verify?.reviewGateEnabled ?? false
+                autopilotOn = board.autopilot?.enabled ?? false
+                keepOrRevert = board.autopilot?.keepOrRevert ?? false
+                tracksCount = max(1, board.autopilot?.tracksCount ?? 1)
             }
         }
         .presentationDetents([.medium, .large])
@@ -938,7 +993,20 @@ struct BoardSettingsSheet: View {
             "name": .string(name.trimmingCharacters(in: .whitespaces)),
             "parallel": .number(Double(parallelToSend)),
             "follow": .bool(follow),
+            "worktrees": .bool(worktrees),
         ]
+        let wtBase = worktreeBase.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !wtBase.isEmpty || board != nil { f["worktreeBase"] = .string(wtBase) }
+        let vCmd = verifyCmd.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !vCmd.isEmpty {
+            let mName = metricName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let metric = mName.isEmpty ? nil : BoardMetricSpec(name: mName, target: Double(metricTarget.trimmingCharacters(in: .whitespacesAndNewlines)))
+            f["verify"] = BoardVerifySpec(command: vCmd, metric: metric, reviewGateEnabled: reviewGate).json
+            f["autopilot"] = BoardAutopilotPolicy(enabled: autopilotOn, keepOrRevert: keepOrRevert ? true : nil, tracksCount: tracksCount).json
+        } else if board?.verify != nil {
+            f["verify"] = .null
+            f["autopilot"] = BoardAutopilotPolicy(enabled: false).json
+        }
         let cwd = workspace.isEmpty ? (Optional(folder).trimmedNonEmpty ?? "") : ""
         let m = Optional(model).trimmedNonEmpty ?? ""
         if board == nil {

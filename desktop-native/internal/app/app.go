@@ -101,6 +101,7 @@ type App struct {
 	rcb        rcBrowseState               // its folder browser (rc_browse.go)
 	n3a        n3aState                    // replies, reactions, herdr chat cards (n3a_state.go)
 	y2         y2State                     // typing indicator: compaction result, analysis stages (y2_origin.go)
+	retryLast  retryTurnState              // the turn F5 ran last (retry_key.go)
 	y2Retries  map[string]*y2UpstreamRetry // per-thread live upstream retry status (y2_upstream_retry.go)
 	y2RetrySeq int                         // bumps on retry status change to cancel stale countdown ticks
 
@@ -152,6 +153,8 @@ type App struct {
 	crew cvCrewState // agent crew pill + panel (chatview_crew.go)
 
 	trash trashState // Recently Deleted (trash.go)
+
+	relayIn relaySignInState // the relay sign-in ran out (relay_signin.go)
 
 	n1    n1State   // origin/main renderer catch-up (n1_*.go)
 	ux2   ux2State  // persistent drafts (ux2_*.go)

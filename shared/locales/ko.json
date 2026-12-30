@@ -365,7 +365,7 @@
         "askAnything": "무엇이든 물어보세요 — @로 파일, /로 명령",
         "expandComposer": "Composer 펼치기",
         "collapseComposer": "Composer 접기",
-        "moreOptions": "옵션 더 보기",
+        "addMenu": "파일 추가 및 기타",
         "scheduledSend": {
             "menu": "보내기 예약…",
             "title": "보내기 예약",
@@ -1160,6 +1160,7 @@
         },
         "generalGroups": {
             "models": "모델",
+            "permissions": "도구 권한",
             "behavior": "동작",
             "system": "시스템"
         },
@@ -1772,6 +1773,9 @@
             "acpIdleTimeoutMinutes": "ACP 에이전트 유휴 시간 제한",
             "acpIdleTimeoutDesc": "다음 메시지를 보내면, 지원하는 에이전트는 세션을 이어가요",
             "acpMaxIdleSessions": "유지할 유휴 ACP 에이전트 수",
+            "codexEphemeralChats": "채팅에서 임시 Codex 세션 사용",
+            "codexEphemeralDesc": "Codex(ACP)가 ~/.codex/sessions에 기록을 남기지 않고, 채팅은 Alma에 남아요. codex-acp 2.17 이상이 필요해요",
+            "codexEphemeralScheduled": "예약 작업에서 임시 Codex 세션 사용",
             "imageOffloadAt": "Request에 유지할 이미지 수",
             "imageOffloadDesc": "채팅의 request에 이미지가 이만큼 쌓이면 오래된 절반은 파일 경로로 보내요. 0 = 안 함",
             "showTokenUsage": "토큰 사용량 표시",
@@ -2046,6 +2050,14 @@
         },
         "mobileRelay": {
             "title": "원격 접속",
+            "signIn": {
+                "away": "밖에서는 휴대폰으로 이 컴퓨터에 연결할 수 없어요.",
+                "soon": "만료되면 밖에서 휴대폰으로 이 컴퓨터에 연결할 수 없어요.",
+                "key": "Relay가 이 컴퓨터의 키를 거부했어요",
+                "expiring": "원격 접속 로그인이 {{date}}에 만료돼요",
+                "expired": "원격 접속 로그인이 만료됐어요",
+                "refused": "Relay가 이 컴퓨터의 로그인을 거부했어요"
+            },
             "description": "Relay를 거쳐 연결하므로 포트를 열 필요가 없어요.",
             "relayConnection": "Relay 연결",
             "deviceName": "기기 이름",
@@ -2422,6 +2434,10 @@
             "nextTurn": {
                 "label": "다음 Turn",
                 "description": "열린 채팅에서 다음 프롬프트로 스크롤하고, 마지막 프롬프트를 지나면 맨 끝으로 가요"
+            },
+            "retryTurn": {
+                "label": "중단된 Turn 다시 시도",
+                "description": "도중에 끊긴 Turn을 다시 실행하고, 끝난 단계가 있으면 이어서 진행해요"
             },
             "regenerateTitle": {
                 "label": "제목 다시 생성",
@@ -4045,7 +4061,10 @@
         "quota": {
             "title": "남은 할당량",
             "pin": "사이드바에 표시",
-            "unpin": "사이드바에서 빼기"
+            "unpin": "사이드바에서 빼기",
+            "off": "끄기",
+            "offDone": "남은 할당량을 껐습니다",
+            "offHint": "더 이상 읽지 않습니다. 설정 → 일반 → 표시할 기능에서 다시 켤 수 있습니다."
         },
         "background": {
             "shelf": "백그라운드",
@@ -7401,6 +7420,7 @@
         "parallelMore": "늘리기",
         "follow": "개인 에이전트가 지켜보기",
         "archiveDone": "카드가 완료되면 채팅 아카이브",
+        "worktrees": "카드마다 별도 Git 워크트리 사용",
         "storeInProject": "프로젝트에 저장",
         "syncIssues": "이슈 동기화",
         "issueLabel": "이 라벨이 있는 이슈만",
@@ -7450,6 +7470,72 @@
             "openFailed": "{{name}} 파일을 열지 못했어요",
             "prev": "이전",
             "next": "다음"
+        },
+        "worktreeBase": "워크트리 기준 브랜치 (선택)",
+        "view": {
+            "board": "보드",
+            "runs": "실행"
+        },
+        "overview": {
+            "short": "전체",
+            "title": "전체 보드 개요",
+            "empty": "진행 중인 카드가 없습니다."
+        },
+        "verify": {
+            "command": "검증 명령어",
+            "commandPh": "예: go test ./... 또는 pnpm test",
+            "metric": "목표 지표 (선택)",
+            "targetVal": "목표",
+            "frozen": "수정 금지 경로"
+        },
+        "autopilot": {
+            "enable": "오토파일럿 (검증 통과까지 반복)",
+            "keepOrRevert": "개선 유지, 회귀 자동 복원",
+            "reviewGate": "제로 컨텍스트 리뷰 게이트",
+            "tracks": "병렬 트랙"
+        },
+        "runs": {
+            "emptyTitle": "아직 오토파일럿 실행이 없습니다",
+            "emptyDesc": "보드나 카드에 검증 명령어를 연결하면 자동으로 반복 개선 및 복원을 실행합니다.",
+            "configure": "검증 설정",
+            "attempts": "회 시도",
+            "kept": "유지",
+            "undone": "취소됨",
+            "replay": "리플레이",
+            "stopReplay": "리플레이 중지",
+            "pause": "일시정지",
+            "resume": "재개",
+            "stop": "중지",
+            "attemptStrip": "시도 타임라인",
+            "waitingFirst": "첫 체크포인트 대기 중…",
+            "target": "목표 {{v}}",
+            "noMetricYet": "기준선 측정 중…",
+            "diff": "Diff",
+            "diffTitle": "시도 변경사항",
+            "gitDiff": "Git Diff",
+            "verifyLog": "검증 출력",
+            "reviewGate": "리뷰 게이트",
+            "colNext": "다음",
+            "colTrying": "시도 중",
+            "colKept": "유지됨",
+            "addIdeaPh": "다음 아이디어 추가…",
+            "addIdea": "대기열에 추가",
+            "checkNow": "지금 검증",
+            "undoneCount": "{{n}}회 취소됨",
+            "merge": "병합",
+            "openPr": "PR 열기",
+            "noKeptYet": "아직 유지된 개선 사항이 없습니다.",
+            "viewRun": "실행 보기",
+            "startAutopilot": "오토파일럿",
+            "startFailed": "오토파일럿 시작 실패: {{error}}",
+            "landed": "{{branch}} 반영 완료 ({{result}})",
+            "status": {
+                "running": "실행 중",
+                "paused": "일시정지",
+                "completed": "완료",
+                "stopped": "중지됨",
+                "needs_you": "확인 필요"
+            }
         }
     },
     "liveTranslate": {
@@ -7933,6 +8019,15 @@
             "pincer": "구역별로 나눠 동시에",
             "race": "같은 작업, 가장 좋은 결과 채택",
             "cover": "모든 단계 검토"
+        },
+        "plainTerms": "일반 엔지니어링 용어 사용",
+        "plain": {
+            "cmd": "리드",
+            "eng": "빌더",
+            "rev": "리뷰어",
+            "sco": "탐색",
+            "deploy": "실행 시작",
+            "deleteTeam": "팀 삭제"
         }
     },
     "serverProblem": {

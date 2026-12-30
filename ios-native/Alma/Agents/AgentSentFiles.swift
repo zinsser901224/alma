@@ -244,15 +244,21 @@ enum HerdrSent {
     static func fetch(_ backend: any Backend, route: String) async throws -> Data {
         let r = try await backend.get(route)
         if r.isOK { return r.body }
-        switch r.status {
+        throw refusal(status: r.status, body: r.body)
+    }
+
+    /// Why the Mac didn't hand the file over.
+    static func refusal(status: Int, body: Data) -> APIError {
+        let r = HTTPResponse(status: status, headers: [:], body: body)
+        switch status {
         case 404 where r.json?["error"]?.string == "Route not found":
-            throw APIError(status: 404, message: String(localized: "Update Alma on your computer to open files agents send."))
+            return APIError(status: 404, message: String(localized: "Update Alma on your computer to open files agents send."))
         case 404:
-            throw APIError(status: 404, message: String(localized: "This file is no longer on your computer."))
+            return APIError(status: 404, message: String(localized: "This file is no longer on your computer."))
         case 413:
-            throw APIError(status: 413, message: String(localized: "This file is too large to open on the phone."))
+            return APIError(status: 413, message: String(localized: "This file is too large to open on the phone."))
         default:
-            throw APIError(status: r.status, message: "HTTP \(r.status)")
+            return APIError(status: status, message: "HTTP \(status)")
         }
     }
 }
@@ -360,7 +366,9 @@ struct AgentSentWidget: View {
 
 /// A sent file's card: a tap brings it over from `route` (a backend path, or
 /// a chat file part's url) and opens it in the file preview, or the share
-/// sheet for what the phone can't show itself.
+/// sheet for what the phone can't show itself. A tap meanwhile holds it, and
+/// the next goes on from there; the file comes whether or not the card is
+/// still on screen (SentDownloads).
 struct SentFileCard: View {
     let name: String
     let route: String
@@ -372,12 +380,21 @@ struct SentFileCard: View {
     @Environment(AppModel.self) private var app: AppModel?
     /// The pane's computer: a second paired one serves its own files.
     @Environment(\.herdrComputer) private var computer
-    @State private var loading = false
+    /// Bringing over what isn't a file of the computer's (a data: URL, the web).
+    @State private var reading = false
     @State private var preview: SentFileSource?
     @State private var shared: ExportedFiles?
     @State private var failure: String?
+    @State private var onScreen = false
+
+    /// The computer's own path of the file: a chat's file part has the Mac's
+    /// URL (localhost) or a file on it.
+    private var path: String? { AlmaAPI.backendImagePath(for: route) }
 
     var body: some View {
+        let item = path.flatMap { SentDownloads.shared[SentDownloads.key(computer, $0, in: app)] }
+        let loading = reading || item?.phase == .running
+        let detail = item?.note ?? detail
         Button(action: open) {
             if compact {
                 HStack(spacing: 5) {
@@ -409,7 +426,7 @@ struct SentFileCard: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                         if let detail {
-                            Text(detail).font(.caption).foregroundStyle(Theme.Text.secondary)
+                            Text(detail).font(.caption.monospacedDigit()).foregroundStyle(Theme.Text.secondary)
                         }
                     }
                     Spacer(minLength: 0)
@@ -420,8 +437,9 @@ struct SentFileCard: View {
             }
         }
         .buttonStyle(.pressable)
-        .disabled(loading)
+        .disabled(reading)
         .accessibilityLabel(Text(name))
+        .accessibilityValue(Text(item?.note ?? ""))
         .accessibilityHint(Text("Open file"))
         .sheet(item: $preview) { source in
             NavigationStack {
@@ -436,6 +454,8 @@ struct SentFileCard: View {
             .presentationDragIndicator(.visible)
         }
         .sheet(item: $shared) { ActivitySheet(urls: $0.urls) }
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
         .alert("Couldn't open", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -444,34 +464,51 @@ struct SentFileCard: View {
     }
 
     private func open() {
-        guard let backend = app?.backend(on: computer), !loading else { return }
+        guard let app, !reading else { return }
+        guard let path else { return readElsewhere(app) }
+        let downloads = SentDownloads.shared
+        if let item = downloads[SentDownloads.key(computer, path, in: app)], item.phase == .running {
+            // Not the second tap of a double one.
+            guard item.startedAt < .now - 0.6 else { return }
+            Haptics.selection()
+            downloads.pause(item)
+            return
+        }
         Haptics.selection()
-        loading = true
+        let item = downloads.start(name: name, route: path, on: computer, in: app)
+        let run = item.run
         Task {
-            defer { loading = false }
+            if let file = await run?.value {
+                // Left meanwhile: it is here, for the next tap.
+                guard onScreen else { return }
+                do { show(try SentFileSource(file: file)) } catch { failure = error.localizedDescription }
+            } else if item.phase == .failed {
+                Haptics.notify(.error)
+                failure = item.error
+            }
+        }
+    }
+
+    /// A data: URL, or a file on the open web.
+    private func readElsewhere(_ app: AppModel) {
+        guard let api = app.api(on: computer) else { return }
+        Haptics.selection()
+        reading = true
+        Task {
+            defer { reading = false }
             do {
-                let data: Data
-                if route.hasPrefix("/") {
-                    data = try await HerdrSent.fetch(backend, route: route)
-                } else if let path = AlmaAPI.backendImagePath(for: route) {
-                    // A chat's file part: the Mac's own URL (localhost) or a file on it.
-                    data = try await HerdrSent.fetch(backend, route: path)
-                } else if let api = app?.api(on: computer) {
-                    // A data: URL, or a file on the open web.
-                    data = try await api.imageData(url: route)
-                } else {
-                    return
-                }
-                let source = SentFileSource(name: name, data: data)
-                if source.previewable {
-                    preview = source
-                } else {
-                    let url = try source.copy()
-                    shared = ExportedFiles(urls: [url])
-                }
+                show(try SentFileSource(name: name, data: await api.imageData(url: route)))
             } catch {
                 failure = error.localizedDescription
             }
+        }
+    }
+
+    private func show(_ source: SentFileSource) {
+        if source.previewable {
+            preview = source
+        } else {
+            do { shared = ExportedFiles(urls: [try source.copy()]) } catch { failure = error.localizedDescription }
         }
     }
 }
@@ -482,10 +519,20 @@ final class SentFileSource: FileSource, Identifiable {
     let name: String
     let data: Data
     let id = UUID()
+    /// Where it is on the disk, under its own name.
+    private let file: URL?
 
     init(name: String, data: Data) {
         self.name = name
         self.data = data
+        file = nil
+    }
+
+    /// One SentStore keeps: read from there as it is needed, not into memory.
+    init(file: URL) throws {
+        name = file.lastPathComponent
+        data = try Data(contentsOf: file, options: .mappedIfSafe)
+        self.file = file
     }
 
     /// The preview shows documents, media, pages, and text; anything else
@@ -494,13 +541,17 @@ final class SentFileSource: FileSource, Identifiable {
         FileKind.isDocument(name) || FileKind.isMedia(name) || FileKind.isImage(name) || FileKind.isPage(name) || text != nil
     }
 
+    /// The file as text, as much of it as the preview shows.
     private var text: String? {
-        guard !data.contains(0) else { return nil }
-        return String(data: data, encoding: .utf8)
+        let head = data.prefix(400_000)
+        guard !head.contains(0) else { return nil }
+        // Cut off, the last character may be only half there.
+        return (0 ... (head.count < data.count ? 3 : 0)).lazy.compactMap { String(data: head.dropLast($0), encoding: .utf8) }.first
     }
 
     /// The bytes under the file's own name, in a folder of their own.
     func copy() throws -> URL {
+        if let file { return file }
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("sent", isDirectory: true)
             .appendingPathComponent(id.uuidString, isDirectory: true)
@@ -518,13 +569,11 @@ final class SentFileSource: FileSource, Identifiable {
 
     func fileContent(_ path: String) async throws -> FileContent {
         guard path == name, let text else { throw APIError(status: 404, message: String(localized: "This file is no longer on your computer.")) }
-        let limit = 400_000
-        let shown = text.utf8.count > limit ? String(decoding: Data(text.utf8.prefix(limit)), as: UTF8.self) : text
         return FileContent([
-            "content": .string(shown),
+            "content": .string(text),
             "language": .string((name as NSString).pathExtension.lowercased()),
             "size": .number(Double(data.count)),
-            "truncated": .bool(shown.utf8.count < text.utf8.count),
+            "truncated": .bool(text.utf8.count < data.count),
         ])
     }
 

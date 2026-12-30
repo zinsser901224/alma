@@ -365,7 +365,7 @@
         "askAnything": "Ask anything — @ for files, / for commands",
         "expandComposer": "Expand the message box",
         "collapseComposer": "Collapse the message box",
-        "moreOptions": "More options",
+        "addMenu": "Add files and more",
         "scheduledSend": {
             "menu": "Schedule a send…",
             "title": "Schedule a send",
@@ -1160,6 +1160,7 @@
         },
         "generalGroups": {
             "models": "Models",
+            "permissions": "Tool permissions",
             "behavior": "Behavior",
             "system": "System"
         },
@@ -1772,6 +1773,9 @@
             "acpIdleTimeoutMinutes": "ACP agent idle timeout",
             "acpIdleTimeoutDesc": "Your next message resumes its session when the agent supports it",
             "acpMaxIdleSessions": "Idle ACP agents kept",
+            "codexEphemeralChats": "Temporary Codex sessions in chats",
+            "codexEphemeralDesc": "Codex (ACP) saves nothing in ~/.codex/sessions; the chat stays in Alma. Needs codex-acp 2.17 or later",
+            "codexEphemeralScheduled": "Temporary Codex sessions in scheduled tasks",
             "imageOffloadAt": "Images kept in a request",
             "imageOffloadDesc": "When a chat's request carries this many images, the oldest half are sent as file paths. 0 = never",
             "showTokenUsage": "Show token usage",
@@ -2046,6 +2050,14 @@
         },
         "mobileRelay": {
             "title": "Remote access",
+            "signIn": {
+                "away": "Your phone can't reach this computer when you're out.",
+                "soon": "After that your phone can't reach this computer when you're out.",
+                "key": "The relay refused its key",
+                "expiring": "Remote access sign-in ends {{date}}",
+                "expired": "Remote access sign-in expired",
+                "refused": "The relay refused this computer's sign-in"
+            },
             "description": "Connects through a relay, so there are no ports to open.",
             "relayConnection": "Relay connection",
             "deviceName": "Device name",
@@ -2422,6 +2434,10 @@
             "nextTurn": {
                 "label": "Next turn",
                 "description": "Scroll the open thread to the next prompt, or past the last to the end"
+            },
+            "retryTurn": {
+                "label": "Retry interrupted turn",
+                "description": "Run a turn that was cut off again, going on from the steps it finished"
             },
             "regenerateTitle": {
                 "label": "Regenerate title",
@@ -4045,7 +4061,10 @@
         "quota": {
             "title": "Quota left",
             "pin": "Show in the sidebar",
-            "unpin": "Take out of the sidebar"
+            "unpin": "Take out of the sidebar",
+            "off": "Turn off",
+            "offDone": "Quota left is off",
+            "offHint": "Nothing is read any more. Turn it on again in Settings → General → Features to show."
         },
         "background": {
             "shelf": "Background",
@@ -7401,6 +7420,7 @@
         "parallelMore": "More",
         "follow": "Personal agent follows",
         "archiveDone": "Archive a card's chat once it's done",
+        "worktrees": "A Git worktree for each card",
         "storeInProject": "Store in project",
         "syncIssues": "Sync issues",
         "issueLabel": "Only with label",
@@ -7450,6 +7470,72 @@
             "openFailed": "Couldn't open {{name}}",
             "prev": "Previous",
             "next": "Next"
+        },
+        "worktreeBase": "Worktree base ref (optional)",
+        "view": {
+            "board": "Board",
+            "runs": "Runs"
+        },
+        "overview": {
+            "short": "All",
+            "title": "All boards overview",
+            "empty": "No cards in progress across your boards."
+        },
+        "verify": {
+            "command": "Verification command",
+            "commandPh": "e.g. go test ./... or pnpm test",
+            "metric": "Target metric (optional)",
+            "targetVal": "Target",
+            "frozen": "Frozen paths (immutable)"
+        },
+        "autopilot": {
+            "enable": "Autopilot (iterate until verified)",
+            "keepOrRevert": "Keep improvements, undo regressions",
+            "reviewGate": "Zero-context review gate",
+            "tracks": "Parallel tracks"
+        },
+        "runs": {
+            "emptyTitle": "No Autopilot runs yet",
+            "emptyDesc": "Attach a verification command to the board or a card to run unattended keep-or-revert iterations.",
+            "configure": "Configure verification",
+            "attempts": "attempts",
+            "kept": "kept",
+            "undone": "undone",
+            "replay": "Replay",
+            "stopReplay": "Stop replay",
+            "pause": "Pause",
+            "resume": "Resume",
+            "stop": "Stop",
+            "attemptStrip": "Attempt timeline",
+            "waitingFirst": "Waiting for first checkpoint…",
+            "target": "Target {{v}}",
+            "noMetricYet": "Waiting for baseline measurement…",
+            "diff": "Diff",
+            "diffTitle": "Attempt Diff",
+            "gitDiff": "Git Diff",
+            "verifyLog": "Verification Output",
+            "reviewGate": "Review Gate",
+            "colNext": "Next",
+            "colTrying": "Trying",
+            "colKept": "Kept",
+            "addIdeaPh": "Queue next idea…",
+            "addIdea": "Add to queue",
+            "checkNow": "Verify now",
+            "undoneCount": "{{n}} undone",
+            "merge": "Merge",
+            "openPr": "Open PR",
+            "noKeptYet": "No improvements kept yet.",
+            "viewRun": "View Run",
+            "startAutopilot": "Autopilot",
+            "startFailed": "Couldn't start Autopilot: {{error}}",
+            "landed": "Landed {{branch}} ({{result}})",
+            "status": {
+                "running": "Running",
+                "paused": "Paused",
+                "completed": "Completed",
+                "stopped": "Stopped",
+                "needs_you": "Needs you"
+            }
         }
     },
     "liveTranslate": {
@@ -7933,6 +8019,15 @@
             "pincer": "Split by area, all at once",
             "race": "Same task, the best one kept",
             "cover": "Every step checked"
+        },
+        "plainTerms": "Plain engineering terms",
+        "plain": {
+            "cmd": "Lead",
+            "eng": "Builder",
+            "rev": "Reviewer",
+            "sco": "Explorer",
+            "deploy": "Start run",
+            "deleteTeam": "Delete team"
         }
     },
     "serverProblem": {
