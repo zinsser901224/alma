@@ -51,7 +51,7 @@ struct BoardRunsView: View {
                 ContentUnavailableView {
                     Label("No Autopilot runs yet", systemImage: "waveform.path.ecg")
                 } description: {
-                    Text("Attach a verification command to the board or a card to run unattended keep-or-revert iterations.")
+                    Text("Enable Autopilot on the board or start it on any card — AI automatically chooses and tests the right check.")
                 } actions: {
                     Button("Board Settings", action: openSettings).buttonStyle(.bordered)
                 }
@@ -326,7 +326,7 @@ struct BoardRunsView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
-                                        Text("#\(att.seq)").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.green)
+                                        Text("#\(att.seq)").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Self.sageAccent)
                                         if let v = att.metric, let m = run.verify?.metric {
                                             Text(m.format(v)).font(.subheadline.weight(.semibold).monospacedDigit())
                                         }
@@ -379,11 +379,16 @@ struct BoardRunsView: View {
         }
     }
 
+    private static let sageAccent = Color(UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(red: 0x8D/255, green: 0xB1/255, blue: 0x9A/255, alpha: 1)
+            : UIColor(red: 0x62/255, green: 0x84/255, blue: 0x6D/255, alpha: 1)
+    })
+
     private func statusColor(_ st: String) -> Color {
         switch st {
-        case "running": Theme.Text.primary
+        case "running", "completed": Self.sageAccent
         case "needs_you": Theme.Status.waiting
-        case "completed": .green
         default: Theme.Text.secondary
         }
     }
@@ -401,10 +406,10 @@ struct BoardRunsView: View {
 
     private func attemptColor(_ st: String) -> Color {
         switch st {
-        case "kept": .green.opacity(0.85)
-        case "baseline": Theme.Text.secondary.opacity(0.5)
+        case "kept": Self.sageAccent.opacity(0.85)
+        case "baseline": Theme.Text.secondary.opacity(0.45)
         case "crash", "rejected": Theme.Text.destructive.opacity(0.55)
-        default: Theme.Text.primary.opacity(0.14)
+        default: Theme.Text.primary.opacity(0.12)
         }
     }
 
@@ -501,12 +506,17 @@ private struct BoardProgressCurveCanvas: View {
                 pad + ch * CGFloat(1 - (v - minV) / span)
             }
 
+            let sage = Color(UIColor { tc in
+                tc.userInterfaceStyle == .dark
+                    ? UIColor(red: 0x8D/255, green: 0xB1/255, blue: 0x9A/255, alpha: 1)
+                    : UIColor(red: 0x62/255, green: 0x84/255, blue: 0x6D/255, alpha: 1)
+            })
             if let t = metric.target {
                 var tp = Path()
                 let y = toY(t)
                 tp.move(to: CGPoint(x: pad, y: y))
                 tp.addLine(to: CGPoint(x: size.width - pad, y: y))
-                ctx.stroke(tp, with: .color(.green.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                ctx.stroke(tp, with: .color(sage.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
             }
 
             var line = Path()
@@ -532,13 +542,13 @@ private struct BoardProgressCurveCanvas: View {
             }
             if started {
                 line.addLine(to: CGPoint(x: toX(attempts.count - 1), y: lastY))
-                ctx.stroke(line, with: .color(.primary.opacity(0.8)), lineWidth: 1.8)
+                ctx.stroke(line, with: .color(sage), lineWidth: 1.9)
             }
             for q in pts {
                 let pt = CGPoint(x: toX(q.idx), y: toY(q.val))
-                let r: CGFloat = q.kept ? 3 : 2
+                let r: CGFloat = q.kept ? 3.2 : 2
                 let rect = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
-                ctx.fill(Path(ellipseIn: rect), with: .color(q.kept ? .green : .secondary.opacity(0.4)))
+                ctx.fill(Path(ellipseIn: rect), with: .color(q.kept ? sage : .secondary.opacity(0.32)))
             }
         }
     }
@@ -561,10 +571,14 @@ private struct BoardAttemptDiffSheet: View {
                             ScrollView(.horizontal, showsIndicators: true) {
                                 VStack(alignment: .leading, spacing: 1) {
                                     ForEach(Array(detail.diff.split(separator: "\n", omittingEmptySubsequences: false).prefix(400).enumerated()), id: \.offset) { _, line in
-                                        let s = String(line)
+                                        let s = String(line).replacingOccurrences(of: "\t", with: "    ")
                                         Text(verbatim: s)
                                             .font(.caption.monospaced())
                                             .foregroundStyle(diffLineColor(s))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 1)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .background(diffLineBg(s))
                                             .textSelection(.enabled)
                                     }
                                 }
@@ -588,7 +602,7 @@ private struct BoardAttemptDiffSheet: View {
                 }
                 .padding()
             }
-            .navigationTitle("#\(detail.attempt.seq) · \(detail.attempt.status.uppercased())")
+            .navigationTitle("#\(detail.attempt.seq) · \(attemptStatusLabel(detail.attempt.status))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -598,10 +612,40 @@ private struct BoardAttemptDiffSheet: View {
         }
     }
 
+    private static let sageColor = Color(UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(red: 0x8D/255, green: 0xB1/255, blue: 0x9A/255, alpha: 1)
+            : UIColor(red: 0x62/255, green: 0x84/255, blue: 0x6D/255, alpha: 1)
+    })
+
+    private static let roseColor = Color(UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(red: 0xBE/255, green: 0x93/255, blue: 0x92/255, alpha: 1)
+            : UIColor(red: 0x9B/255, green: 0x6E/255, blue: 0x6A/255, alpha: 1)
+    })
+
+    private func attemptStatusLabel(_ st: String) -> String {
+        switch st {
+        case "kept": String(localized: "Kept")
+        case "undone": String(localized: "Undone")
+        case "baseline": String(localized: "Baseline")
+        case "crash": String(localized: "Failed")
+        case "rejected": String(localized: "Rejected")
+        default: st.capitalized
+        }
+    }
+
     private func diffLineColor(_ line: String) -> Color {
-        if line.hasPrefix("+") && !line.hasPrefix("+++") { return .green }
-        if line.hasPrefix("-") && !line.hasPrefix("---") { return Theme.Text.destructive }
+        if line.hasPrefix("+") && !line.hasPrefix("+++") { return Self.sageColor }
+        if line.hasPrefix("-") && !line.hasPrefix("---") { return Self.roseColor }
         if line.hasPrefix("@@") { return Theme.Text.secondary }
         return Theme.Text.primary
+    }
+
+    private func diffLineBg(_ line: String) -> Color {
+        if line.hasPrefix("+") && !line.hasPrefix("+++") { return Self.sageColor.opacity(0.12) }
+        if line.hasPrefix("-") && !line.hasPrefix("---") { return Self.roseColor.opacity(0.12) }
+        if line.hasPrefix("@@") { return Theme.Text.primary.opacity(0.04) }
+        return .clear
     }
 }

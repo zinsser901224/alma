@@ -596,7 +596,7 @@ struct BoardCardRow: View {
             if let rs = card.runSummary {
                 HStack(spacing: 5) {
                     Circle()
-                        .fill(rs.status == "running" ? Color.green : (rs.status == "needs_you" ? Theme.Status.waiting : Theme.Text.tertiary))
+                        .fill(rs.status == "running" ? Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x8D/255, green: 0xB1/255, blue: 0x9A/255, alpha: 1) : UIColor(red: 0x62/255, green: 0x84/255, blue: 0x6D/255, alpha: 1) }) : (rs.status == "needs_you" ? Theme.Status.waiting : Theme.Text.tertiary))
                         .frame(width: 6, height: 6)
                     Text("\(rs.keptCount)/\(rs.totalAttempts) kept")
                         .monospacedDigit()

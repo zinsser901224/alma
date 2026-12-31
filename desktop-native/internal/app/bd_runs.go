@@ -1,10 +1,11 @@
 package app
 
 // Runs view & Autopilot inspection for Boards (docs/board-autopilot.md):
-// calm monochrome-first attempt matrix, monotonic progress curve, 3-column
-// Next / Trying / Kept flow, unified Diff & Log inspector (including undone
-// attempts via refs/alma/attempts/<cardId>/<seq>), 10-second Replay, and
-// cross-project active overview (#1141).
+// calm botanical-monochrome surface hierarchy matching Alma's Magpie/Linear
+// palette (p.Card on p.Background, msgGreen / msgRed accents, theme.FontMono
+// for code & metrics), centered editorial 2-zone layout, Attempt Timeline
+// ribbon, clean Y-gutter Progress Curve, unified monospace Diff & Log
+// inspector, 10-second Replay, and structured cross-project overview (#1141).
 
 import (
 	"fmt"
@@ -22,23 +23,83 @@ import (
 )
 
 var (
-	bdIRuns    = lucide(`<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>`)
-	bdIPause   = lucide(`<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>`)
-	bdIStop    = lucide(`<rect x="5" y="5" width="14" height="14" rx="2"/>`)
-	bdIGitPr   = lucide(`<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/>`)
-	bdIMerge   = lucide(`<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>`)
-	bdILayers  = lucide(`<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>`)
-	bdIDiff    = lucide(`<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M12 11v6"/><path d="M9 14h6"/>`)
-	bdIXClose  = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
-	bdKeptCol  = ui.Hex("#16a34a")
-	bdKeptDark = ui.Hex("#22c55e")
+	bdIRuns   = lucide(`<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>`)
+	bdIPause  = lucide(`<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>`)
+	bdIStop   = lucide(`<rect x="5" y="5" width="14" height="14" rx="2"/>`)
+	bdIGitPr  = lucide(`<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/>`)
+	bdIMerge  = lucide(`<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>`)
+	bdILayers = lucide(`<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>`)
+	bdIDiff   = lucide(`<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M12 11v6"/><path d="M9 14h6"/>`)
+	bdIXClose = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
 )
 
-func bdKeptColor(p *theme.Palette) ui.Color {
-	if p.Dark {
-		return bdKeptDark
+// bdKeptColor / bdBadColor reuse Alma's botanical desaturated sage & muted rose
+// so Board Autopilot blends seamlessly into Light, Dark, and Soft Dark themes.
+func bdKeptColor(p *theme.Palette) ui.Color { return msgGreen(p) }
+func bdBadColor(p *theme.Palette) ui.Color  { return msgRed(p) }
+
+func bdAttemptStatusLabel(status string) string {
+	switch status {
+	case "baseline":
+		return i18n.T("board.runs.baseline", "Baseline")
+	case "kept":
+		return i18n.T("board.runs.colKept", "Kept")
+	case "undone":
+		return i18n.T("board.runs.undone", "Undone")
+	case "crash":
+		return i18n.T("board.runs.crash", "Failed")
+	case "rejected":
+		return i18n.T("board.runs.rejected", "Rejected")
+	case "rework":
+		return i18n.T("board.runs.rework", "Rework")
+	default:
+		return status
 	}
-	return bdKeptCol
+}
+
+func bdTrackStateLabel(state string) string {
+	switch state {
+	case "editing":
+		return i18n.T("board.runs.track.editing", "Editing")
+	case "verifying":
+		return i18n.T("board.runs.track.verifying", "Verifying")
+	case "reviewing":
+		return i18n.T("board.runs.track.reviewing", "Reviewing")
+	case "provisioning":
+		return i18n.T("board.runs.track.provisioning", "Preparing")
+	case "idle":
+		return i18n.T("board.runs.track.idle", "Idle")
+	case "paused":
+		return i18n.T("board.runs.status.paused", "Paused")
+	case "done":
+		return i18n.T("board.runs.status.completed", "Completed")
+	default:
+		return state
+	}
+}
+
+func bdMetricDeltaPct(base, best *float64) (string, bool) {
+	if base == nil || best == nil || math.Abs(*base) < 1e-9 {
+		return "", false
+	}
+	pct := (*best - *base) / math.Abs(*base) * 100
+	if math.Abs(pct) < 0.05 {
+		return "0%", true
+	}
+	if pct > 0 {
+		return fmt.Sprintf("+%.1f%%", pct), true
+	}
+	return fmt.Sprintf("−%.1f%%", math.Abs(pct)), true
+}
+
+func bdFormatSignedDelta(d float64, unit string) string {
+	if d > 0 {
+		return "+" + bdFormatMetricVal(d, unit)
+	}
+	if d < 0 {
+		return "−" + bdFormatMetricVal(math.Abs(d), unit)
+	}
+	return bdFormatMetricVal(0, unit)
 }
 
 // ── REST API helpers for Autopilot Runs & Overview ──────────────────
@@ -140,6 +201,47 @@ func (a *App) bdFetchVerifyPresets(st *bdState, f *bdForm, dir, boardID string) 
 			if err == nil {
 				f.verifyPresets = out.Presets
 			}
+		})
+	}()
+}
+
+func (a *App) bdProbeVerifyWithAI(st *bdState, f *bdForm, dir, boardID, cardTitle, cardBody string) {
+	if f.verifyProbeBusy || a.bdBackend(st) == nil {
+		return
+	}
+	f.verifyProbeBusy = true
+	f.verifyProbeErr = ""
+	body := map[string]any{
+		"dir":     dir,
+		"boardId": boardID,
+		"goal":    strings.TrimSpace(f.verifyGoal),
+		"title":   cardTitle,
+		"body":    cardBody,
+		"dryRun":  true,
+	}
+	go func() {
+		var out struct {
+			Verify           bdVerifySpec     `json:"verify"`
+			Presets          []bdVerifyPreset `json:"presets"`
+			Source           string           `json:"source"`
+			DryRunRan        bool             `json:"dryRunRan"`
+			DryRunExit       int              `json:"dryRunExit"`
+			DryRunDurationMs int64            `json:"dryRunDurationMs"`
+		}
+		err := a.bdCall(st, http.MethodPost, "/api/boards/detect-verify", body, &out)
+		a.update(func() {
+			f.verifyProbeBusy = false
+			if err != nil {
+				f.verifyProbeErr = err.Error()
+				return
+			}
+			if len(out.Presets) > 0 {
+				f.verifyPresets = out.Presets
+			}
+			f.verifyProbeCmd = out.Verify.Command
+			f.verifyProbeSummary = out.Verify.AutoSummary
+			f.verifyProbeDurMs = out.DryRunDurationMs
+			f.verifyProbeExit = out.DryRunExit
 		})
 	}()
 }
@@ -334,79 +436,59 @@ func bdAttemptVisible(attempts []bdAttemptRecord, replay bool, replayIdx int) []
 	return attempts[:replayIdx]
 }
 
-// bdRunsView renders the native Runs / 脉络 view for the active board.
+// bdRunsView renders the native Runs view with spacious 2-zone layout.
 func (a *App) bdRunsView(c *ui.Context, p *theme.Palette, pageW float32) {
 	st := a.bdSt()
-	root := ui.Column(c.Key("bd-runs-root")).Grow(1).MinHeight(0).FillWidth().Gap(10).Padding(4, 16, 16, 16)
-	if g3Mounted(root) {
+	scroll := ui.Scroll(c.Key("bd-runs-root")).Grow(1).MinHeight(0).FillWidth()
+	if g3Mounted(scroll) {
 		a.bdFetchBoardRunsOf(st)
 	}
-	root.Children(func() {
-		ov := st.runsOv
-		if ov != nil && len(ov.Runs) > 0 {
-			a.bdRunsStripSelector(c, p, st, ov)
-		}
-		if st.runCardID == "" && ov != nil && len(ov.Runs) > 0 {
-			st.runCardID = ov.Runs[0].CardID
-			a.bdFetchRunDetailOf(st, st.runCardID)
-		}
-		if st.runDetail == nil || st.runDetail.Run == nil {
-			a.bdRunsEmpty(c, p, st)
-			return
-		}
-		run := st.runDetail.Run
-		allAttempts := st.runDetail.Attempts
-
-		// Drive Replay step timer ONLY while actively replaying (zero rebuilds on idle).
-		if st.runReplay {
-			if len(allAttempts) <= 1 || st.runReplayIdx >= len(allAttempts) {
-				st.runReplay = false
-			} else {
-				stepDur := max(120*time.Millisecond, min(600*time.Millisecond, 10*time.Second/time.Duration(len(allAttempts))))
-				if time.Since(st.runReplayAt) >= stepDur {
-					st.runReplayIdx++
-					st.runReplayAt = time.Now()
-					if st.runReplayIdx <= len(allAttempts) {
-						st.runSelAttempt = allAttempts[st.runReplayIdx-1].ID
-					}
-				}
-				if st.runReplay {
-					c.After(stepDur)
-				}
+	scroll.Children(func() {
+		ui.Column(c.Key("bd-runs-center")).FillWidth().MaxWidth(1060).AlignSelf(ui.Center).
+			Padding(8, 24, 32, 24).Gap(14).Children(func() {
+			ov := st.runsOv
+			if ov != nil && len(ov.Runs) > 1 {
+				a.bdRunsStripSelector(c, p, st, ov)
 			}
-		}
-		attempts := bdAttemptVisible(allAttempts, st.runReplay, st.runReplayIdx)
+			if st.runCardID == "" && ov != nil && len(ov.Runs) > 0 {
+				st.runCardID = ov.Runs[0].CardID
+				a.bdFetchRunDetailOf(st, st.runCardID)
+			}
+			if st.runDetail == nil || st.runDetail.Run == nil {
+				a.bdRunsEmpty(c, p, st)
+				return
+			}
+			run := st.runDetail.Run
+			allAttempts := st.runDetail.Attempts
 
-		// 1. Morning Summary KPI Bar.
-		a.bdRunsKPIBar(c, p, st, run, len(allAttempts))
-
-		// 2. Main Split: Left (Attempt Strip + Progress Curve + Selected Attempt) | Right (Next / Trying / Kept).
-		wide := pageW >= 960
-		body := ui.Scroll(c.Key("bd-runs-scroll")).Grow(1).MinHeight(0).FillWidth()
-		body.Children(func() {
-			if wide {
-				ui.Row(c.Key("bd-runs-split")).FillWidth().Gap(14).AlignItems(ui.Start).Children(func() {
-					ui.Column(c.Key("bd-runs-left")).Width(min(440, pageW*0.4)).Shrink(0).Gap(12).Children(func() {
-						a.bdAttemptStripCard(c, p, st, run, attempts)
-						if run.Verify.Metric != nil {
-							a.bdProgressCurveCard(c, p, run, attempts)
+			// Drive Replay step timer ONLY while actively replaying (zero rebuilds on idle).
+			if st.runReplay {
+				if len(allAttempts) <= 1 || st.runReplayIdx >= len(allAttempts) {
+					st.runReplay = false
+				} else {
+					stepDur := max(120*time.Millisecond, min(600*time.Millisecond, 10*time.Second/time.Duration(len(allAttempts))))
+					if time.Since(st.runReplayAt) >= stepDur {
+						st.runReplayIdx++
+						st.runReplayAt = time.Now()
+						if st.runReplayIdx <= len(allAttempts) {
+							st.runSelAttempt = allAttempts[st.runReplayIdx-1].ID
 						}
-						a.bdSelectedAttemptCard(c, p, st, run, attempts)
-					})
-					ui.Column(c.Key("bd-runs-right")).Grow(1).MinWidth(0).Gap(12).Children(func() {
-						a.bdRunsThreeColumns(c, p, st, run, attempts)
-					})
-				})
-			} else {
-				ui.Column(c.Key("bd-runs-stack")).FillWidth().Gap(12).Children(func() {
-					a.bdAttemptStripCard(c, p, st, run, attempts)
-					if run.Verify.Metric != nil {
-						a.bdProgressCurveCard(c, p, run, attempts)
 					}
-					a.bdSelectedAttemptCard(c, p, st, run, attempts)
-					a.bdRunsThreeColumns(c, p, st, run, attempts)
-				})
+					if st.runReplay {
+						c.After(stepDur)
+					}
+				}
 			}
+			attempts := bdAttemptVisible(allAttempts, st.runReplay, st.runReplayIdx)
+
+			// 1. Unified Calm Hero Card (Title + Actions + Hero Metric & KPI Strip)
+			a.bdRunsHeroCard(c, p, st, run, attempts, len(allAttempts))
+
+			// 2. Unified Visualization & Inspector Deck (Attempt Ribbon + Progress Curve | Selected Attempt)
+			a.bdRunsVisualDeck(c, p, st, run, attempts, pageW)
+
+			// 3. Asymmetric 2-Column Workspace: Left (Attempts Feed: Kept | Undone) | Right (Parallel Tracks + Next Queue)
+			a.bdRunsWorkspace(c, p, st, run, attempts, pageW)
 		})
 	})
 }
@@ -416,31 +498,29 @@ func (a *App) bdRunsStripSelector(c *ui.Context, p *theme.Palette, st *bdState, 
 		for _, rs := range ov.Runs {
 			rs := rs
 			sel := rs.CardID == st.runCardID
-			b := ui.ButtonBase(c.Key("run-tab:"+rs.CardID)).Height(24).Padding(0, 9).Radius(12).Gap(5).AlignItems(ui.Center).Label(rs.CardTitle)
+			b := ui.ButtonBase(c.Key("run-tab:"+rs.CardID)).Height(28).Padding(0, 11).Radius(8).Gap(6).AlignItems(ui.Center).Label(rs.CardTitle)
 			fg := p.MutedForeground
 			if sel {
-				b.Background(p.Foreground.Alpha(.09)).Border(1, p.Foreground.Alpha(.18))
+				b.Background(p.Card).Border(1, p.Border)
 				fg = p.Foreground
-			} else {
-				b.Border(1, p.Border)
-				if b.Hovered() {
-					fg = p.Foreground
-				}
+			} else if b.Hovered() {
+				b.Background(p.Foreground.Alpha(.04))
+				fg = p.Foreground
 			}
 			b.Children(func() {
 				switch rs.Status {
 				case "running":
-					hdsWorking(c, p.MutedForeground, 9)
+					hdsWorking(c, bdKeptColor(p), 9)
 				case "needs_you":
 					ui.Box(c).Size(6, 6).Radius(3).Background(hdsOrange500).Shrink(0)
 				case "completed":
 					ui.Box(c).Size(6, 6).Radius(3).Background(bdKeptColor(p)).Shrink(0)
 				default:
-					ui.Box(c).Size(6, 6).Radius(3).Background(p.MutedForeground.Alpha(.4)).Shrink(0)
+					ui.Box(c).Size(6, 6).Radius(3).Background(p.MutedForeground.Alpha(.45)).Shrink(0)
 				}
 				ui.Text(c, rs.CardTitle).FontSize(textXs).LineHeight(lhXs).FontWeight(500).TextColor(fg).MaxLines(1).Ellipsis("…")
 				meta := fmt.Sprintf("%d/%d", rs.KeptCount, rs.TotalAttempts)
-				ui.Text(c, meta).FontSize(10).LineHeight(1).TextColor(p.MutedForeground).FontFeatures("tnum").NoWrap()
+				ui.Text(c, meta).Font(theme.FontMono).FontSize(10).LineHeight(1).TextColor(p.MutedForeground).NoWrap()
 			})
 			if b.Clicked() {
 				st.runCardID = rs.CardID
@@ -453,15 +533,16 @@ func (a *App) bdRunsStripSelector(c *ui.Context, p *theme.Palette, st *bdState, 
 }
 
 func (a *App) bdRunsEmpty(c *ui.Context, p *theme.Palette, st *bdState) {
-	ui.Column(c.Key("bd-runs-empty")).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(10).Padding(32).Children(func() {
+	ui.Column(c.Key("bd-runs-empty")).FillWidth().Padding(48, 32).Radius(12).Background(p.Card).Border(1, p.Border).
+		AlignItems(ui.Center).Justify(ui.Center).Gap(10).Children(func() {
 		ui.Icon(c, bdIRuns).Size(22, 22).TextColor(p.MutedForeground.Alpha(0.65))
 		ui.Text(c, i18n.T("board.runs.emptyTitle", "No Autopilot runs yet")).FontSize(14).FontWeight(500).TextColor(p.Foreground)
-		ui.Text(c, i18n.T("board.runs.emptyDesc", "Attach a verification command to the board or a card to run unattended keep-or-revert iterations.")).
-			FontSize(textSm).LineHeight(lhSm).TextColor(p.MutedForeground).MaxWidth(400).TextAlign(ui.Center)
+		ui.Text(c, i18n.T("board.runs.emptyDesc", "Start Autopilot on any card — AI will automatically choose and verify the right check for your project.")).
+			FontSize(textSm).LineHeight(lhSm).TextColor(p.MutedForeground).MaxWidth(420).TextAlign(ui.Center)
 		ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
-			if g4Btn(c.Key("bd-runs-cfg"), p, g4B{v: g4Outline, sm: true, icon: bdISettings, iconSize: 12, label: i18n.T("board.runs.configure", "Configure verification")}).Clicked() {
+			if g4Btn(c.Key("bd-runs-cfg"), p, g4B{v: g4Outline, sm: true, icon: bdISettings, iconSize: 12, label: i18n.T("board.runs.configure", "Autopilot settings")}).Clicked() {
 				a.bdOpenSettings()
-				st.form.adv = true
+				st.form.tab = "autopilot"
 			}
 			if g4Btn(c.Key("bd-runs-back"), p, g4B{v: g4Ghost, sm: true, label: i18n.T("board.view.board", "Board")}).Clicked() {
 				st.view = "board"
@@ -470,101 +551,199 @@ func (a *App) bdRunsEmpty(c *ui.Context, p *theme.Palette, st *bdState) {
 	})
 }
 
-func (a *App) bdRunsKPIBar(c *ui.Context, p *theme.Palette, st *bdState, run *bdRunState, totalAttempts int) {
-	bg := p.Foreground.Alpha(.03)
-	if p.Dark {
-		bg = p.Foreground.Alpha(.045)
-	}
-	ui.Row(c.Key("bd-runs-kpi")).FillWidth().Shrink(0).Padding(10, 14).Radius(10).Background(bg).Border(1, p.Border.Alpha(.7)).
-		Gap(14).AlignItems(ui.Center).Wrap().Children(func() {
-		// Status pill
-		stLabel, stCol := i18n.T("board.runs.status."+run.Status, run.Status), p.MutedForeground
-		switch run.Status {
-		case "running":
-			stLabel = i18n.T("board.runs.status.running", "Running")
-			stCol = p.Foreground
-		case "needs_you":
-			stLabel = i18n.T("board.needsYou", "Needs you")
-			stCol = hdsOrange500
-		case "completed":
-			stLabel = i18n.T("board.runs.status.completed", "Completed")
-			stCol = bdKeptColor(p)
-		case "paused":
-			stLabel = i18n.T("board.runs.status.paused", "Paused")
-		case "stopped":
-			stLabel = i18n.T("board.runs.status.stopped", "Stopped")
+func (a *App) bdRunsHeroCard(c *ui.Context, p *theme.Palette, st *bdState, run *bdRunState, attempts []bdAttemptRecord, totalAttempts int) {
+	keptVisible := 0
+	for _, att := range attempts {
+		if att.Status == "kept" {
+			keptVisible++
 		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			if run.Status == "running" {
-				hdsWorking(c, p.Foreground, 10)
-			} else {
-				ui.Box(c).Size(7, 7).Radius(3.5).Background(stCol).Shrink(0)
+	}
+	stLabel, stCol := i18n.T("board.runs.status."+run.Status, run.Status), p.MutedForeground
+	switch run.Status {
+	case "running":
+		stLabel = i18n.T("board.runs.status.running", "Running")
+		stCol = bdKeptColor(p)
+	case "needs_you":
+		stLabel = i18n.T("board.needsYou", "Needs you")
+		stCol = hdsOrange500
+	case "completed":
+		stLabel = i18n.T("board.runs.status.completed", "Completed")
+		stCol = bdKeptColor(p)
+	case "paused":
+		stLabel = i18n.T("board.runs.status.paused", "Paused")
+	case "stopped":
+		stLabel = i18n.T("board.runs.status.stopped", "Stopped")
+	}
+
+	ui.Column(c.Key("bd-runs-kpi")).FillWidth().Shrink(0).Padding(16, 18).Radius(12).
+		Background(p.Card).Border(1, p.Border).Gap(14).Children(func() {
+		// Row 1: Title + Status Pill + Action Cluster
+		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
+			// Status badge
+			ui.Row(c).Height(22).Padding(0, 8).Radius(11).Background(stCol.Alpha(.12)).Gap(5).AlignItems(ui.Center).Shrink(0).Children(func() {
+				if run.Status == "running" {
+					hdsWorking(c, stCol, 9)
+				} else {
+					ui.Box(c).Size(6, 6).Radius(3).Background(stCol).Shrink(0)
+				}
+				ui.Text(c, stLabel).FontSize(11).FontWeight(600).TextColor(stCol).NoWrap()
+			})
+
+			title := run.CardTitle
+			if title == "" {
+				title = run.CardID
 			}
-			ui.Text(c, stLabel).FontSize(textSm).FontWeight(600).TextColor(stCol).NoWrap()
+			ui.Text(c, title).FontSize(15).LineHeight(1.3).FontWeight(600).TextColor(p.Foreground).MaxLines(1).Ellipsis("…").MinWidth(120).Shrink(1)
+
+			if run.Verify.Command != "" {
+				ui.Row(c).Height(22).Padding(0, 8).Radius(6).Background(p.CodeBlockBg).Border(1, p.CodeBlockEdge).AlignItems(ui.Center).Gap(5).Shrink(1).MinWidth(0).Children(func() {
+					if run.Verify.AutoGenerated {
+						ui.Text(c, i18n.T("board.verify.autoBadge", "AI Auto")).FontSize(10).FontWeight(600).TextColor(p.Foreground.Alpha(.72)).NoWrap()
+					}
+					ui.Text(c, run.Verify.Command).Font(theme.FontMono).FontSize(10.5).TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…").MaxWidth(260)
+				})
+			}
+
+			ui.Spacer(c).Grow(1)
+
+			// Controls
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+				if totalAttempts > 1 {
+					rpLabel := i18n.T("board.runs.replay", "Replay")
+					rpVar := g4Ghost
+					if st.runReplay {
+						rpLabel = i18n.T("board.runs.stopReplay", "Stop replay")
+						rpVar = g4Outline
+					}
+					if g4Btn(c.Key("bd-run-replay"), p, g4B{v: rpVar, sm: true, icon: bdIPlay, iconSize: 10, label: rpLabel}).Clicked() {
+						if st.runReplay {
+							st.runReplay = false
+						} else {
+							st.runReplay = true
+							st.runReplayIdx = 1
+							st.runReplayAt = time.Now()
+						}
+					}
+				}
+				if run.Status == "running" {
+					if g4Btn(c.Key("bd-run-pause"), p, g4B{v: g4Outline, sm: true, icon: bdIPause, iconSize: 11, label: i18n.T("board.runs.pause", "Pause"), spin: st.runActing == "pause"}).Clicked() {
+						a.bdPauseCardRun(st, run.CardID, false)
+					}
+				} else if run.Status == "paused" || run.Status == "needs_you" {
+					if g4Btn(c.Key("bd-run-resume"), p, g4B{v: g4Primary, sm: true, icon: bdIPlay, iconSize: 10, label: i18n.T("board.runs.resume", "Resume"), spin: st.runActing == "pause"}).Clicked() {
+						a.bdPauseCardRun(st, run.CardID, true)
+					}
+				}
+				if run.Status == "running" || run.Status == "paused" || run.Status == "needs_you" {
+					if g4Btn(c.Key("bd-run-stop"), p, g4B{v: g4Ghost, sm: true, icon: bdIStop, iconSize: 11, fg: bdBadColor(p), label: i18n.T("board.runs.stop", "Stop"), spin: st.runActing == "stop"}).Clicked() {
+						a.bdStopCardRun(st, run.CardID)
+					}
+				}
+				if keptVisible > 0 {
+					ui.Box(c).Width(1).Height(16).Background(p.Border).Margin(0, 2)
+					if g4Btn(c.Key("bd-land-pr"), p, g4B{v: g4Outline, sm: true, icon: bdIGitPr, iconSize: 11, label: i18n.T("board.runs.openPr", "Open PR"), spin: st.runActing == "land"}).Clicked() {
+						a.bdLandCardRun(st, run.CardID, run.BestTrackID, "pr")
+					}
+					if g4Btn(c.Key("bd-land-merge"), p, g4B{v: g4Primary, sm: true, icon: bdIMerge, iconSize: 11, label: i18n.T("board.runs.merge", "Merge"), spin: st.runActing == "land"}).Clicked() {
+						a.bdLandCardRun(st, run.CardID, run.BestTrackID, "merge")
+					}
+				}
+			})
 		})
 
-		// Metric headline or kept headline
-		if run.Verify.Metric != nil && run.BestMetric != nil {
-			u := run.Verify.Metric.Unit
-			valText := bdFormatMetricVal(*run.BestMetric, u)
-			if run.BaselineMetric != nil {
-				valText = fmt.Sprintf("%s: %s → %s", run.Verify.Metric.Name, bdFormatMetricVal(*run.BaselineMetric, u), bdFormatMetricVal(*run.BestMetric, u))
-			}
-			ui.Text(c, valText).FontSize(textSm).FontWeight(600).TextColor(p.Foreground).FontFeatures("tnum").NoWrap()
-		}
+		ui.Box(c).Height(1).FillWidth().Background(p.Border.Alpha(.65))
 
-		// Attempts KPI
-		kpi := fmt.Sprintf("%d %s · %d %s · %d %s",
-			run.TotalAttempts, i18n.T("board.runs.attempts", "attempts"),
-			run.KeptCount, i18n.T("board.runs.kept", "kept"),
-			run.UndoneCount, i18n.T("board.runs.undone", "undone"),
-		)
-		ui.Text(c, kpi).FontSize(textXs).TextColor(p.MutedForeground).FontFeatures("tnum").NoWrap()
-
-		if run.CostUSD > 0 {
-			ui.Text(c, fmt.Sprintf("$%.2f", run.CostUSD)).FontSize(textXs).TextColor(p.MutedForeground).FontFeatures("tnum").NoWrap()
-		}
-		if run.StatusReason != "" {
-			ui.Text(c, run.StatusReason).FontSize(textXs).TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…").MinWidth(0).Shrink(1)
-		}
-
-		ui.Spacer(c).Grow(1)
-
-		// Action controls: Replay, Pause/Resume, Stop
-		if totalAttempts > 1 {
-			rpLabel := i18n.T("board.runs.replay", "Replay")
-			if st.runReplay {
-				rpLabel = i18n.T("board.runs.stopReplay", "Stop replay")
-			}
-			if g4Btn(c.Key("bd-run-replay"), p, g4B{v: g4Ghost, sm: true, icon: bdIPlay, iconSize: 10, label: rpLabel}).Clicked() {
-				if st.runReplay {
-					st.runReplay = false
-				} else {
-					st.runReplay = true
-					st.runReplayIdx = 1
-					st.runReplayAt = time.Now()
+		// Row 2: Hero Metric + Tabular KPI Strip
+		ui.Row(c).FillWidth().Gap(24).AlignItems(ui.Center).Wrap().Children(func() {
+			if run.Verify.Metric != nil && run.BestMetric != nil {
+				u := run.Verify.Metric.Unit
+				dirArrow := "↓"
+				if run.Verify.Metric.Direction == "higher" {
+					dirArrow = "↑"
 				}
+				ui.Column(c).Gap(3).Shrink(0).Children(func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, fmt.Sprintf("%s %s", run.Verify.Metric.Name, dirArrow)).Font(theme.FontMono).FontSize(11).TextColor(p.MutedForeground)
+						if run.Verify.Metric.Target != nil {
+							ui.Text(c, i18n.T("board.runs.target", "Target {{v}}", "v", bdFormatMetricVal(*run.Verify.Metric.Target, u))).
+								FontSize(10.5).TextColor(p.MutedForeground.Alpha(.85)).FontFeatures("tnum")
+						}
+					})
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, bdFormatMetricVal(*run.BestMetric, u)).FontSize(22).LineHeight(1.15).FontWeight(600).TextColor(p.Foreground).FontFeatures("tnum").NoWrap()
+						if run.BaselineMetric != nil {
+							ui.Text(c, "← "+bdFormatMetricVal(*run.BaselineMetric, u)).FontSize(12).TextColor(p.MutedForeground).FontFeatures("tnum").NoWrap()
+							if pct, ok := bdMetricDeltaPct(run.BaselineMetric, run.BestMetric); ok {
+								ui.Box(c).Height(20).Padding(0, 7).Radius(6).Background(bdKeptColor(p).Alpha(.13)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+									ui.Text(c, pct).Font(theme.FontMono).FontSize(11).FontWeight(600).TextColor(bdKeptColor(p)).NoWrap()
+								})
+							}
+						}
+					})
+				})
+				ui.Box(c).Width(1).Height(34).Background(p.Border.Alpha(.75)).Shrink(0)
 			}
-		}
-		if run.Status == "running" {
-			if g4Btn(c.Key("bd-run-pause"), p, g4B{v: g4Outline, sm: true, icon: bdIPause, iconSize: 11, label: i18n.T("board.runs.pause", "Pause"), spin: st.runActing == "pause"}).Clicked() {
-				a.bdPauseCardRun(st, run.CardID, false)
+
+			statCell := func(label, val string, accent bool) {
+				ui.Column(c).Gap(3).Shrink(0).Children(func() {
+					ui.Text(c, label).FontSize(11).TextColor(p.MutedForeground).NoWrap()
+					col := p.Foreground
+					if accent {
+						col = bdKeptColor(p)
+					}
+					ui.Text(c, val).FontSize(15).LineHeight(1.2).FontWeight(600).TextColor(col).FontFeatures("tnum").NoWrap()
+				})
 			}
-		} else if run.Status == "paused" || run.Status == "needs_you" {
-			if g4Btn(c.Key("bd-run-resume"), p, g4B{v: g4Primary, sm: true, icon: bdIPlay, iconSize: 10, label: i18n.T("board.runs.resume", "Resume"), spin: st.runActing == "pause"}).Clicked() {
-				a.bdPauseCardRun(st, run.CardID, true)
+
+			statCell(i18n.T("board.runs.keptOfTotal", "Kept / Total"),
+				fmt.Sprintf("%d / %d", run.KeptCount, run.TotalAttempts), true)
+			statCell(i18n.T("board.runs.colTrying", "Tracks"), strconv.Itoa(len(run.Tracks)), false)
+			statCell(i18n.T("board.runs.undone", "Undone"), strconv.Itoa(run.UndoneCount), false)
+			if run.CostUSD > 0 {
+				statCell(i18n.T("board.runs.cost", "Cost"), fmt.Sprintf("$%.2f", run.CostUSD), false)
 			}
-		}
-		if run.Status == "running" || run.Status == "paused" || run.Status == "needs_you" {
-			if g4Btn(c.Key("bd-run-stop"), p, g4B{v: g4Ghost, sm: true, icon: bdIStop, iconSize: 11, fg: p.Destructive, label: i18n.T("board.runs.stop", "Stop"), spin: st.runActing == "stop"}).Clicked() {
-				a.bdStopCardRun(st, run.CardID)
+			if run.StatusReason != "" {
+				ui.Spacer(c).Grow(1)
+				ui.Text(c, run.StatusReason).FontSize(textXs).TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…").MinWidth(0).Shrink(1)
 			}
+		})
+	})
+}
+
+// bdRunsVisualDeck combines the full-width Attempt Timeline Ribbon on top with
+// Progress Curve (left) + Selected Attempt Inspector (right) in one refined card.
+func (a *App) bdRunsVisualDeck(c *ui.Context, p *theme.Palette, st *bdState, run *bdRunState, attempts []bdAttemptRecord, pageW float32) {
+	ui.Column(c.Key("bd-vis-deck")).FillWidth().Padding(16, 18).Radius(12).
+		Background(p.Card).Border(1, p.Border).Gap(14).Children(func() {
+		a.bdAttemptRibbon(c, p, st, run, attempts)
+
+		ui.Box(c).Height(1).FillWidth().Background(p.Border.Alpha(.6))
+
+		wide := pageW >= 860 && run.Verify.Metric != nil
+		if wide {
+			ui.Row(c.Key("bd-vis-split")).FillWidth().Gap(18).AlignItems(ui.Stretch).Children(func() {
+				ui.Column(c.Key("bd-vis-curve")).Grow(6).MinWidth(0).Children(func() {
+					a.bdProgressCurvePlot(c, p, st, run, attempts)
+				})
+				ui.Box(c).Width(1).Background(p.Border.Alpha(.6)).Shrink(0)
+				ui.Column(c.Key("bd-vis-sel")).Grow(4).MinWidth(260).Children(func() {
+					a.bdSelectedAttemptPanel(c, p, st, run, attempts)
+				})
+			})
+		} else {
+			ui.Column(c.Key("bd-vis-stack")).FillWidth().Gap(14).Children(func() {
+				if run.Verify.Metric != nil {
+					a.bdProgressCurvePlot(c, p, st, run, attempts)
+					ui.Box(c).Height(1).FillWidth().Background(p.Border.Alpha(.6))
+				}
+				a.bdSelectedAttemptPanel(c, p, st, run, attempts)
+			})
 		}
 	})
 }
 
-// bdAttemptStripCard draws the clickable Attempt Strip heat matrix with zero-rebuild PaintAlpha breathing on live tracks.
-func (a *App) bdAttemptStripCard(c *ui.Context, p *theme.Palette, st *bdState, run *bdRunState, attempts []bdAttemptRecord) {
+// bdAttemptRibbon renders sleek numbered attempt capsules with zero-rebuild breathing dots for live tracks.
+func (a *App) bdAttemptRibbon(c *ui.Context, p *theme.Palette, st *bdState, run *bdRunState, attempts []bdAttemptRecord) {
 	liveTracks := 0
 	for _, tr := range run.Tracks {
 		if tr.State == "editing" || tr.State == "verifying" || tr.State == "reviewing" || tr.State == "provisioning" {
@@ -577,16 +756,26 @@ func (a *App) bdAttemptStripCard(c *ui.Context, p *theme.Palette, st *bdState, r
 		fps = hdsWorkingFPSBackground
 	}
 
-	ui.Column(c.Key("bd-strip-card")).FillWidth().Padding(10, 12).Radius(10).Border(1, p.Border.Alpha(.75)).Gap(8).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, i18n.T("board.runs.attemptStrip", "Attempt timeline")).FontSize(textXs).FontWeight(600).TextColor(p.Foreground.Alpha(.85))
+	ui.Column(c.Key("bd-strip-card")).FillWidth().Gap(9).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Text(c, i18n.T("board.runs.attemptStrip", "Attempt timeline")).FontSize(12.5).FontWeight(600).TextColor(p.Foreground)
 			ui.Spacer(c).Grow(1)
-			ui.Text(c, run.Verify.Command).FontSize(10).TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…").MaxWidth(220)
+			legend := func(col ui.Color, label string) {
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Size(7, 7).Radius(3.5).Background(col)
+					ui.Text(c, label).FontSize(10.5).TextColor(p.MutedForeground).NoWrap()
+				})
+			}
+			legend(bdKeptColor(p), i18n.T("board.runs.colKept", "Kept"))
+			legend(p.Foreground.Alpha(.22), i18n.T("board.runs.undone", "Undone"))
+			if liveTracks > 0 {
+				legend(p.Foreground.Alpha(.55), i18n.T("board.runs.colTrying", "Trying"))
+			}
 		})
 
 		totalCells := len(attempts) + liveTracks
-		const tileW, tileH, gap = float32(14), float32(18), float32(4)
-		canvas := ui.Box(c.Key("bd-strip-canvas")).FillWidth().Height(28).Shrink(0)
+		const tileW, tileH, gap = float32(34), float32(24), float32(6)
+		canvas := ui.Box(c.Key("bd-strip-canvas")).FillWidth().Height(30).Shrink(0)
 		if canvas.Clicked() && len(attempts) > 0 {
 			if px, _, ok := canvas.PointerPosition(); ok {
 				idx := int(px / (tileW + gap))
@@ -596,48 +785,70 @@ func (a *App) bdAttemptStripCard(c *ui.Context, p *theme.Palette, st *bdState, r
 			}
 		}
 		keptCol := bdKeptColor(p)
+		badCol := bdBadColor(p)
 		selID := st.runSelAttempt
 		canvas.Draw(func(pt *ui.Painter, r ui.Rect) {
 			if totalCells == 0 {
-				pt.Text(r.X, r.Y+16, i18n.T("board.runs.waitingFirst", "Waiting for first checkpoint…"), 11, p.MutedForeground)
+				pt.Text(r.X, r.Y+18, i18n.T("board.runs.waitingFirst", "Waiting for first checkpoint…"), 11.5, p.MutedForeground)
 				return
 			}
-			// Fit tiles horizontally; show latest window if > width.
 			maxVisible := max(1, int((r.W+gap)/(tileW+gap)))
 			start := 0
 			if totalCells > maxVisible {
 				start = totalCells - maxVisible
 			}
 			x := r.X
-			y := r.Y + 4
+			y := r.Y + 3
 			for i := start; i < totalCells; i++ {
 				if i < len(attempts) {
 					att := attempts[i]
-					col := p.Foreground.Alpha(.13)
+					fill := p.Foreground.Alpha(.055)
+					stroke := p.Border
+					ink := p.MutedForeground
 					switch att.Status {
 					case "kept":
-						col = keptCol.Alpha(.88)
+						fill = keptCol.Alpha(.16)
+						stroke = keptCol.Alpha(.48)
+						ink = keptCol
 					case "baseline":
-						col = p.Foreground.Alpha(.38)
+						fill = p.Foreground.Alpha(.09)
+						stroke = p.Foreground.Alpha(.22)
+						ink = p.Foreground.Alpha(.82)
 					case "crash", "rejected":
-						col = p.Destructive.Alpha(.48)
+						fill = badCol.Alpha(.14)
+						stroke = badCol.Alpha(.42)
+						ink = badCol
 					}
-					pt.Fill(ui.Rect{X: x, Y: y, W: tileW, H: tileH}, col, 3)
+					bw := float32(1)
+					edgeCol := stroke
 					if att.ID == selID {
-						var border ui.Path
-						border.MoveTo(x-1, y-1).LineTo(x+tileW+1, y-1).LineTo(x+tileW+1, y+tileH+1).LineTo(x-1, y+tileH+1).Close()
-						pt.StrokePath(&border, 1.5, p.Foreground)
+						bw = 1.5
+						edgeCol = p.Foreground
+						ink = p.Foreground
 					}
+					pt.Fill(ui.Rect{X: x, Y: y, W: tileW, H: tileH}, edgeCol, 6)
+					inner := ui.Rect{X: x + bw, Y: y + bw, W: tileW - 2*bw, H: tileH - 2*bw}
+					pt.Fill(inner, p.Card, max(1, 6-bw))
+					pt.Fill(inner, fill, max(1, 6-bw))
+					lbl := fmt.Sprintf("#%d", att.Seq)
+					tx := x + 10
+					if att.Seq >= 10 {
+						tx = x + 6.5
+					}
+					pt.Text(tx, y+5.5, lbl, 10.5, ink)
 				} else {
-					// Live trying track: gentle breathing alpha on 30fps grid without rebuilding views.
-					alpha := float32(.45)
+					alpha := float32(.35)
 					if !still {
 						ns := p3ClockSince(pt.Now())
 						ph := float64(ns%int64(1800*time.Millisecond)) / float64(1800*time.Millisecond)
-						alpha = float32(0.25 + 0.45*(0.5+0.5*math.Sin(ph*2*math.Pi)))
+						alpha = float32(0.18 + 0.36*(0.5+0.5*math.Sin(ph*2*math.Pi)))
 						pt.AnimationFrameRate(fps)
 					}
-					pt.Fill(ui.Rect{X: x, Y: y, W: tileW, H: tileH}, p.Foreground.Alpha(alpha), 3)
+					pt.Fill(ui.Rect{X: x, Y: y, W: tileW, H: tileH}, p.Foreground.Alpha(alpha*0.55), 6)
+					inner := ui.Rect{X: x + 1, Y: y + 1, W: tileW - 2, H: tileH - 2}
+					pt.Fill(inner, p.Card, 5)
+					pt.Fill(inner, p.Foreground.Alpha(alpha*0.18), 5)
+					pt.Fill(ui.Rect{X: x + tileW/2 - 3, Y: y + tileH/2 - 3, W: 6, H: 6}, p.Foreground.Alpha(alpha+0.25), 3)
 				}
 				x += tileW + gap
 			}
@@ -645,13 +856,14 @@ func (a *App) bdAttemptStripCard(c *ui.Context, p *theme.Palette, st *bdState, r
 	})
 }
 
-// bdProgressCurveCard draws the monotonic best-so-far step-line + discarded scatter dots.
-func (a *App) bdProgressCurveCard(c *ui.Context, p *theme.Palette, run *bdRunState, attempts []bdAttemptRecord) {
+// bdProgressCurvePlot draws a crisp monotonic progress chart with a clean left Y-axis gutter (zero label collisions).
+func (a *App) bdProgressCurvePlot(c *ui.Context, p *theme.Palette, st *bdState, run *bdRunState, attempts []bdAttemptRecord) {
 	metric := run.Verify.Metric
 	if metric == nil {
 		return
 	}
 	var pts []struct {
+		id   string
 		idx  int
 		val  float64
 		kept bool
@@ -661,27 +873,32 @@ func (a *App) bdProgressCurveCard(c *ui.Context, p *theme.Palette, run *bdRunSta
 			continue
 		}
 		pts = append(pts, struct {
+			id   string
 			idx  int
 			val  float64
 			kept bool
-		}{i, *att.Metric, att.Status == "kept" || att.Status == "baseline"})
+		}{att.ID, i, *att.Metric, att.Status == "kept" || att.Status == "baseline"})
 	}
 	keptCol := bdKeptColor(p)
-	ui.Column(c.Key("bd-curve-card")).FillWidth().Padding(10, 12).Radius(10).Border(1, p.Border.Alpha(.75)).Gap(6).Children(func() {
+	selID := st.runSelAttempt
+
+	ui.Column(c.Key("bd-curve-card")).FillWidth().Gap(6).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			dirArrow := "↓"
 			if metric.Direction == "higher" {
 				dirArrow = "↑"
 			}
-			ui.Text(c, fmt.Sprintf("%s %s", metric.Name, dirArrow)).FontSize(textXs).FontWeight(600).TextColor(p.Foreground.Alpha(.85))
+			ui.Text(c, fmt.Sprintf("%s %s", metric.Name, dirArrow)).Font(theme.FontMono).FontSize(11.5).FontWeight(600).TextColor(p.Foreground.Alpha(.85))
 			ui.Spacer(c).Grow(1)
 			if metric.Target != nil {
-				ui.Text(c, i18n.T("board.runs.target", "Target {{v}}", "v", bdFormatMetricVal(*metric.Target, metric.Unit))).FontSize(10).TextColor(p.MutedForeground).FontFeatures("tnum")
+				ui.Text(c, i18n.T("board.runs.target", "Target {{v}}", "v", bdFormatMetricVal(*metric.Target, metric.Unit))).
+					Font(theme.FontMono).FontSize(10.5).TextColor(keptCol)
 			}
 		})
-		ui.Box(c.Key("bd-curve-canvas")).FillWidth().Height(110).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
+
+		ui.Box(c.Key("bd-curve-canvas")).FillWidth().Height(154).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
 			if len(pts) == 0 {
-				pt.Text(r.X, r.Y+54, i18n.T("board.runs.noMetricYet", "Waiting for baseline measurement…"), 11, p.MutedForeground)
+				pt.Text(r.X, r.Y+74, i18n.T("board.runs.noMetricYet", "Waiting for baseline measurement…"), 11.5, p.MutedForeground)
 				return
 			}
 			minV, maxV := pts[0].val, pts[0].val
@@ -693,42 +910,54 @@ func (a *App) bdProgressCurveCard(c *ui.Context, p *theme.Palette, run *bdRunSta
 				minV = min(minV, *metric.Target)
 				maxV = max(maxV, *metric.Target)
 			}
-			span := maxV - minV
-			if span < 1e-9 {
-				span = 1
+			rawSpan := maxV - minV
+			if rawSpan < 1e-9 {
+				rawSpan = 1
 			}
-			padL, padR, padT, padB := float32(4), float32(4), float32(10), float32(14)
+			// Breathing room top & bottom so dots never clip grid edges.
+			padV := rawSpan * 0.12
+			loV, hiV := minV-padV, maxV+padV
+			span := hiV - loV
+
+			padL, padR, padT, padB := float32(54), float32(12), float32(10), float32(22)
+			plotX := r.X + padL
 			cw := max(1, r.W-padL-padR)
 			ch := max(1, r.H-padT-padB)
 			toX := func(i int) float32 {
 				if len(attempts) <= 1 {
-					return r.X + padL + cw/2
+					return plotX + cw/2
 				}
-				return r.X + padL + cw*float32(i)/float32(len(attempts)-1)
+				return plotX + cw*float32(i)/float32(len(attempts)-1)
 			}
 			toY := func(v float64) float32 {
-				norm := (v - minV) / span
+				norm := (v - loV) / span
 				return r.Y + padT + ch*float32(1-norm)
 			}
 
-			// Subtle grid lines
-			pt.Line(r.X+padL, r.Y+padT, r.X+r.W-padR, r.Y+padT, .7, p.Foreground.Alpha(.08))
-			pt.Line(r.X+padL, r.Y+padT+ch, r.X+r.W-padR, r.Y+padT+ch, .7, p.Foreground.Alpha(.08))
+			// Horizontal gridlines & clean left-gutter Y labels (zero overlap with curve!)
+			midV := (minV + maxV) / 2
+			for _, yv := range []float64{maxV, midV, minV} {
+				yy := toY(yv)
+				pt.Line(plotX, yy, plotX+cw, yy, .75, p.Foreground.Alpha(.065))
+				pt.Text(r.X, yy-6, bdFormatMetricVal(yv, metric.Unit), 10, p.MutedForeground)
+			}
 
-			// Optional target dashed line
+			// Target dashed guide
 			if metric.Target != nil {
 				ty := toY(*metric.Target)
 				var tp ui.Path
-				tp.MoveTo(r.X+padL, ty).LineTo(r.X+r.W-padR, ty)
+				tp.MoveTo(plotX, ty).LineTo(plotX+cw, ty)
 				tp.Dash(0, 4, 3)
-				pt.StrokePath(&tp, 1, keptCol.Alpha(.5))
+				pt.StrokePath(&tp, 1, keptCol.Alpha(.48))
 			}
 
-			// Monotonic best-so-far step-line
+			// Monotonic best-so-far step-line + gentle area wash underneath
 			var line ui.Path
+			var area ui.Path
 			started := false
 			bestSoFar := 0.0
-			lastX, lastY := float32(0), float32(0)
+			firstX, lastX, lastY := float32(0), float32(0), float32(0)
+			baseY := r.Y + padT + ch
 			for _, q := range pts {
 				x := toX(q.idx)
 				if q.kept {
@@ -736,16 +965,17 @@ func (a *App) bdProgressCurveCard(c *ui.Context, p *theme.Palette, run *bdRunSta
 						bestSoFar = q.val
 						y := toY(bestSoFar)
 						line.MoveTo(x, y)
+						area.MoveTo(x, baseY).LineTo(x, y)
 						started = true
-						lastX, lastY = x, y
+						firstX, lastX, lastY = x, x, y
 					} else {
 						better := (metric.Direction == "higher" && q.val > bestSoFar) || (metric.Direction != "higher" && q.val < bestSoFar)
 						if better {
 							bestSoFar = q.val
 						}
 						y := toY(bestSoFar)
-						line.LineTo(x, lastY)
-						line.LineTo(x, y)
+						line.LineTo(x, lastY).LineTo(x, y)
+						area.LineTo(x, lastY).LineTo(x, y)
 						lastX, lastY = x, y
 					}
 				}
@@ -754,28 +984,41 @@ func (a *App) bdProgressCurveCard(c *ui.Context, p *theme.Palette, run *bdRunSta
 				endX := toX(len(attempts) - 1)
 				if endX > lastX {
 					line.LineTo(endX, lastY)
+					area.LineTo(endX, lastY)
+					lastX = endX
 				}
-				pt.StrokePath(&line, 1.8, p.Foreground.Alpha(.82))
+				area.LineTo(lastX, baseY).LineTo(firstX, baseY).Close()
+				pt.FillPath(&area, keptCol.Alpha(.085))
+				pt.StrokePath(&line, 1.9, keptCol)
 			}
 
-			// Scatter dots (kept = crisp accent, undone = quiet muted)
+			// Scatter dots
 			for _, q := range pts {
 				x, y := toX(q.idx), toY(q.val)
+				if q.id == selID {
+					pt.Fill(ui.Rect{X: x - 6.5, Y: y - 6.5, W: 13, H: 13}, keptCol.Alpha(.18), 6.5)
+				}
 				if q.kept {
-					pt.Fill(ui.Rect{X: x - 3, Y: y - 3, W: 6, H: 6}, keptCol, 3)
+					pt.Fill(ui.Rect{X: x - 4.5, Y: y - 4.5, W: 9, H: 9}, p.Card, 4.5)
+					pt.Fill(ui.Rect{X: x - 3.2, Y: y - 3.2, W: 6.4, H: 6.4}, keptCol, 3.2)
 				} else {
-					pt.Fill(ui.Rect{X: x - 2, Y: y - 2, W: 4, H: 4}, p.Foreground.Alpha(.28), 2)
+					pt.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, p.Foreground.Alpha(.24), 2.5)
 				}
 			}
 
-			// Min/Max labels
-			pt.Text(r.X+padL, r.Y+r.H-2, bdFormatMetricVal(minV, metric.Unit), 9.5, p.MutedForeground)
-			pt.Text(r.X+padL, r.Y+9, bdFormatMetricVal(maxV, metric.Unit), 9.5, p.MutedForeground)
+			// Clean bottom X-axis ticks
+			step := max(1, len(attempts)/5)
+			for i := 0; i < len(attempts); i += step {
+				pt.Text(toX(i)-6, r.Y+r.H-14, fmt.Sprintf("#%d", attempts[i].Seq), 9.5, p.MutedForeground.Alpha(.8))
+			}
+			if lastIdx := len(attempts) - 1; lastIdx > 0 && lastIdx%step != 0 {
+				pt.Text(toX(lastIdx)-10, r.Y+r.H-14, fmt.Sprintf("#%d", attempts[lastIdx].Seq), 9.5, p.MutedForeground.Alpha(.8))
+			}
 		})
 	})
 }
 
-func (a *App) bdSelectedAttemptCard(c *ui.Context, p *theme.Palette, st *bdState, run *bdRunState, attempts []bdAttemptRecord) {
+func (a *App) bdSelectedAttemptPanel(c *ui.Context, p *theme.Palette, st *bdState, run *bdRunState, attempts []bdAttemptRecord) {
 	var sel *bdAttemptRecord
 	for i := range attempts {
 		if attempts[i].ID == st.runSelAttempt {
@@ -789,44 +1032,93 @@ func (a *App) bdSelectedAttemptCard(c *ui.Context, p *theme.Palette, st *bdState
 	if sel == nil {
 		return
 	}
-	ui.Column(c.Key("bd-sel-att")).FillWidth().Padding(10, 12).Radius(10).Border(1, p.Border.Alpha(.75)).Gap(6).Children(func() {
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, fmt.Sprintf("#%d · %s", sel.Seq, strings.ToUpper(sel.Status))).FontSize(textXs).FontWeight(600).TextColor(p.Foreground)
-			if sel.TrackID != "" {
-				ui.Text(c, sel.TrackID).FontSize(10).TextColor(p.MutedForeground)
-			}
-			if sel.Metric != nil && run.Verify.Metric != nil {
-				ui.Text(c, bdFormatMetricVal(*sel.Metric, run.Verify.Metric.Unit)).FontSize(textXs).FontWeight(600).TextColor(bdKeptColor(p)).FontFeatures("tnum")
+
+	badgeBg, badgeFg := p.Secondary, p.SecondaryFg
+	switch sel.Status {
+	case "kept":
+		badgeBg, badgeFg = bdKeptColor(p).Alpha(.14), bdKeptColor(p)
+	case "crash", "rejected":
+		badgeBg, badgeFg = bdBadColor(p).Alpha(.14), bdBadColor(p)
+	}
+
+	ui.Column(c.Key("bd-sel-att")).FillWidth().FillHeight().Gap(9).Children(func() {
+		// Top meta bar
+		ui.Row(c).FillWidth().Gap(7).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, fmt.Sprintf("#%d", sel.Seq)).Font(theme.FontMono).FontSize(12.5).FontWeight(600).TextColor(p.Foreground)
+			ui.Box(c).Height(20).Padding(0, 7).Radius(6).Background(badgeBg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, bdAttemptStatusLabel(sel.Status)).FontSize(10.5).FontWeight(600).TextColor(badgeFg).NoWrap()
+			})
+			if sel.Agent != "" {
+				ui.Text(c, sel.Agent).Font(theme.FontMono).FontSize(10.5).TextColor(p.MutedForeground).NoWrap()
 			}
 			ui.Spacer(c).Grow(1)
 			if sel.DiffStat.Files > 0 {
-				ui.Text(c, fmt.Sprintf("+%d -%d", sel.DiffStat.Insertions, sel.DiffStat.Deletions)).FontSize(10).TextColor(p.MutedForeground).FontFeatures("tnum")
+				ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, fmt.Sprintf("+%d", sel.DiffStat.Insertions)).Font(theme.FontMono).FontSize(11).TextColor(bdKeptColor(p))
+					ui.Text(c, fmt.Sprintf("−%d", sel.DiffStat.Deletions)).Font(theme.FontMono).FontSize(11).TextColor(bdBadColor(p))
+				})
+			}
+		})
+
+		// Metric callout
+		if sel.Metric != nil && run.Verify.Metric != nil {
+			u := run.Verify.Metric.Unit
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, bdFormatMetricVal(*sel.Metric, u)).FontSize(18).FontWeight(600).TextColor(p.Foreground).FontFeatures("tnum")
+				if sel.MetricDelta != nil {
+					dCol := bdKeptColor(p)
+					if sel.Status != "kept" {
+						dCol = p.MutedForeground
+					}
+					ui.Text(c, bdFormatSignedDelta(*sel.MetricDelta, u)).Font(theme.FontMono).FontSize(11.5).FontWeight(500).TextColor(dCol)
+				}
+			})
+		}
+
+		// Hypothesis
+		if sel.Hypothesis != "" {
+			ui.Text(c, sel.Hypothesis).FontSize(13).LineHeight(1.45).FontWeight(500).TextColor(p.Foreground).MaxLines(3).Ellipsis("…")
+		}
+		if sel.Reason != "" {
+			ui.Text(c, sel.Reason).FontSize(textXs).LineHeight(1.45).TextColor(p.MutedForeground).MaxLines(3).Ellipsis("…")
+		}
+
+		// Review Gate note — calm neutral surface + muted ink (never neon green paragraph)
+		if sel.Review != nil {
+			rvFg, rvTag := bdKeptColor(p), i18n.T("board.runs.reviewPass", "Pass")
+			if !sel.Review.Pass {
+				rvFg, rvTag = bdBadColor(p), i18n.T("board.runs.reviewFail", "Rework")
+			}
+			ui.Column(c).FillWidth().Padding(8, 10).Radius(8).Background(p.CodeBlockBg).Border(1, p.CodeBlockEdge).Gap(4).Children(func() {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, i18n.T("board.runs.reviewGate", "Review Gate")).FontSize(10.5).FontWeight(600).TextColor(p.Foreground.Alpha(.8))
+					ui.Box(c).Height(16).Padding(0, 5.5).Radius(4).Background(rvFg.Alpha(.14)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+						ui.Text(c, rvTag).FontSize(9.5).FontWeight(600).TextColor(rvFg).NoWrap()
+					})
+				})
+				ui.Text(c, sel.Review.Summary).FontSize(11.5).LineHeight(1.4).TextColor(p.MutedForeground).MaxLines(2).Ellipsis("…")
+			})
+		}
+
+		ui.Spacer(c).Grow(1)
+
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			if sel.ArchiveRef != "" {
+				ui.Text(c, sel.ArchiveRef).Font(theme.FontMono).FontSize(10).TextColor(p.MutedForeground.Alpha(.75)).MaxLines(1).Ellipsis("…").Grow(1).MinWidth(0)
+			} else {
+				ui.Spacer(c).Grow(1)
 			}
 			if g4Btn(c.Key("bd-att-diff"), p, g4B{v: g4Outline, sm: true, icon: bdIDiff, iconSize: 11, label: i18n.T("board.runs.diff", "Diff")}).Clicked() {
 				a.bdFetchAttemptDiff(st, run.CardID, sel.ID)
 			}
 		})
-		if sel.Hypothesis != "" {
-			ui.Text(c, sel.Hypothesis).FontSize(textSm).LineHeight(lhSm).TextColor(p.Foreground).MaxLines(3).Ellipsis("…")
-		}
-		if sel.Reason != "" {
-			ui.Text(c, sel.Reason).FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground).MaxLines(3).Ellipsis("…")
-		}
-		if sel.Review != nil {
-			rvCol := bdKeptColor(p)
-			if !sel.Review.Pass {
-				rvCol = p.Destructive
-			}
-			ui.Text(c, i18n.T("board.runs.reviewGate", "Review Gate")+": "+sel.Review.Summary).FontSize(textXs).TextColor(rvCol).MaxLines(2).Ellipsis("…")
-		}
 	})
 }
 
-func (a *App) bdRunsThreeColumns(c *ui.Context, p *theme.Palette, st *bdState, run *bdRunState, attempts []bdAttemptRecord) {
-	colBg := p.Foreground.Alpha(.025)
-	if p.Dark {
-		colBg = p.Foreground.Alpha(.035)
-	}
+// bdRunsWorkspace renders the spacious 2-column asymmetric workspace:
+// Left (58%): Kept | Undone attempts feed (wide rows, zero 1-char wraps!)
+// Right (42%): Active Parallel Tracks + Next Ideas Queue
+func (a *App) bdRunsWorkspace(c *ui.Context, p *theme.Palette, st *bdState, run *bdRunState, attempts []bdAttemptRecord, pageW float32) {
 	var kept, undone []bdAttemptRecord
 	for i := len(attempts) - 1; i >= 0; i-- {
 		switch attempts[i].Status {
@@ -837,226 +1129,329 @@ func (a *App) bdRunsThreeColumns(c *ui.Context, p *theme.Palette, st *bdState, r
 		}
 	}
 
-	ui.Row(c.Key("bd-runs-3col")).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
-		// Column 1: Next (Queued ideas + inline Add)
-		ui.Column(c.Key("bd-runs-next")).Grow(1).MinWidth(180).Padding(10).Radius(10).Background(colBg).Gap(8).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, i18n.T("board.runs.colNext", "Next")).FontSize(textSm).FontWeight(600).TextColor(p.Foreground.Alpha(.85))
-				if len(run.NextQueue) > 0 {
-					ui.Text(c, strconv.Itoa(len(run.NextQueue))).FontSize(textXs).TextColor(p.MutedForeground)
+	leftCol := func() {
+		ui.Column(c.Key("bd-runs-feed")).Grow(3).MinWidth(0).Gap(10).Children(func() {
+			// Section header with clean Kept | Undone segmented switch
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Row(c.Key("bd-feed-seg")).Height(28).Padding(2).Radius(8).Background(p.Foreground.Alpha(.055)).Gap(2).AlignItems(ui.Center).Children(func() {
+					tab := func(undoneTab bool, label string, count int, sage bool) {
+						on := st.runShowUndone == undoneTab
+						b := ui.ButtonBase(c.Key("feed-tab:"+label)).Height(24).Padding(0, 10).Radius(6).Gap(5).AlignItems(ui.Center).Label(label)
+						fg := p.MutedForeground
+						if on {
+							b.Background(p.Card).Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, .06))
+							fg = p.Foreground
+						} else if b.Hovered() {
+							fg = p.Foreground
+						}
+						b.Children(func() {
+							ui.Text(c, label).FontSize(textXs).FontWeight(500).TextColor(fg).NoWrap()
+							cCol := p.MutedForeground
+							if sage && count > 0 {
+								cCol = bdKeptColor(p)
+							}
+							ui.Text(c, strconv.Itoa(count)).Font(theme.FontMono).FontSize(10.5).FontWeight(600).TextColor(cCol).NoWrap()
+						})
+						if b.Clicked() {
+							st.runShowUndone = undoneTab
+						}
+					}
+					tab(false, i18n.T("board.runs.colKept", "Kept"), len(kept), true)
+					tab(true, i18n.T("board.runs.undone", "Undone"), len(undone), false)
+				})
+				ui.Spacer(c).Grow(1)
+				if st.runShowUndone && len(undone) > 0 {
+					ui.Text(c, i18n.T("board.runs.undoneCount", "{{n}} undone", "n", strconv.Itoa(len(undone)))).
+						FontSize(11).TextColor(p.MutedForeground)
 				}
 			})
-			for _, q := range run.NextQueue {
-				q := q
-				ui.Row(c.Key("q:"+q.ID)).FillWidth().Padding(8, 9).Radius(8).Background(p.Background).Border(1, p.Border.Alpha(.7)).Gap(6).AlignItems(ui.Start).Children(func() {
-					ui.Text(c, q.Text).Grow(1).MinWidth(0).FontSize(textXs).LineHeight(lhXs).TextColor(p.Foreground).MaxLines(3).Ellipsis("…")
-					g := ghostIcon{w: 18, radius: 5, icon: 10, fg: p.MutedForeground, hoverFg: p.Foreground}
-					if g.build(c.Key("qrm:"+q.ID), p, bdIXClose, i18n.T("common.remove", "Remove")).Clicked() {
-						a.bdRemoveQueueIdea(st, run.CardID, q.ID)
-					}
-				})
-			}
-			in := g3Input(c.Key("bd-next-in"), p, &st.runNewIdea, i18n.T("board.runs.addIdeaPh", "Queue next idea…"))
-			if in.Submitted() {
-				a.bdQueueIdea(st, run.CardID, st.runNewIdea)
-			}
-			if strings.TrimSpace(st.runNewIdea) != "" {
-				if g4Btn(c.Key("bd-next-add"), p, g4B{v: g4Primary, sm: true, label: i18n.T("board.runs.addIdea", "Add to queue"), spin: st.runIdeaBusy}).Clicked() {
-					a.bdQueueIdea(st, run.CardID, st.runNewIdea)
-				}
-			}
-		})
 
-		// Column 2: Trying (Active Tracks + collapsible N undone)
-		ui.Column(c.Key("bd-runs-trying")).Grow(1).MinWidth(200).Padding(10).Radius(10).Background(colBg).Gap(8).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, i18n.T("board.runs.colTrying", "Trying")).FontSize(textSm).FontWeight(600).TextColor(p.Foreground.Alpha(.85))
-				ui.Text(c, strconv.Itoa(len(run.Tracks))).FontSize(textXs).TextColor(p.MutedForeground)
-			})
-			for _, tr := range run.Tracks {
-				tr := tr
-				ui.Column(c.Key("tr:"+tr.ID)).FillWidth().Padding(9, 10).Radius(8).Background(p.Background).Border(1, p.Border.Alpha(.75)).Gap(5).Children(func() {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						if tr.State == "editing" || tr.State == "verifying" || tr.State == "reviewing" {
-							hdsWorking(c, p.Foreground, 9)
-						}
-						lbl := tr.Label
-						if lbl == "" {
-							lbl = tr.ID
-						}
-						ui.Text(c, lbl).Grow(1).MinWidth(0).FontSize(textXs).FontWeight(600).TextColor(p.Foreground).MaxLines(1).Ellipsis("…")
-						ui.Text(c, tr.State).FontSize(10).TextColor(p.MutedForeground).NoWrap()
-					})
-					if tr.Progress != nil && tr.Progress.Tool != "" {
-						line := tr.Progress.Tool
-						if tr.Progress.Target != "" {
-							line += " · " + tr.Progress.Target
-						}
-						ui.Text(c, line).FontSize(10).TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…")
-					}
-					if tr.Branch != "" {
-						ui.Text(c, tr.Branch).FontSize(10).TextColor(p.MutedForeground.Alpha(.8)).MaxLines(1).Ellipsis("…")
-					}
-					if tr.Error != "" {
-						ui.Text(c, tr.Error).FontSize(10).TextColor(p.Destructive).MaxLines(2).Ellipsis("…")
-					}
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						if tr.PaneID != "" {
-							if g4Btn(c.Key("tr-open:"+tr.ID), p, g4B{v: g4Ghost, sm: true, icon: bdIChat, iconSize: 11, label: i18n.T("board.openChat", "Open chat")}).Clicked() {
-								a.hdsOpenPane(st.host, tr.PaneID)
-							}
-						}
-						if run.Status == "running" && tr.State == "editing" {
-							if g4Btn(c.Key("tr-check:"+tr.ID), p, g4B{v: g4Outline, sm: true, label: i18n.T("board.runs.checkNow", "Verify now"), spin: st.runActing == "check"}).Clicked() {
-								a.bdCheckCardRun(st, run.CardID, tr.ID)
-							}
-						}
-					})
-				})
+			list := kept
+			if st.runShowUndone {
+				list = undone
 			}
-			// Collapsible N undone drawer
-			if len(undone) > 0 {
-				lbl := i18n.T("board.runs.undoneCount", "{{n}} undone", "n", strconv.Itoa(len(undone)))
-				ub := ui.ButtonBase(c.Key("bd-undone-toggle")).AlignSelf(ui.Start).Height(22).Padding(0, 4).Radius(5).Gap(4).AlignItems(ui.Center).Label(lbl)
-				ub.Children(func() {
-					ui.Text(c, lbl).FontSize(textXs).TextColor(p.MutedForeground)
-					ui.Icon(c, bdIChevron).Size(10, 10).TextColor(p.MutedForeground)
+			if len(list) == 0 {
+				ui.Box(c).FillWidth().Padding(24, 16).Radius(10).Background(p.Card).Border(1, p.Border).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+					msg := i18n.T("board.runs.noKeptYet", "No improvements kept yet.")
+					if st.runShowUndone {
+						msg = i18n.T("board.runs.noUndoneYet", "No reverted attempts.")
+					}
+					ui.Text(c, msg).FontSize(textXs).TextColor(p.MutedForeground)
 				})
-				if ub.Clicked() {
-					st.runShowUndone = !st.runShowUndone
+				return
+			}
+
+			for _, item := range list {
+				item := item
+				sel := item.ID == st.runSelAttempt
+				card := ui.ButtonBase(c.Key("att-row:"+item.ID)).FillWidth().Padding(12, 14).Radius(10).
+					Background(p.Card).Column().Gap(5).AlignItems(ui.Stretch).Label(item.ID)
+				if sel {
+					card.Border(1, p.Foreground.Alpha(.38))
+				} else {
+					card.Border(1, p.Border)
 				}
-				if st.runShowUndone {
-					for i, u := range undone {
-						if i >= 12 {
-							break
+				if card.Hovered() && !sel {
+					card.Background(p.Card.Mix(p.Foreground, 0.02))
+				}
+				card.Children(func() {
+					// Line 1: dot + #seq + Hypothesis + right-aligned metric & delta
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						dotCol := p.MutedForeground.Alpha(.45)
+						if item.Status == "kept" {
+							dotCol = bdKeptColor(p)
+						} else if item.Status == "crash" || item.Status == "rejected" {
+							dotCol = bdBadColor(p)
 						}
-						u := u
-						row := ui.ButtonBase(c.Key("un:"+u.ID)).FillWidth().Padding(6, 8).Radius(7).Border(1, p.Border.Alpha(.5)).Column().Gap(2).AlignItems(ui.Stretch).Label(u.ID)
-						row.Children(func() {
-							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, fmt.Sprintf("#%d · %s", u.Seq, u.Status)).FontSize(10).FontWeight(500).TextColor(p.MutedForeground)
-								ui.Spacer(c).Grow(1)
-								if u.Metric != nil && run.Verify.Metric != nil {
-									ui.Text(c, bdFormatMetricVal(*u.Metric, run.Verify.Metric.Unit)).FontSize(10).TextColor(p.MutedForeground).FontFeatures("tnum")
+						ui.Box(c).Size(6.5, 6.5).Radius(3.25).Background(dotCol).Shrink(0)
+						ui.Text(c, fmt.Sprintf("#%d", item.Seq)).Font(theme.FontMono).FontSize(11.5).FontWeight(600).TextColor(p.MutedForeground).Shrink(0)
+						title := item.Hypothesis
+						if title == "" {
+							title = item.Reason
+						}
+						ui.Text(c, title).Grow(1).MinWidth(0).FontSize(13).LineHeight(1.35).FontWeight(500).TextColor(p.Foreground).MaxLines(2).Ellipsis("…")
+						if item.Metric != nil && run.Verify.Metric != nil {
+							u := run.Verify.Metric.Unit
+							ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+								ui.Text(c, bdFormatMetricVal(*item.Metric, u)).Font(theme.FontMono).FontSize(12).FontWeight(600).TextColor(p.Foreground).NoWrap()
+								if item.MetricDelta != nil {
+									dCol := p.MutedForeground
+									if item.Status == "kept" {
+										dCol = bdKeptColor(p)
+									}
+									ui.Text(c, bdFormatSignedDelta(*item.MetricDelta, u)).Font(theme.FontMono).FontSize(11).TextColor(dCol).NoWrap()
 								}
 							})
-							txt := u.Hypothesis
-							if txt == "" {
-								txt = u.Reason
-							}
-							if txt != "" {
-								ui.Text(c, txt).FontSize(10).TextColor(p.MutedForeground.Alpha(.85)).MaxLines(1).Ellipsis("…")
-							}
-						})
-						if row.Clicked() {
-							a.bdFetchAttemptDiff(st, run.CardID, u.ID)
-						}
-					}
-				}
-			}
-		})
-
-		// Column 3: Kept (Breakthroughs + One-tap Land actions)
-		ui.Column(c.Key("bd-runs-kept")).Grow(1).MinWidth(200).Padding(10).Radius(10).Background(colBg).Gap(8).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, i18n.T("board.runs.colKept", "Kept")).FontSize(textSm).FontWeight(600).TextColor(p.Foreground.Alpha(.85))
-				if len(kept) > 0 {
-					ui.Text(c, strconv.Itoa(len(kept))).FontSize(textXs).TextColor(bdKeptColor(p)).FontWeight(600)
-				}
-			})
-			if len(kept) > 0 {
-				ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
-					if g4Btn(c.Key("bd-land-merge"), p, g4B{v: g4Primary, sm: true, icon: bdIMerge, iconSize: 11, label: i18n.T("board.runs.merge", "Merge"), spin: st.runActing == "land"}).Clicked() {
-						a.bdLandCardRun(st, run.CardID, run.BestTrackID, "merge")
-					}
-					if g4Btn(c.Key("bd-land-pr"), p, g4B{v: g4Outline, sm: true, icon: bdIGitPr, iconSize: 11, label: i18n.T("board.runs.openPr", "Open PR"), spin: st.runActing == "land"}).Clicked() {
-						a.bdLandCardRun(st, run.CardID, run.BestTrackID, "pr")
-					}
-				})
-			}
-			for _, k := range kept {
-				k := k
-				card := ui.ButtonBase(c.Key("kp:"+k.ID)).FillWidth().Padding(8, 10).Radius(8).Background(p.Background).Border(1, bdKeptColor(p).Alpha(.35)).Column().Gap(4).AlignItems(ui.Stretch).Label(k.ID)
-				card.Children(func() {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, fmt.Sprintf("#%d", k.Seq)).FontSize(textXs).FontWeight(600).TextColor(bdKeptColor(p)).FontFeatures("tnum")
-						if k.Metric != nil && run.Verify.Metric != nil {
-							ui.Text(c, bdFormatMetricVal(*k.Metric, run.Verify.Metric.Unit)).FontSize(textXs).FontWeight(600).TextColor(p.Foreground).FontFeatures("tnum")
-						}
-						ui.Spacer(c).Grow(1)
-						if k.DiffStat.Files > 0 {
-							ui.Text(c, fmt.Sprintf("+%d -%d", k.DiffStat.Insertions, k.DiffStat.Deletions)).FontSize(10).TextColor(p.MutedForeground).FontFeatures("tnum")
 						}
 					})
-					txt := k.Hypothesis
-					if txt == "" {
-						txt = k.Reason
-					}
-					if txt != "" {
-						ui.Text(c, txt).FontSize(textXs).LineHeight(lhXs).TextColor(p.Foreground).MaxLines(2).Ellipsis("…")
-					}
+					// Line 2: subtle metadata (agent, diffstat, review/reason)
+					ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).PaddingStart(14).Children(func() {
+						if item.Agent != "" {
+							ui.Text(c, item.Agent).Font(theme.FontMono).FontSize(10.5).TextColor(p.MutedForeground).NoWrap()
+						}
+						if item.DiffStat.Files > 0 {
+							ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+								ui.Text(c, fmt.Sprintf("+%d", item.DiffStat.Insertions)).Font(theme.FontMono).FontSize(10.5).TextColor(bdKeptColor(p))
+								ui.Text(c, fmt.Sprintf("−%d", item.DiffStat.Deletions)).Font(theme.FontMono).FontSize(10.5).TextColor(bdBadColor(p))
+							})
+						}
+						note := item.Reason
+						if note == "" && item.Review != nil {
+							note = item.Review.Summary
+						}
+						if note != "" {
+							ui.Text(c, note).Grow(1).MinWidth(0).FontSize(11).TextColor(p.MutedForeground.Alpha(.88)).MaxLines(1).Ellipsis("…")
+						} else {
+							ui.Spacer(c).Grow(1)
+						}
+					})
 				})
 				if card.Clicked() {
-					a.bdFetchAttemptDiff(st, run.CardID, k.ID)
+					a.bdFetchAttemptDiff(st, run.CardID, item.ID)
 				}
 			}
-			if len(kept) == 0 {
-				ui.Text(c, i18n.T("board.runs.noKeptYet", "No improvements kept yet.")).FontSize(textXs).TextColor(p.MutedForeground)
-			}
 		})
-	})
+	}
+
+	rightCol := func() {
+		ui.Column(c.Key("bd-runs-side")).Grow(2).MinWidth(280).Gap(16).Children(func() {
+			// Section A: Active Parallel Tracks
+			ui.Column(c.Key("bd-runs-trying")).FillWidth().Gap(8).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(6).PaddingStart(2).Children(func() {
+					ui.Text(c, i18n.T("board.runs.colTrying", "Trying")).FontSize(12.5).FontWeight(600).TextColor(p.Foreground)
+					ui.Text(c, strconv.Itoa(len(run.Tracks))).Font(theme.FontMono).FontSize(11).TextColor(p.MutedForeground)
+				})
+				for _, tr := range run.Tracks {
+					tr := tr
+					ui.Column(c.Key("tr:"+tr.ID)).FillWidth().Padding(11, 13).Radius(10).Background(p.Card).Border(1, p.Border).Gap(6).Children(func() {
+						ui.Row(c).FillWidth().Gap(7).AlignItems(ui.Center).Children(func() {
+							if tr.State == "editing" || tr.State == "verifying" || tr.State == "reviewing" {
+								hdsWorking(c, bdKeptColor(p), 9)
+							} else {
+								ui.Box(c).Size(6, 6).Radius(3).Background(p.MutedForeground.Alpha(.45))
+							}
+							lbl := tr.Label
+							if lbl == "" {
+								lbl = tr.ID
+							}
+							ui.Text(c, lbl).Grow(1).MinWidth(0).FontSize(12.5).FontWeight(600).TextColor(p.Foreground).MaxLines(1).Ellipsis("…")
+							ui.Box(c).Height(19).Padding(0, 7).Radius(5).Background(p.Secondary).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+								ui.Text(c, bdTrackStateLabel(tr.State)).FontSize(10).FontWeight(500).TextColor(p.SecondaryFg).NoWrap()
+							})
+						})
+						if tr.Progress != nil && tr.Progress.Tool != "" {
+							line := tr.Progress.Tool
+							if tr.Progress.Target != "" {
+								line += " · " + tr.Progress.Target
+							}
+							ui.Text(c, line).Font(theme.FontMono).FontSize(11).TextColor(p.Foreground.Alpha(.82)).MaxLines(1).Ellipsis("…")
+						}
+						if tr.Error != "" {
+							ui.Text(c, tr.Error).FontSize(11).TextColor(bdBadColor(p)).MaxLines(2).Ellipsis("…")
+						}
+						ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+							if tr.Branch != "" {
+								ui.Text(c, tr.Branch).Font(theme.FontMono).FontSize(10.5).TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…").Grow(1).MinWidth(0)
+							} else {
+								ui.Spacer(c).Grow(1)
+							}
+							if tr.PaneID != "" {
+								if g4Btn(c.Key("tr-open:"+tr.ID), p, g4B{v: g4Ghost, sm: true, icon: bdIChat, iconSize: 11, label: i18n.T("board.openChat", "Open chat")}).Clicked() {
+									a.hdsOpenPane(st.host, tr.PaneID)
+								}
+							}
+							if run.Status == "running" && tr.State == "editing" {
+								if g4Btn(c.Key("tr-check:"+tr.ID), p, g4B{v: g4Outline, sm: true, label: i18n.T("board.runs.checkNow", "Verify now"), spin: st.runActing == "check"}).Clicked() {
+									a.bdCheckCardRun(st, run.CardID, tr.ID)
+								}
+							}
+						})
+					})
+				}
+			})
+
+			// Section B: Next Queue (unified card list + inline input)
+			ui.Column(c.Key("bd-runs-next")).FillWidth().Gap(8).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(6).PaddingStart(2).Children(func() {
+					ui.Text(c, i18n.T("board.runs.colNext", "Next")).FontSize(12.5).FontWeight(600).TextColor(p.Foreground)
+					if len(run.NextQueue) > 0 {
+						ui.Text(c, strconv.Itoa(len(run.NextQueue))).Font(theme.FontMono).FontSize(11).TextColor(p.MutedForeground)
+					}
+				})
+				ui.Column(c.Key("bd-next-card")).FillWidth().Padding(11, 13).Radius(10).Background(p.Card).Border(1, p.Border).Gap(8).Children(func() {
+					for idx, q := range run.NextQueue {
+						q := q
+						if idx > 0 {
+							ui.Box(c).Height(1).FillWidth().Background(p.Border.Alpha(.55))
+						}
+						ui.Row(c.Key("q:"+q.ID)).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
+							ui.Text(c, fmt.Sprintf("%d.", idx+1)).Font(theme.FontMono).FontSize(11).TextColor(p.MutedForeground).Padding(1, 0, 0, 0).Shrink(0)
+							ui.Text(c, q.Text).Grow(1).MinWidth(0).FontSize(12.5).LineHeight(1.4).TextColor(p.Foreground).MaxLines(3).Ellipsis("…")
+							g := ghostIcon{w: 18, radius: 5, icon: 10, fg: p.MutedForeground, hoverFg: p.Foreground}
+							if g.build(c.Key("qrm:"+q.ID), p, bdIXClose, i18n.T("common.remove", "Remove")).Clicked() {
+								a.bdRemoveQueueIdea(st, run.CardID, q.ID)
+							}
+						})
+					}
+					if len(run.NextQueue) > 0 {
+						ui.Box(c).Height(1).FillWidth().Background(p.Border.Alpha(.55))
+					}
+					in := g3Input(c.Key("bd-next-in"), p, &st.runNewIdea, i18n.T("board.runs.addIdeaPh", "Queue next idea…"))
+					if in.Submitted() {
+						a.bdQueueIdea(st, run.CardID, st.runNewIdea)
+					}
+					if strings.TrimSpace(st.runNewIdea) != "" {
+						ui.Row(c).FillWidth().Children(func() {
+							ui.Spacer(c).Grow(1)
+							if g4Btn(c.Key("bd-next-add"), p, g4B{v: g4Primary, sm: true, label: i18n.T("board.runs.addIdea", "Add to queue"), spin: st.runIdeaBusy}).Clicked() {
+								a.bdQueueIdea(st, run.CardID, st.runNewIdea)
+							}
+						})
+					}
+				})
+			})
+		})
+	}
+
+	if pageW >= 860 {
+		ui.Row(c.Key("bd-runs-2col")).FillWidth().Gap(16).AlignItems(ui.Start).Children(func() {
+			leftCol()
+			rightCol()
+		})
+	} else {
+		ui.Column(c.Key("bd-runs-stack-2")).FillWidth().Gap(16).Children(func() {
+			leftCol()
+			rightCol()
+		})
+	}
 }
 
-// bdRunDiffDialog displays the full Git diff & verification log for any attempt (kept OR undone).
+// bdRunDiffDialog displays a true monospace Git Diff (with soft row highlights
+// and tab expansion) plus Verification Output for any attempt (kept OR undone).
 func (a *App) bdRunDiffDialog(c *ui.Context, p *theme.Palette) {
 	st := a.bdSt()
 	close := func() { st.runDiffOpen = false }
-	bdDialog(c, p, "bd-run-diff-dlg", &st.runDiffPres, st.runDiffOpen, close, 720, func() {
+	bdDialog(c, p, "bd-run-diff-dlg", &st.runDiffPres, st.runDiffOpen, close, 780, func() {
 		det := st.runAttemptDiff
 		title := i18n.T("board.runs.diffTitle", "Attempt Diff")
 		sub := ""
 		if det != nil {
-			title = fmt.Sprintf("#%d · %s", det.Attempt.Seq, strings.ToUpper(det.Attempt.Status))
+			title = fmt.Sprintf("#%d · %s", det.Attempt.Seq, bdAttemptStatusLabel(det.Attempt.Status))
 			sub = det.Attempt.Hypothesis
 			if sub == "" {
 				sub = det.Attempt.Reason
 			}
 		}
 		g4DlgHeader(c, p, title, sub)
-		ui.Column(c).Gap(10).Padding(sgStep6, sgStep16).Children(func() {
+		ui.Column(c).Gap(12).Padding(sgStep6, sgStep16).Children(func() {
 			if det == nil {
 				ui.Text(c, i18n.T("common.loading", "Loading…")).FontSize(textSm).TextColor(p.MutedForeground)
 				return
 			}
+			// Monospace metadata ribbon
+			att := det.Attempt
+			ui.Row(c).FillWidth().Padding(7, 10).Radius(8).Background(p.CodeBlockBg).Border(1, p.CodeBlockEdge).Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
+				if att.Agent != "" {
+					ui.Text(c, att.Agent).Font(theme.FontMono).FontSize(11).FontWeight(600).TextColor(p.Foreground)
+				}
+				if att.DiffStat.Files > 0 {
+					ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, fmt.Sprintf("+%d", att.DiffStat.Insertions)).Font(theme.FontMono).FontSize(11).FontWeight(600).TextColor(bdKeptColor(p))
+						ui.Text(c, fmt.Sprintf("−%d", att.DiffStat.Deletions)).Font(theme.FontMono).FontSize(11).FontWeight(600).TextColor(bdBadColor(p))
+					})
+				}
+				if att.ArchiveRef != "" {
+					ui.Text(c, att.ArchiveRef).Font(theme.FontMono).FontSize(10.5).TextColor(p.MutedForeground)
+				}
+				ui.Spacer(c).Grow(1)
+				if att.DurationMs > 0 {
+					ui.Text(c, fmt.Sprintf("%.1fs", float64(att.DurationMs)/1000)).Font(theme.FontMono).FontSize(10.5).TextColor(p.MutedForeground)
+				}
+			})
+
 			if det.Diff != "" {
-				ui.Column(c).Gap(4).Children(func() {
+				ui.Column(c).Gap(5).Children(func() {
 					bdFieldLabel(c, p, i18n.T("board.runs.gitDiff", "Git Diff"))
-					ui.Scroll(c.Key("bd-diff-scroll")).MaxHeight(340).Radius(8).Background(p.Foreground.Alpha(.04)).Padding(10).Children(func() {
-						ui.Column(c).FillWidth().Gap(1).Children(func() {
-							for i, line := range strings.Split(det.Diff, "\n") {
+					ui.Scroll(c.Key("bd-diff-scroll")).MaxHeight(310).Radius(8).Background(p.CodeBlockBg).Border(1, p.CodeBlockEdge).Padding(6, 0).Children(func() {
+						ui.Column(c).FillWidth().Gap(0).Children(func() {
+							addTint := bdKeptColor(p).Alpha(.13)
+							delTint := bdBadColor(p).Alpha(.13)
+							hunkTint := p.Foreground.Alpha(.045)
+							for i, rawLine := range strings.Split(det.Diff, "\n") {
 								if i > 400 {
-									ui.Text(c, "… (truncated)").FontSize(11).TextColor(p.MutedForeground)
+									ui.Text(c, "… (truncated)").Font(theme.FontMono).FontSize(11).TextColor(p.MutedForeground).Padding(4, 12)
 									break
 								}
-								col := p.Foreground.Alpha(.85)
-								if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") {
+								line := strings.ReplaceAll(rawLine, "\t", "    ")
+								row := ui.Row(c.Key("dl-"+strconv.Itoa(i))).FillWidth().Padding(1.5, 10).MinWidth(0)
+								col := p.Foreground.Alpha(.84)
+								switch {
+								case strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
+									row.Background(addTint)
 									col = bdKeptColor(p)
-								} else if strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---") {
-									col = p.Destructive
-								} else if strings.HasPrefix(line, "@@") {
+								case strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---"):
+									row.Background(delTint)
+									col = bdBadColor(p)
+								case strings.HasPrefix(line, "@@"):
+									row.Background(hunkTint)
+									col = p.MutedForeground
+								case strings.HasPrefix(line, "diff ") || strings.HasPrefix(line, "index ") || strings.HasPrefix(line, "---") || strings.HasPrefix(line, "+++"):
 									col = p.MutedForeground
 								}
-								ui.Text(c.Key("dl-"+strconv.Itoa(i)), line).FontSize(11).LineHeight(1.35).TextColor(col).Selectable()
+								row.Children(func() {
+									ui.Text(c, line).Font(theme.FontMono).FontSize(11).LineHeight(1.45).TextColor(col).Selectable()
+								})
 							}
 						})
 					})
 				})
 			}
 			if det.Log != "" {
-				ui.Column(c).Gap(4).Children(func() {
+				ui.Column(c).Gap(5).Children(func() {
 					bdFieldLabel(c, p, i18n.T("board.runs.verifyLog", "Verification Output"))
-					ui.Scroll(c.Key("bd-log-scroll")).MaxHeight(180).Radius(8).Background(p.Foreground.Alpha(.04)).Padding(10).Children(func() {
-						ui.Text(c, det.Log).FontSize(11).LineHeight(1.35).TextColor(p.MutedForeground).Selectable()
+					ui.Scroll(c.Key("bd-log-scroll")).MaxHeight(190).Radius(8).Background(p.CodeBlockBg).Border(1, p.CodeBlockEdge).Padding(10, 12).Children(func() {
+						cleanLog := strings.ReplaceAll(det.Log, "\t", "    ")
+						ui.Text(c, cleanLog).Font(theme.FontMono).FontSize(11).LineHeight(1.48).TextColor(p.Foreground.Alpha(.82)).Selectable()
 					})
 				})
 			}
@@ -1078,29 +1473,90 @@ func (a *App) bdOverviewView(c *ui.Context, p *theme.Palette) {
 		a.bdFetchOverviewOf(st)
 	}
 	root.Children(func() {
-		ui.Column(c.Key("bd-ov-in")).FillWidth().MaxWidth(960).AlignSelf(ui.Center).Gap(16).Padding(8, 20, 28, 20).Children(func() {
+		ui.Column(c.Key("bd-ov-in")).FillWidth().MaxWidth(980).AlignSelf(ui.Center).Gap(18).Padding(12, 24, 32, 24).Children(func() {
 			ov := st.overview
 			if ov == nil {
 				ui.Text(c, i18n.T("common.loading", "Loading…")).FontSize(textSm).TextColor(p.MutedForeground)
 				return
 			}
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, i18n.T("board.overview.title", "All boards overview")).FontSize(14).FontWeight(600).TextColor(p.Foreground)
-				ui.Text(c, fmt.Sprintf("%d %s · %d %s · %d %s",
-					ov.Counts.Doing, i18n.T("board.column.doing", "In progress"),
-					ov.Counts.NeedsYou, i18n.T("board.needsYou", "Needs you"),
-					ov.Counts.ActiveRuns, i18n.T("board.view.runs", "Runs"),
-				)).FontSize(textXs).TextColor(p.MutedForeground)
+			ui.Text(c, i18n.T("board.overview.title", "All boards overview")).FontSize(16).FontWeight(600).TextColor(p.Foreground)
+
+			// 4-Card Summary KPI Strip
+			ui.Row(c.Key("bd-ov-kpis")).FillWidth().Gap(12).Children(func() {
+				kpiCard := func(key, label string, n int, dot ui.Color) {
+					ui.Column(c.Key(key)).Grow(1).MinWidth(120).Padding(13, 15).Radius(10).Background(p.Card).Border(1, p.Border).Gap(6).Children(func() {
+						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+							ui.Box(c).Size(6.5, 6.5).Radius(3.25).Background(dot)
+							ui.Text(c, label).FontSize(11.5).TextColor(p.MutedForeground).NoWrap()
+						})
+						ui.Text(c, strconv.Itoa(n)).FontSize(22).LineHeight(1.1).FontWeight(600).TextColor(p.Foreground).FontFeatures("tnum")
+					})
+				}
+				kpiCard("ov-k-runs", i18n.T("board.view.runs", "Runs"), ov.Counts.ActiveRuns, bdKeptColor(p))
+				kpiCard("ov-k-ny", i18n.T("board.needsYou", "Needs you"), ov.Counts.NeedsYou, hdsOrange500)
+				kpiCard("ov-k-doing", i18n.T("board.column.doing", "In progress"), ov.Counts.Doing, p.Foreground.Alpha(.55))
+				kpiCard("ov-k-boards", i18n.T("board.title", "Boards"), len(ov.Boards), p.MutedForeground.Alpha(.5))
 			})
+
+			// Active Autopilot Runs
+			if len(ov.Runs) > 0 {
+				ui.Column(c).FillWidth().Gap(8).Children(func() {
+					ui.Text(c, i18n.T("board.view.runs", "Runs")).FontSize(12.5).FontWeight(600).TextColor(p.Foreground).PaddingStart(2)
+					for _, rs := range ov.Runs {
+						rs := rs
+						row := ui.ButtonBase(c.Key("ov-run:"+rs.CardID)).FillWidth().Padding(13, 16).Radius(10).
+							Background(p.Card).Border(1, p.Border).Row().Gap(12).AlignItems(ui.Center).Label(rs.CardTitle)
+						row.Children(func() {
+							if rs.Status == "running" {
+								hdsWorking(c, bdKeptColor(p), 9)
+							} else {
+								ui.Box(c).Size(6.5, 6.5).Radius(3.25).Background(bdKeptColor(p))
+							}
+							ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+								ui.Text(c, rs.CardTitle).FontSize(13).FontWeight(500).TextColor(p.Foreground).MaxLines(1).Ellipsis("…")
+								meta := fmt.Sprintf("%d/%d %s", rs.KeptCount, rs.TotalAttempts, i18n.T("board.runs.kept", "kept"))
+								if rs.ActiveTracks > 0 {
+									meta += fmt.Sprintf(" · %d %s", rs.ActiveTracks, i18n.T("board.autopilot.tracks", "tracks"))
+								}
+								ui.Text(c, meta).FontSize(11).TextColor(p.MutedForeground).FontFeatures("tnum")
+							})
+							if rs.MetricName != "" && rs.BestMetric != nil {
+								ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+									if rs.BaselineMetric != nil {
+										ui.Text(c, bdFormatMetricVal(*rs.BaselineMetric, rs.MetricUnit)+" → "+bdFormatMetricVal(*rs.BestMetric, rs.MetricUnit)).
+											Font(theme.FontMono).FontSize(12).FontWeight(600).TextColor(p.Foreground)
+										if pct, ok := bdMetricDeltaPct(rs.BaselineMetric, rs.BestMetric); ok {
+											ui.Box(c).Height(20).Padding(0, 7).Radius(6).Background(bdKeptColor(p).Alpha(.13)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+												ui.Text(c, pct).Font(theme.FontMono).FontSize(11).FontWeight(600).TextColor(bdKeptColor(p))
+											})
+										}
+									} else {
+										ui.Text(c, bdFormatMetricVal(*rs.BestMetric, rs.MetricUnit)).Font(theme.FontMono).FontSize(12).FontWeight(600).TextColor(p.Foreground)
+									}
+								})
+							}
+						})
+						if row.Clicked() {
+							a.bdSelect(rs.BoardID)
+							a.bdOpenCardRuns(st, rs.CardID)
+						}
+					}
+				})
+			}
+
 			if len(ov.NeedsYouCards) > 0 {
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					ui.Text(c, i18n.T("board.needsYou", "Needs you")).FontSize(textXs).FontWeight(600).TextColor(hdsOrange500)
+				ui.Column(c).FillWidth().Gap(8).Children(func() {
+					ui.Text(c, i18n.T("board.needsYou", "Needs you")).FontSize(12.5).FontWeight(600).TextColor(p.Foreground).PaddingStart(2)
 					for _, cd := range ov.NeedsYouCards {
 						cd := cd
-						row := ui.ButtonBase(c.Key("ov-ny:"+cd.ID)).FillWidth().Padding(10, 12).Radius(9).Border(1, hdsOrange500.Alpha(.45)).Row().Gap(8).AlignItems(ui.Center).Label(cd.Title)
+						row := ui.ButtonBase(c.Key("ov-ny:"+cd.ID)).FillWidth().Padding(12, 15).Radius(10).
+							Background(p.Card).Border(1, p.Border).Row().Gap(10).AlignItems(ui.Center).Label(cd.Title)
 						row.Children(func() {
-							ui.Text(c, cd.BoardName).FontSize(textXs).TextColor(p.MutedForeground).NoWrap()
-							ui.Text(c, cd.Title).Grow(1).MinWidth(0).FontSize(textSm).FontWeight(500).TextColor(p.Foreground).MaxLines(1).Ellipsis("…")
+							ui.Box(c).Size(7, 7).Radius(3.5).Background(hdsOrange500).Shrink(0)
+							ui.Box(c).Height(20).Padding(0, 7).Radius(5).Background(p.Secondary).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+								ui.Text(c, cd.BoardName).Font(theme.FontMono).FontSize(10.5).TextColor(p.SecondaryFg).NoWrap()
+							})
+							ui.Text(c, cd.Title).Grow(1).MinWidth(0).FontSize(13).FontWeight(500).TextColor(p.Foreground).MaxLines(1).Ellipsis("…")
 						})
 						if row.Clicked() {
 							st.view = "board"
@@ -1109,18 +1565,26 @@ func (a *App) bdOverviewView(c *ui.Context, p *theme.Palette) {
 					}
 				})
 			}
+
 			if len(ov.ActiveCards) > 0 {
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					ui.Text(c, i18n.T("board.column.doing", "In progress")).FontSize(textXs).FontWeight(600).TextColor(p.Foreground.Alpha(.8))
+				ui.Column(c).FillWidth().Gap(8).Children(func() {
+					ui.Text(c, i18n.T("board.column.doing", "In progress")).FontSize(12.5).FontWeight(600).TextColor(p.Foreground).PaddingStart(2)
 					for _, cd := range ov.ActiveCards {
 						cd := cd
-						row := ui.ButtonBase(c.Key("ov-act:"+cd.ID)).FillWidth().Padding(9, 12).Radius(9).Border(1, p.Border).Row().Gap(8).AlignItems(ui.Center).Label(cd.Title)
+						row := ui.ButtonBase(c.Key("ov-act:"+cd.ID)).FillWidth().Padding(11, 15).Radius(10).
+							Background(p.Card).Border(1, p.Border).Row().Gap(10).AlignItems(ui.Center).Label(cd.Title)
 						row.Children(func() {
 							hdsWorking(c, p.MutedForeground, 9)
-							ui.Text(c, cd.BoardName).FontSize(textXs).TextColor(p.MutedForeground).NoWrap()
-							ui.Text(c, cd.Title).Grow(1).MinWidth(0).FontSize(textSm).TextColor(p.Foreground).MaxLines(1).Ellipsis("…")
+							ui.Box(c).Height(20).Padding(0, 7).Radius(5).Background(p.Secondary).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+								ui.Text(c, cd.BoardName).Font(theme.FontMono).FontSize(10.5).TextColor(p.SecondaryFg).NoWrap()
+							})
+							ui.Text(c, cd.Title).Grow(1).MinWidth(0).FontSize(13).TextColor(p.Foreground).MaxLines(1).Ellipsis("…")
 							if cd.Chat != nil && cd.Chat.Progress != nil && cd.Chat.Progress.Tool != "" {
-								ui.Text(c, cd.Chat.Progress.Tool).FontSize(textXs).TextColor(p.MutedForeground).NoWrap()
+								pl := cd.Chat.Progress.Tool
+								if cd.Chat.Progress.Target != "" {
+									pl += " · " + cd.Chat.Progress.Target
+								}
+								ui.Text(c, pl).Font(theme.FontMono).FontSize(11).TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…").MaxWidth(240)
 							}
 						})
 						if row.Clicked() {
@@ -1130,7 +1594,9 @@ func (a *App) bdOverviewView(c *ui.Context, p *theme.Palette) {
 					}
 				})
 			} else if len(ov.Runs) == 0 {
-				ui.Text(c, i18n.T("board.overview.empty", "No cards in progress across your boards.")).FontSize(textSm).TextColor(p.MutedForeground)
+				ui.Box(c).FillWidth().Padding(32).Radius(12).Background(p.Card).Border(1, p.Border).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+					ui.Text(c, i18n.T("board.overview.empty", "No cards in progress across your boards.")).FontSize(textSm).TextColor(p.MutedForeground)
+				})
 			}
 		})
 	})
@@ -1141,8 +1607,13 @@ func (a *App) bdOverviewView(c *ui.Context, p *theme.Palette) {
 func bdFillVerifyForm(f *bdForm, v *bdVerifySpec, pol *bdAutopilotPolicy, wtBase, wtMode string) {
 	f.worktreeBase = wtBase
 	f.worktreeMode = wtMode
+	f.verifyMode = "auto"
 	if v != nil {
+		f.verifyGoal = v.Goal
 		f.verifyCmd = v.Command
+		if strings.TrimSpace(v.Command) != "" && !v.AutoGenerated {
+			f.verifyMode = "custom"
+		}
 		f.frozenPaths = strings.Join(v.FrozenPaths, ", ")
 		f.simplicityBias = v.SimplicityBias
 		f.reviewGate = v.ReviewGate != nil && v.ReviewGate.Enabled
@@ -1178,11 +1649,17 @@ func bdFillVerifyForm(f *bdForm, v *bdVerifySpec, pol *bdAutopilotPolicy, wtBase
 }
 
 func bdFormVerifySpec(f *bdForm) *bdVerifySpec {
+	goal := strings.TrimSpace(f.verifyGoal)
 	cmd := strings.TrimSpace(f.verifyCmd)
-	if cmd == "" {
+	if f.verifyMode == "auto" {
+		cmd = ""
+	}
+	hasExtra := goal != "" || f.reviewGate || strings.TrimSpace(f.frozenPaths) != "" || strings.TrimSpace(f.metricName) != "" || f.simplicityBias
+	if cmd == "" && !hasExtra {
 		return nil
 	}
 	v := &bdVerifySpec{
+		Goal:           goal,
 		Command:        cmd,
 		SimplicityBias: f.simplicityBias,
 	}
@@ -1221,11 +1698,11 @@ func bdFormVerifySpec(f *bdForm) *bdVerifySpec {
 }
 
 func bdFormAutopilotPolicy(f *bdForm) *bdAutopilotPolicy {
-	if !f.autopilotOn && strings.TrimSpace(f.verifyCmd) == "" {
-		return nil
-	}
 	if !f.autopilotOn {
-		return &bdAutopilotPolicy{Enabled: false}
+		if strings.TrimSpace(f.verifyCmd) != "" || f.keepOrRevert || f.tracksCount > 1 {
+			return &bdAutopilotPolicy{Enabled: false}
+		}
+		return nil
 	}
 	pol := &bdAutopilotPolicy{
 		Enabled:  true,
@@ -1252,94 +1729,146 @@ func bdFormAutopilotPolicy(f *bdForm) *bdAutopilotPolicy {
 	return pol
 }
 
-// bdVerifyAutopilotFields renders the compact Verify + Autopilot settings inside Board/Card dialogs.
-func (a *App) bdVerifyAutopilotFields(c *ui.Context, p *theme.Palette, st *bdState, f *bdForm, keyPrefix string, dir, boardID string) {
+// bdVerifyAutopilotGroups renders standard Alma Settings sGroup / sRow cards
+// for Auto Verification (AI-driven by default, optional custom override) and
+// Autopilot Policy (used in Board Settings Autopilot tab and Card Details).
+func (a *App) bdVerifyAutopilotGroups(c *ui.Context, p *theme.Palette, st *bdState, f *bdForm, keyPrefix string, dir, boardID string) {
 	a.bdFetchVerifyPresets(st, f, dir, boardID)
-	ui.Column(c.Key(keyPrefix+"-verify-sec")).FillWidth().Gap(8).Children(func() {
-		ui.Column(c).Gap(4.875).Children(func() {
-			bdFieldLabel(c, p, i18n.T("board.verify.command", "Verification command"))
-			g3Input(c.Key(keyPrefix+"-verify-cmd"), p, &f.verifyCmd, i18n.T("board.verify.commandPh", "e.g. go test ./... or pnpm test"))
-			if len(f.verifyPresets) > 0 && strings.TrimSpace(f.verifyCmd) == "" {
-				ui.Row(c).Gap(4.875).Wrap().Children(func() {
-					for _, pr := range f.verifyPresets {
-						pr := pr
-						pb := ui.ButtonBase(c.Key(keyPrefix+"-pr:"+pr.ID)).Height(20).Padding(0, 7).Radius(radiusMd).Border(1, p.Border).AlignItems(ui.Center).Label(pr.Label)
-						pb.Children(func() {
-							ui.Text(c, pr.Label).FontSize(10).TextColor(p.MutedForeground).NoWrap()
-						})
-						if pb.Clicked() {
-							f.verifyCmd = pr.Verify.Command
-							f.simplicityBias = pr.Verify.SimplicityBias
-							f.frozenPaths = strings.Join(pr.Verify.FrozenPaths, ", ")
-							if pr.Verify.Metric != nil {
-								f.metricName = pr.Verify.Metric.Name
-								f.metricUnit = pr.Verify.Metric.Unit
-								f.metricParser = pr.Verify.Metric.Parser
-								f.metricPattern = pr.Verify.Metric.Pattern
-								f.metricDir = pr.Verify.Metric.Direction
-							}
-						}
-					}
-				})
-			}
-		})
+	mode := f.verifyMode
+	if mode == "" {
 		if strings.TrimSpace(f.verifyCmd) != "" {
-			ui.Row(c.Key(keyPrefix+"-ap-on")).FillWidth().Gap(9.75).AlignItems(ui.Center).Children(func() {
-				label := i18n.T("board.autopilot.enable", "Autopilot (iterate until verified)")
-				ui.Text(c, label).Grow(1).MinWidth(0).FontSize(textSm).LineHeight(lhSm).TextColor(p.Foreground).TextAlign(ui.Start)
-				if cmpSwitch(c, p, label, f.autopilotOn, false) {
-					f.autopilotOn = !f.autopilotOn
-					if f.tracksCount <= 0 {
-						f.tracksCount = 1
+			mode = "custom"
+		} else {
+			mode = "auto"
+		}
+		f.verifyMode = mode
+	}
+
+	sGroup(c, p, i18n.T("board.verify.groupTitle", "Auto verification"), func() {
+		sRowOf(c, p, sRowSpec{
+			title: i18n.T("board.verify.mode", "Verification"),
+			desc: func() string {
+				if mode == "auto" {
+					return i18n.T("board.verify.autoDesc", "AI automatically chooses and dry-runs the right check for each task")
+				}
+				return i18n.T("board.verify.commandDesc", "Executed directly by the host to judge each attempt")
+			}(),
+			control: func() {
+				opts := []selOpt{
+					{value: "auto", label: i18n.T("board.verify.modeAuto", "AI Auto")},
+					{value: "custom", label: i18n.T("board.verify.modeCustom", "Custom")},
+				}
+				if next, ok := sSegmented(c, p, keyPrefix+"-vmode", mode, opts); ok {
+					f.verifyMode = next
+					if next == "auto" {
+						f.verifyCmd = ""
 					}
 				}
+			},
+			below: func() {
+				if mode == "auto" {
+					g3Input(c.Key(keyPrefix+"-verify-goal"), p, &f.verifyGoal, i18n.T("board.verify.goalPh", "Optional: describe in plain language what counts as passing"))
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Margin(4, 0, 0, 0).Children(func() {
+						if f.verifyProbeCmd != "" {
+							ui.Row(c).Grow(1).MinWidth(0).Height(26).Padding(0, 9).Radius(7).Background(p.CodeBlockBg).Border(1, p.CodeBlockEdge).Gap(6).AlignItems(ui.Center).Children(func() {
+								ui.Box(c).Size(6, 6).Radius(3).Background(bdKeptColor(p)).Shrink(0)
+								ui.Text(c, f.verifyProbeCmd).Font(theme.FontMono).FontSize(11).TextColor(p.Foreground).MaxLines(1).Ellipsis("…").Grow(1).MinWidth(0)
+								if f.verifyProbeDurMs > 0 {
+									ui.Text(c, fmt.Sprintf("%.1fs", float64(f.verifyProbeDurMs)/1000.0)).Font(theme.FontMono).FontSize(10).TextColor(p.MutedForeground).NoWrap()
+								}
+							})
+						} else if f.verifyProbeErr != "" {
+							ui.Text(c, f.verifyProbeErr).Grow(1).MinWidth(0).FontSize(11).TextColor(p.Destructive).MaxLines(1).Ellipsis("…")
+						} else if len(f.verifyPresets) > 0 {
+							ui.Row(c).Grow(1).MinWidth(0).Height(26).Padding(0, 9).Radius(7).Background(p.Foreground.Alpha(.03)).Border(1, p.Border).Gap(6).AlignItems(ui.Center).Children(func() {
+								ui.Text(c, f.verifyPresets[0].Verify.Command).Font(theme.FontMono).FontSize(11).TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…").Grow(1).MinWidth(0)
+							})
+						} else {
+							ui.Spacer(c).Grow(1)
+						}
+						if g4Btn(c.Key(keyPrefix+"-ai-probe"), p, g4B{
+							v: g4Outline, sm: true, spin: f.verifyProbeBusy,
+							label: i18n.T("board.verify.probeBtn", "Preview & test"),
+						}).Clicked() {
+							a.bdProbeVerifyWithAI(st, f, dir, boardID, f.name, f.body)
+						}
+					})
+					return
+				}
+
+				in := g3Input(c.Key(keyPrefix+"-verify-cmd"), p, &f.verifyCmd, i18n.T("board.verify.commandPh", "e.g. go test ./... or pnpm test"))
+				in.Font(theme.FontMono)
+				if len(f.verifyPresets) > 0 && strings.TrimSpace(f.verifyCmd) == "" {
+					ui.Row(c).Gap(6).Wrap().Margin(4, 0, 0, 0).Children(func() {
+						for _, pr := range f.verifyPresets {
+							pr := pr
+							pb := ui.ButtonBase(c.Key(keyPrefix+"-pr:"+pr.ID)).Height(22).Padding(0, 8).Radius(6).
+								Background(p.Secondary).Border(1, p.Border).AlignItems(ui.Center).Label(pr.Label)
+							pb.Children(func() {
+								ui.Text(c, pr.Label).Font(theme.FontMono).FontSize(10.5).TextColor(p.SecondaryFg).NoWrap()
+							})
+							if pb.Clicked() {
+								f.verifyCmd = pr.Verify.Command
+								f.simplicityBias = pr.Verify.SimplicityBias
+								f.frozenPaths = strings.Join(pr.Verify.FrozenPaths, ", ")
+								if pr.Verify.Metric != nil {
+									f.metricName = pr.Verify.Metric.Name
+									f.metricUnit = pr.Verify.Metric.Unit
+									f.metricParser = pr.Verify.Metric.Parser
+									f.metricPattern = pr.Verify.Metric.Pattern
+									f.metricDir = pr.Verify.Metric.Direction
+								}
+							}
+						}
+					})
+				}
+			},
+		})
+		if mode == "custom" {
+			sRow(c, p, i18n.T("board.verify.metricShort", "Target metric"), i18n.T("board.verify.metricDesc", "Optional benchmark metric and goal"), func() {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+					in1 := g3Input(c.Key(keyPrefix+"-m-name"), p, &f.metricName, "p99_ms")
+					in1.Font(theme.FontMono).Width(116)
+					in2 := g3Input(c.Key(keyPrefix+"-m-tgt"), p, &f.metricTarget, "40")
+					in2.Font(theme.FontMono).Width(68)
+				})
 			})
-			if f.autopilotOn {
-				ui.Row(c).FillWidth().Gap(8).Children(func() {
-					ui.Column(c).Grow(1).Gap(4).Children(func() {
-						bdFieldLabel(c, p, i18n.T("board.verify.metric", "Target metric (optional)"))
-						g3Input(c.Key(keyPrefix+"-m-name"), p, &f.metricName, "val_bpb / ns/op")
-					})
-					ui.Column(c).Width(90).Gap(4).Children(func() {
-						bdFieldLabel(c, p, i18n.T("board.verify.targetVal", "Target"))
-						g3Input(c.Key(keyPrefix+"-m-tgt"), p, &f.metricTarget, "0.95")
-					})
-				})
-				ui.Row(c.Key(keyPrefix+"-kor")).FillWidth().Gap(9.75).AlignItems(ui.Center).Children(func() {
-					label := i18n.T("board.autopilot.keepOrRevert", "Keep improvements, undo regressions")
-					ui.Text(c, label).Grow(1).MinWidth(0).FontSize(textSm).LineHeight(lhSm).TextColor(p.Foreground).TextAlign(ui.Start)
-					if cmpSwitch(c, p, label, f.keepOrRevert, false) {
-						f.keepOrRevert = !f.keepOrRevert
-					}
-				})
-				ui.Row(c.Key(keyPrefix+"-rg")).FillWidth().Gap(9.75).AlignItems(ui.Center).Children(func() {
-					label := i18n.T("board.autopilot.reviewGate", "Zero-context review gate")
-					ui.Text(c, label).Grow(1).MinWidth(0).FontSize(textSm).LineHeight(lhSm).TextColor(p.Foreground).TextAlign(ui.Start)
-					if cmpSwitch(c, p, label, f.reviewGate, false) {
-						f.reviewGate = !f.reviewGate
-					}
-				})
-				ui.Column(c).Gap(4).Children(func() {
-					bdFieldLabel(c, p, i18n.T("board.verify.frozen", "Frozen paths (immutable)"))
-					g3Input(c.Key(keyPrefix+"-frozen"), p, &f.frozenPaths, "*_test.go, eval/**")
-				})
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, i18n.T("board.autopilot.tracks", "Parallel tracks")).Grow(1).FontSize(textSm).TextColor(p.Foreground)
-					if f.tracksCount < 1 {
-						f.tracksCount = 1
-					}
-					g := ghostIcon{w: 24, radius: radiusMd, icon: 12, fg: p.MutedForeground, hoverFg: p.Foreground}
-					g.disabled = f.tracksCount <= 1
-					if g.build(c.Key(keyPrefix+"-tr-dec"), p, bdIMinus, "Fewer").Clicked() && f.tracksCount > 1 {
-						f.tracksCount--
-					}
-					ui.Text(c, strconv.Itoa(f.tracksCount)).Width(22).FontSize(textSm).TextColor(p.Foreground).TextAlign(ui.Center).FontFeatures("tnum")
-					g.disabled = f.tracksCount >= 8
-					if g.build(c.Key(keyPrefix+"-tr-inc"), p, bdIPlus, "More").Clicked() && f.tracksCount < 8 {
-						f.tracksCount++
-					}
-				})
+			sRow(c, p, i18n.T("board.verify.frozenShort", "Frozen paths"), i18n.T("board.verify.frozenDesc", "Files agents must not edit"), func() {
+				in := g3Input(c.Key(keyPrefix+"-frozen"), p, &f.frozenPaths, "*_test.go, go.mod")
+				in.Font(theme.FontMono).Width(190)
+			})
+		}
+	})
+
+	sGroup(c, p, i18n.T("board.autopilot.groupTitle", "Autopilot policy"), func() {
+		apLabel := i18n.T("board.autopilot.enableShort", "Autopilot")
+		sRow(c, p, apLabel, i18n.T("board.autopilot.enableDesc", "Iterate unattended until verification passes"), func() {
+			if cmpSwitch(c, p, apLabel, f.autopilotOn, false) {
+				f.autopilotOn = !f.autopilotOn
+				if f.tracksCount <= 0 {
+					f.tracksCount = 1
+				}
 			}
+		})
+		if f.autopilotOn {
+			korLabel := i18n.T("board.autopilot.keepOrRevertShort", "Keep or revert")
+			sRow(c, p, korLabel, i18n.T("board.autopilot.keepOrRevert", "Keep improvements, undo regressions"), func() {
+				if cmpSwitch(c, p, korLabel, f.keepOrRevert, false) {
+					f.keepOrRevert = !f.keepOrRevert
+				}
+			})
+			rgLabel := i18n.T("board.autopilot.reviewGate", "Independent code review")
+			sRow(c, p, rgLabel, i18n.T("board.autopilot.reviewGateDesc", "Independent reviewer checks each diff"), func() {
+				if cmpSwitch(c, p, rgLabel, f.reviewGate, false) {
+					f.reviewGate = !f.reviewGate
+				}
+			})
+			sRow(c, p, i18n.T("board.autopilot.tracks", "Parallel branches"), i18n.T("board.autopilot.tracksDesc", "Explore ideas simultaneously in separate worktrees"), func() {
+				if f.tracksCount < 1 {
+					f.tracksCount = 1
+				}
+				bdStepper(c, p, keyPrefix+"-tr", &f.tracksCount, 1, 8)
+			})
 		}
 	})
 }

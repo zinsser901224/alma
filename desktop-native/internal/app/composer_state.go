@@ -17,7 +17,6 @@ import (
 	"github.com/yetone/alma/desktop-native/internal/api"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
 	"github.com/yetone/alma/desktop-native/internal/lazyre"
-	"github.com/yetone/alma/desktop-native/internal/ledger"
 	"github.com/yetone/alma/desktop-native/internal/sidecar"
 )
 
@@ -1186,7 +1185,7 @@ func (a *App) cmpSend(key, typ, text string, atts []*cmpAtt, onErr func(error)) 
 		return
 	}
 	ts := a.state(key)
-	oid := ledger.OptimisticID(strconv.FormatInt(nowMs(), 10))
+	oid := nextOptimisticID()
 	depth := 0
 	if ts.data != nil {
 		depth = len(ts.data.Messages)
@@ -1327,7 +1326,7 @@ func (a *App) cmpCreateAndSend(text string, atts []*cmpAtt) {
 		a.update(func() {
 			a.cmp.submitting = false
 			if err != nil {
-				a.showError("Couldn't start the chat: " + err.Error()) // n1: cb04d19b
+				a.showError(i18n.T("errors.startChat", "Couldn't start the chat: {{error}}", "error", err.Error())) // n1: cb04d19b
 				a.draft[""] = text
 				a.cmp.atts[""] = append(atts, a.cmp.atts[""]...)
 				a.cmp.permPending = pm
