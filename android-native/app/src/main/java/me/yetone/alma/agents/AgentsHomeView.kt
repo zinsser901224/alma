@@ -1421,7 +1421,7 @@ fun AgentsHomeView(
                 }
             }
             scrubGrid?.let { grid ->
-                AgentScrubber(grid) { tab, _, column -> land(tab, column) }
+                AgentScrubber(grid, logo = { id -> snapshot.workspace(id)?.ids?.firstNotNullOfOrNull { agents?.workspaceIcons?.get(it) } }) { tab, _, column -> land(tab, column) }
             }
             // Stands in at the top for Needs You once it scrolled away.
             var lastPill by remember { mutableStateOf(0 to 0) }
@@ -1519,7 +1519,7 @@ fun AgentsHomeView(
         // as over the chat list (Discord: Alex). First and at the chats' 16,
         // so it stays put flipping between the two.
         if (!embeddedInPhoneHost && sidePick != null && workspaceID == null) item("side") {
-            me.yetone.alma.threads.SideSwitch(me.yetone.alma.threads.SidebarSide.Herdr, Modifier.padding(horizontal = 16.dp).padding(top = 2.dp, bottom = 4.dp), desktop = app.hasScreen(agents?.primary?.scope)) { side ->
+            me.yetone.alma.threads.SideSwitch(me.yetone.alma.threads.SidebarSide.Herdr, Modifier.padding(horizontal = 16.dp).padding(top = 2.dp, bottom = 4.dp), desktop = app.hasScreen(agents?.primary?.scope), inbox = app.inboxShown, inboxMark = { me.yetone.alma.inbox.InboxTabMark(app) }) { side ->
                 if (side == me.yetone.alma.threads.SidebarSide.Screen) {
                     if (app.status.isOnline) desktop = ScreenLiveModel(app, agents?.primary?.scope)
                 } else sidePick(side)
@@ -2828,12 +2828,7 @@ internal fun WorkspaceMark(icon: androidx.compose.ui.graphics.ImageBitmap?, lett
     // Grows with the type beside it.
     val size = with(androidx.compose.ui.platform.LocalDensity.current) { 12.sp.toDp() }
     when {
-        icon != null -> androidx.compose.foundation.Image(
-            icon, contentDescription = null,
-            modifier = Modifier.size(size).clip(RoundedCornerShape(size * .23f)),
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-        )
+        icon != null -> LogoPicture(icon, null, size, size * .23f)
         letter.isNotEmpty() -> Box(
             Modifier.size(size).clip(RoundedCornerShape(size * .25f)).background(Theme.Text.primary.copy(alpha = .1f)),
             contentAlignment = Alignment.Center,
@@ -2852,12 +2847,7 @@ internal fun WorkspaceMark(icon: androidx.compose.ui.graphics.ImageBitmap?, lett
 private fun SpaceMonogram(face: SpaceFace, on: Boolean) {
     // The project's own logo goes without the tile.
     face.icon?.let { icon ->
-        androidx.compose.foundation.Image(
-            icon, contentDescription = null,
-            modifier = Modifier.size(24.dp).clip(RoundedCornerShape(5.5.dp)),
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-        )
+        LogoPicture(icon, null, 24.dp, 5.5.dp)
         return
     }
     // The letter's tile swaps with the card: --card on the pill, --pill on
@@ -3353,7 +3343,7 @@ fun AgentTabView(tabID: String) {
                                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Column(Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            T(pane.displayName, IosFont.body, Theme.Text.primary, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                                            T(pane.displayName, IosFont.body, Theme.Text.primary, maxLines = 1, modifier = Modifier.weight(1f, fill = false), verbatim = true)
                                             if (pane.sleeping) SleepLeaf()
                                             pane.effectivePermissionMode?.let { PermissionMark(it) }
                                         }

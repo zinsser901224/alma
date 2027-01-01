@@ -61,6 +61,7 @@ type sbSimpleItem struct {
 	lgSess     *lgNestSession
 	lgIsLeaf   bool
 	lgLeafInfo lgLeafInfo
+	fold       sbFoldRef // sidebar_fold.go
 }
 
 // sbGroupOf returns t's validated thread group, or nil when ungrouped.
@@ -127,7 +128,7 @@ func (a *App) sbGroupCollapsed(id string) bool {
 	if id == "" {
 		return false
 	}
-	return a.sbCollapsedGroupsMap()[id]
+	return a.sbCollapsedGroupsMap()[id] && !a.sbFoldHeld("tg:", id)
 }
 
 func (a *App) sbToggleGroupCollapsed(id string) {
@@ -411,6 +412,31 @@ func (a *App) sbBuildSimpleFlatItemsTo(dst []sbSimpleItem, flat []lgFlatRow) []s
 	return out
 }
 
+// sbSimpleFolds is the Simple list for its folds: a chat group ("tg:"), a
+// Lead's or a Legion's rows ("kids:").
+func (a *App) sbSimpleFolds() sbFoldList[sbSimpleItem] {
+	s := &a.sb
+	return sbFoldList[sbSimpleItem]{
+		set: &s.mo.folds.simple, state: &a.threadList, lead: s.simpleLead, items: s.simpleItems,
+		key: func(it *sbSimpleItem) any { return it.key },
+		name: func(it *sbSimpleItem) string {
+			switch {
+			case it.isGroup:
+				return "tg:" + it.group.ID
+			case it.lgKind == lgFlatCmd:
+				return "kids:" + it.lgTree.FoldKey
+			case it.lgKind == lgFlatAgent:
+				return "kids:" + it.lgAgent.Key
+			case it.lgKind == lgFlatThread:
+				return "kids:" + it.key
+			}
+			return ""
+		},
+		gap: func(*sbSimpleItem) float32 { return 0 },
+		ref: func(it *sbSimpleItem) *sbFoldRef { return &it.fold },
+	}
+}
+
 // sbProjEmitGrouped emits a project's thread rows with any grouped threads
 // coalesced under collapsible sub-group headers (sbPKThreadGroup).
 func (a *App) sbProjEmitGrouped(items []sbProjItem, gi int, projID string, wsID string, list []int, recentN int, revealed bool, nrow func(ti, k int) sbProjItem) []sbProjItem {
@@ -446,7 +472,14 @@ func (a *App) sbProjEmitGrouped(items []sbProjItem, gi int, projID string, wsID 
 			items = append(items, nrow(ti, k))
 		}
 		if folds {
-			items = append(items, sbProjItem{key: sbProjItemKey{sbPKFold, projID}, kind: sbPKFold, g: gi, hidden: -1})
+			hidden := -1
+			if !a.sb.projRevealed[projID] { // shutting: it says so already
+				hidden = len(list) - recentN
+				if slices.ContainsFunc(list[recentN:], func(ti int) bool { return a.sbThread(ti).ID == a.current }) {
+					hidden--
+				}
+			}
+			items = append(items, sbProjItem{key: sbProjItemKey{sbPKFold, projID}, kind: sbPKFold, g: gi, hidden: hidden})
 		}
 		return items
 	}
@@ -545,7 +578,14 @@ func (a *App) sbProjEmitGrouped(items []sbProjItem, gi int, projID string, wsID 
 		emitBlock(b, k)
 	}
 	if folds {
-		items = append(items, sbProjItem{key: sbProjItemKey{sbPKFold, projID}, kind: sbPKFold, g: gi, hidden: -1})
+		hidden := -1
+		if !a.sb.projRevealed[projID] { // shutting: it says so already
+			hidden = 0
+			for _, b := range blocks[recentN:] {
+				hidden += len(b.members)
+			}
+		}
+		items = append(items, sbProjItem{key: sbProjItemKey{sbPKFold, projID}, kind: sbPKFold, g: gi, hidden: hidden})
 	}
 	return items
 }
@@ -674,6 +714,7 @@ func (a *App) sbThreadGroupHeader(c *ui.Context, p *theme.Palette, key string, g
 		}
 	})
 	if b.Clicked() && !moreClicked {
+		a.sbFoldAsk("tg:"+g.ID, collapsed, 0)
 		a.sbToggleGroupCollapsed(g.ID)
 	}
 	if b.RightClicked() {

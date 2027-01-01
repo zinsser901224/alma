@@ -34,7 +34,7 @@ var Columns = []string{"todo", "doing", "review", "done"}
 
 var agents = []string{
 	"claude", "codex", "pi", "omp", "amp", "opencode",
-	"devin", "hermes", "agy", "grok", "codebuddy", "alma",
+	"devin", "hermes", "agy", "grok", "codebuddy", "dim", "alma",
 }
 
 func isValidAgent(s string) bool {
@@ -317,7 +317,7 @@ func optional(in *jsonx.Object, field string) (opt, error) {
 func agentOf(in *jsonx.Object) (opt, error) {
 	a, err := optional(in, "agent")
 	if err == nil && a.set && !isValidAgent(a.v) {
-		err = bad("agent is claude, codex, pi, omp, amp, opencode, devin, hermes, agy, grok, codebuddy, alma or acp:<name>")
+		err = bad("agent is claude, codex, pi, omp, amp, opencode, devin, hermes, agy, grok, codebuddy, dim, alma or acp:<name>")
 	}
 	return a, err
 }

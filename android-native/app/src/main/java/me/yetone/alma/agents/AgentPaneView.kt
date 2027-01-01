@@ -130,6 +130,7 @@ import me.yetone.alma.artifacts.DictateButton
 import me.yetone.alma.artifacts.ScreenLiveModel
 import me.yetone.alma.artifacts.rememberDictationStarter
 import me.yetone.alma.artifacts.ScreenLiveView
+import me.yetone.alma.chat.FileViewer
 import me.yetone.alma.chat.ImageLightboxView
 import me.yetone.alma.chat.Lightbox
 import me.yetone.alma.chat.shimmer
@@ -404,10 +405,20 @@ fun AgentPaneView(paneID: String) {
                                 // the phone: a tap opens it on the computer.
                                 // A computer without a desktop has no browser to open it in.
                                 val screen = app.hasScreen(computer)
-                                val uris = remember(system, onComputer, screen) {
+                                val here = androidx.compose.ui.platform.LocalContext.current
+                                val machine = LocalHerdrMachine.current
+                                val uris = remember(system, onComputer, screen, computer, machine) {
                                     object : androidx.compose.ui.platform.UriHandler {
-                                        override fun openUri(uri: String) =
-                                            if (screen && me.yetone.alma.markdown.CodeUrl.isLoopback(uri)) onComputer(uri) else system.openUri(uri)
+                                        override fun openUri(uri: String) {
+                                            // A file is on the computer the agent runs on, not on
+                                            // the one the app is on.
+                                            val file = if (computer != null || machine != null) FileViewer.linkPath(uri) else null
+                                            when {
+                                                file != null -> FileViewer.openLink(here, app, file, computer, machine)
+                                                screen && me.yetone.alma.markdown.CodeUrl.isLoopback(uri) -> onComputer(uri)
+                                                else -> system.openUri(uri)
+                                            }
+                                        }
                                     }
                                 }
                                 androidx.compose.runtime.CompositionLocalProvider(
@@ -1483,7 +1494,7 @@ private fun AgentChatView(
                 }
             else -> CompositionLocalProvider(LocalSendFlight provides model.flight, LocalBubbleHandover provides model.handover, LocalHerdrSendPrompt provides sendPrompt, LocalOpenHerdrSubagent provides openSubagentById, LocalHerdrRewind provides if (canRewind) ({ id: String -> openRewind(id) }) else null, LocalHerdrResend provides resendActions, LocalHerdrBranch provides branchActions) {
                 AgentTranscript(
-                    app, model, restart, sentCount, ripple, top, insetDp, working = showsWorking || pane.agentStatus == AgentStatus.Blocked,
+                    app, model, pane.cwd, restart, sentCount, ripple, top, insetDp, working = showsWorking || pane.agentStatus == AgentStatus.Blocked,
                     onQuote = { q ->
                         quotes = HerdrQuote.add(q, quotes)
                         composerFocus += 1
@@ -1768,7 +1779,7 @@ private fun AgentChatView(
 
 @Composable
 private fun AgentTranscript(
-    app: AppModel, model: AgentChatModel, restart: AgentRestart?, sentCount: Int, ripple: SendRipple, top: androidx.compose.ui.unit.Dp, inset: () -> androidx.compose.ui.unit.Dp, working: Boolean,
+    app: AppModel, model: AgentChatModel, folder: String?, restart: AgentRestart?, sentCount: Int, ripple: SendRipple, top: androidx.compose.ui.unit.Dp, inset: () -> androidx.compose.ui.unit.Dp, working: Boolean,
     /** Quote a passage of an agent message (from Select Text). */
     onQuote: (AgentQuote) -> Unit = {},
     find: AgentFindState = remember { AgentFindState() },
@@ -2024,7 +2035,7 @@ private fun AgentTranscript(
         if (!find.open) return
         val prev = find.current
         val findCites = if (model.sending.isEmpty()) cites else HerdrQuote.cites(model.items, model.paneID)
-        val hits = AgentFind.hits(find.query, model.items, findCites, find.cache)
+        val hits = AgentFind.hits(find.query, model.items, findCites, find.cache, folder)
         find.hits = hits
         if (!queryChanged && prev != null) {
             val i = hits.indexOfFirst { it.item == prev.item && it.line == prev.line && it.occ == prev.occ }.takeIf { it >= 0 }
@@ -2180,10 +2191,14 @@ private fun AgentTranscript(
     // ChatView, a chat holding one keeps its bars unblurred.
     val transcript = model.items
     val holdsWidget = remember(transcript) { transcript.any { item -> HerdrSent.sends(item.tool).any { it.widget } } }
+    // The same set while nothing more was sent: the rows read it.
+    val sentPaths by remember(model) { derivedStateOf(structuralEqualityPolicy()) { model.items.flatMapTo(HashSet()) { HerdrSent.files(it.tool) } as Set<String> } }
 
     CompositionLocalProvider(
         LocalHerdrPaneID provides model.paneID,
         LocalHerdrCites provides cites,
+        LocalHerdrFolder provides folder,
+        LocalHerdrSentPaths provides sentPaths,
         LocalHerdrTurnUsers provides turnUsers,
         LocalHerdrQuote provides onQuote,
         LocalCiteJumper provides jumper,
@@ -3062,18 +3077,27 @@ internal fun AgentPromptBanner(
         parsed = next
     }
 
+    suspend fun send(keys: List<List<String>>) = keys.forEachIndexed { i, group ->
+        if (i > 0) delay(700)
+        agents.sendKeys(pane, group)
+    }
+
+    /** The user's words in the field the option opens (Dim's "Type your own
+     *  answer"), in place of what it holds, and sent. */
+    suspend fun fill(field: PendingPrompt.Write, option: PendingPrompt.Option, words: String) {
+        option.keys?.let { send(it); delay(300) }
+        if (field.erase > 0) agents.sendKeys(pane, List(field.erase) { "backspace" })
+        agents.sendText(pane, words)
+        delay(300)
+        send(field.done)
+    }
+
     /** Enter on `row`, or the option's number when the cursor can't be seen;
      *  the option's own keys when it has them (agy's approval panel), a
      *  pause between their groups. */
     suspend fun press(number: String, row: Int, p: PendingPrompt) {
         val keys = p.keys(number)
-        if (!keys.isNullOrEmpty()) {
-            keys.forEachIndexed { i, group ->
-                if (i > 0) delay(700)
-                agents.sendKeys(pane, group)
-            }
-            return
-        }
+        if (!keys.isNullOrEmpty()) return send(keys)
         val steps = p.steps(row)
         if (steps != null) agents.sendKeys(pane, move(steps) + "enter") else agents.sendText(pane, number)
     }
@@ -3280,6 +3304,20 @@ internal fun AgentPromptBanner(
             val now = confirm(seen) ?: return@launch
             val i = seen.indexIn(now, index)
             val option = now.options[i]
+            if (option.write != null) {
+                chosen = option.number
+                runCatching { fill(option.write, option, words) }.onFailure {
+                    chosen = null
+                    failure = it.message
+                    // Another tap on the row brings the words back.
+                    draft = words
+                    draftFor = seen.options[index].number
+                    Haptics.notify(Haptics.Notify.Error)
+                }
+                delay(300)
+                reread()
+                return@launch
+            }
             if (option.isWriteIn) {
                 if (!openWriteIn(i, now)) {
                     failure = "The write-in field didn't open"
@@ -3554,7 +3592,7 @@ internal fun AgentPromptBanner(
                     }
                 }
             }
-            val submitLabel = p.submit?.takeIf { p.cursor != null }?.first ?: if (p.submitsByEnter) L10n.tr("Submit") else null
+            val submitLabel = p.submitLabel ?: if (p.submitsByEnter) L10n.tr("Submit") else null
             if (submitLabel != null && editing == null) {
                 val ready = p.options.any { o ->
                     val sc = o.checked ?: return@any false
@@ -3570,9 +3608,10 @@ internal fun AgentPromptBanner(
                             scope.launch {
                                 val now = confirm(p)
                                 // agy's: Enter answers from any row; else Enter on the Submit row.
-                                val keys = if (now?.submitsByEnter == true) listOf("enter") else now?.submit?.let { now.steps(it.second) }?.let { move(it) + "enter" }
+                                val keys = now?.submitKeys
+                                    ?: if (now?.submitsByEnter == true) listOf(listOf("enter")) else now?.submit?.let { now.steps(it.second) }?.let { listOf(move(it) + "enter") }
                                 if (keys != null) {
-                                    runCatching { agents.sendKeys(pane, keys) }
+                                    runCatching { send(keys) }
                                     delay(400)
                                     reread()
                                 }
@@ -4851,7 +4890,7 @@ internal fun AttachmentPreview(a: ComposerAttachment) {
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
             Sym("doc", IosFont.title3, Theme.Text.secondary)
-            T(a.name ?: "File", IosFont.caption2, Theme.Text.primary, maxLines = 2, align = TextAlign.Center, overflow = TextOverflow.MiddleEllipsis)
+            T(a.name ?: L10n.tr("File"), IosFont.caption2, Theme.Text.primary, verbatim = true, maxLines = 2, align = TextAlign.Center, overflow = TextOverflow.MiddleEllipsis)
         }
     }
 }

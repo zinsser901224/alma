@@ -324,6 +324,7 @@ type engine struct {
 	// the frame being built gave no shortcut, or gave one the view no
 	// longer asks for (routeKeys, settleKeys).
 	keys, retried []keyEvent
+	keyHeld       bool // alma patch: the last of keys was a repeat
 	unrouted      []shortcutReg
 	menu          menuState
 	// windowFocused tells that the window has the keyboard focus, which

@@ -766,6 +766,12 @@ type taskRequest struct {
 	// under it from the snapshot's parent_pane_id alone, a remote one
 	// included (bot@telestargate). "" or a pane outside Herdr Core: none.
 	parentPane string
+	// leadPane is parentPane for a chat Herdr Core is to keep no parent of,
+	// only the label its row is listed by (LeadLabel): a swarm's worker.
+	leadPane string
+	// ownWords says the text is Alma's (a swarm's brief, a thread's report),
+	// not a person's: its `alma` commands may name the chat (namePane).
+	ownWords bool
 	// asleep is openAsleep's noAgent: a tab with only a shell, no folder
 	// check and nothing remembered as opened (its deps have no isDir or
 	// opened).
@@ -779,6 +785,17 @@ type taskRequest struct {
 	account string
 	// env injects sanitized custom env vars (e.g. PORT, CUDA_VISIBLE_DEVICES).
 	env map[string]string
+}
+
+// under says on a tab.create or workspace.create which chat the new one is
+// started for.
+func (req *taskRequest) under(p *jsonx.Object) {
+	if isCoreID(req.parentPane) {
+		p.Set(CoreParentParam, req.parentPane)
+	}
+	if isCoreID(req.leadPane) {
+		p.Set(CoreLeadParam, req.leadPane)
+	}
 }
 
 type taskResult struct {
@@ -1057,6 +1074,8 @@ func withSkipPermissions(agent string, args []string) []string {
 		flags = []string{"--always-approve"}
 	case "devin":
 		flags = []string{"--permission-mode", "dangerous"}
+	case "dim":
+		flags = []string{"--permission", "full-access"}
 	case "amp":
 		flags = []string{"--dangerously-allow-all"}
 	case "gemini", "hermes":
@@ -1193,7 +1212,7 @@ func (h *hubSession) sendTask(req taskRequest) (*taskResult, error) {
 		if chat.status == "blocked" {
 			return nil, rpcErr("agent_blocked", blockedText(req.pane))
 		}
-		if err := h.prompt(chat.pane, chat.pane, text, false); err != nil {
+		if err := h.prompt(chat.pane, chat.pane, req.words(text, chat.agent, chat.pane), false); err != nil {
 			return nil, err
 		}
 		tab := chat.tabID
@@ -1315,8 +1334,8 @@ func (h *hubSession) sendTask(req taskRequest) (*taskResult, error) {
 		if cwd != nil && *cwd != "" {
 			p.Set("cwd", hereDir(*cwd))
 		}
-		if isCoreID(ws.id) && isCoreID(req.parentPane) {
-			p.Set(CoreParentParam, req.parentPane)
+		if isCoreID(ws.id) {
+			req.under(p)
 		}
 		inWorktree(p)
 		made, _, err := h.call("tab.create", p, 0)
@@ -1339,9 +1358,7 @@ func (h *hubSession) sendTask(req taskRequest) (*taskResult, error) {
 		p.Set("label", label)
 		p.Set("cwd", hereDir(c))
 		p.Set("focus", false)
-		if isCoreID(req.parentPane) {
-			p.Set(CoreParentParam, req.parentPane) // the old herdr never sees it (toBackend)
-		}
+		req.under(p) // the old herdr never sees it (toBackend)
 		made, _, err := h.call("workspace.create", p, 0)
 		if err != nil {
 			return nil, err
@@ -1358,8 +1375,8 @@ func (h *hubSession) sendTask(req taskRequest) (*taskResult, error) {
 		if req.worktree && pane != "" && workspaceID != "" {
 			blank := pane
 			p := obj("workspace_id", workspaceID, "focus", false, "cwd", hereDir(c))
-			if isCoreID(workspaceID) && isCoreID(req.parentPane) {
-				p.Set(CoreParentParam, req.parentPane)
+			if isCoreID(workspaceID) {
+				req.under(p)
 			}
 			inWorktree(p)
 			made, _, err := h.call("tab.create", p, 0)
@@ -1425,7 +1442,7 @@ func (h *hubSession) sendTask(req taskRequest) (*taskResult, error) {
 		if agent == "codex" {
 			herdrtranscript.NoteCodexPrompt(fromCoreID(pane), text, float64(time.Now().UnixMilli()))
 		}
-		if err := h.prompt(target, pane, text, true); err != nil {
+		if err := h.prompt(target, pane, req.words(text, agent, pane), true); err != nil {
 			h.dropBlank(pane, err)
 			return nil, err
 		}
@@ -1760,7 +1777,7 @@ var plainArg = lazyre.New(`^[\w./:=@-]+$`)
 // commandLine is the agent's command as startAgent types it: each argument
 // a shell word, quoted unless plain.
 func commandLine(agent string, args []string) string {
-	words := []string{agent}
+	words := []string{AgentProgram(agent)}
 	for _, a := range args {
 		if plainArg.MatchString(a) {
 			words = append(words, a)

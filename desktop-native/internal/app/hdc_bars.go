@@ -600,20 +600,51 @@ func (a *App) hdcPromptConfirm(ctx context.Context, ps *hdcPaneSt, gen int, seen
 // approval panel), a pause between their groups.
 func hdcPromptPress(ctx context.Context, sel *hdcSel, number string, row int, p *herdr.PendingPrompt) error {
 	if keys := p.OptionKeys(number); len(keys) > 0 {
-		for i, group := range keys {
-			if i > 0 && !hdcSleep(ctx, 700*time.Millisecond) {
-				return ctx.Err()
-			}
-			if err := sel.Backend.SendKeys(ctx, sel.Pane.ID, group...); err != nil {
-				return err
-			}
-		}
-		return nil
+		return hdcPromptKeys(ctx, sel, keys)
 	}
 	if steps, ok := p.StepsTo(row); ok {
 		return sel.Backend.SendKeys(ctx, sel.Pane.ID, append(herdr.MoveKeys(steps), "enter")...)
 	}
 	return sel.Backend.SendText(ctx, sel.Pane.ID, number)
+}
+
+// hdcPromptKeys sends groups of keys one after the other: the screen has to
+// follow the first before the next means what it should.
+func hdcPromptKeys(ctx context.Context, sel *hdcSel, keys [][]string) error {
+	for i, group := range keys {
+		if i > 0 && !hdcSleep(ctx, 700*time.Millisecond) {
+			return ctx.Err()
+		}
+		if err := sel.Backend.SendKeys(ctx, sel.Pane.ID, group...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// hdcPromptWrite puts words in the field option o opens (Dim's "Type your
+// own answer"), in place of what it holds, and sends them.
+func hdcPromptWrite(ctx context.Context, sel *hdcSel, o herdr.PromptOption, words string) error {
+	if len(o.Keys) > 0 {
+		if err := hdcPromptKeys(ctx, sel, o.Keys); err != nil {
+			return err
+		}
+		hdcSleep(ctx, 300*time.Millisecond)
+	}
+	if n := o.Write.Erase; n > 0 {
+		keys := make([]string, n)
+		for i := range keys {
+			keys[i] = "backspace"
+		}
+		if err := sel.Backend.SendKeys(ctx, sel.Pane.ID, keys...); err != nil {
+			return err
+		}
+	}
+	if err := sel.Backend.SendText(ctx, sel.Pane.ID, words); err != nil {
+		return err
+	}
+	hdcSleep(ctx, 300*time.Millisecond)
+	return hdcPromptKeys(ctx, sel, o.Write.Done)
 }
 
 // hdcPromptTick ticks the box on row: Enter, or Space where the keys under
@@ -813,7 +844,14 @@ func (a *App) hdcPromptType(ps *hdcPaneSt, text string, index int, seen *herdr.P
 		}
 		index := herdr.PromptIndex(index, seen, now)
 		var err error
-		if now.Options[index].IsWriteIn() {
+		if o := now.Options[index]; o.Write != nil {
+			a.update(func() {
+				if ps.prompt.gen == gen {
+					ps.prompt.chosen = o.Number
+				}
+			})
+			err = hdcPromptWrite(ctx, sel, o, words)
+		} else if o.IsWriteIn() {
 			err = hdcPromptOpenWriteIn(ctx, sel, index, now)
 		} else if steps, ok := now.StepsTo(now.RowOfOption(index)); ok {
 			erase := 0
@@ -831,10 +869,11 @@ func (a *App) hdcPromptType(ps *hdcPaneSt, text string, index int, seen *herdr.P
 		} else {
 			return
 		}
-		if err == nil {
+		own := now.Options[index].Write != nil
+		if err == nil && !own {
 			err = sel.Backend.SendText(ctx, sel.Pane.ID, words)
 		}
-		if err == nil && now.Submit == nil {
+		if err == nil && now.Submit == nil && !own {
 			n := now.Options[index].Number
 			a.update(func() {
 				if ps.prompt.gen == gen {
@@ -878,6 +917,11 @@ func (a *App) hdcPromptSubmit(ps *hdcPaneSt, seen *herdr.PendingPrompt) {
 		if now != nil && now.SubmitsByEnter() {
 			sendErr = sel.Backend.SendKeys(ctx, sel.Pane.ID, "enter")
 			if sendErr == nil {
+				hdcSleep(ctx, 400*time.Millisecond)
+				a.hdcPromptReread(ctx, ps, gen)
+			}
+		} else if now != nil && len(now.SubmitKeys) > 0 {
+			if sendErr = hdcPromptKeys(ctx, sel, now.SubmitKeys); sendErr == nil {
 				hdcSleep(ctx, 400*time.Millisecond)
 				a.hdcPromptReread(ctx, ps, gen)
 			}
@@ -1028,8 +1072,10 @@ func (a *App) hdcPromptBanner(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, on
 				})
 				if (prompt.Submit != nil && prompt.Cursor >= 0) || prompt.SubmitsByEnter() {
 					label := i18n.T("herdr.prompt.submit", "Submit")
-					if prompt.Submit != nil {
+					if prompt.Submit != nil && len(prompt.SubmitKeys) == 0 {
 						label = prompt.Submit.Label
+					} else if prompt.Submit != nil && prompt.Submit.Label == "Next" {
+						label = i18n.T("common.next", "Next")
 					}
 					b := hdcPrimaryBtn(c.Key("submit"), p, label, pr.submitting, !ready || pr.submitting)
 					b.Margin(4.875, 4.875, 1.625, 4.875)
@@ -1222,23 +1268,19 @@ func hdcPromptContext(c *ui.Context, p *theme.Palette, pr *hdcPromptSt, ctx *her
 			wrap := ui.Box(c.Key("cmd")).FillWidth()
 			hover := wrap.Hovered()
 			wrap.Children(func() {
-				text := func(k string) ui.Element {
-					t := ui.Text(c.Key(k), shown).Font(theme.FontMono).FontSize(12.5).LineHeight(1.5).
-						TextColor(p.Foreground.Alpha(.8)).TextAlign(ui.Start).FillWidth()
-					if fold && !open {
-						t.MaxLines(hdcCmdFold).Ellipsis("…")
+				foldPart(c, "cmd-fold", open, hdcCmdFold*12.5*1.5, func(whole, _ bool) {
+					box := ui.Box(c.Key("cmd-box"))
+					if whole {
+						box = ui.Scroll(c.Key("cmd-scroll")).MaxHeight(maxH)
 					}
-					return t
-				}
-				if open {
-					ui.Scroll(c.Key("cmd-scroll")).FillWidth().MaxHeight(maxH).Padding(0, 22.75, 0, 0).Children(func() {
-						text("t").Selectable()
+					box.FillWidth().Padding(0, 22.75, 0, 0).Children(func() {
+						t := ui.Text(c.Key("t"), shown).Font(theme.FontMono).FontSize(12.5).LineHeight(1.5).
+							TextColor(p.Foreground.Alpha(.8)).TextAlign(ui.Start).FillWidth().Selectable()
+						if fold && !whole {
+							t.MaxLines(hdcCmdFold).Ellipsis("…")
+						}
 					})
-				} else {
-					ui.Box(c.Key("cmd-box")).FillWidth().Padding(0, 22.75, 0, 0).Children(func() {
-						text("t").Selectable()
-					})
-				}
+				})
 				cp := ghostIcon{w: 19.5, radius: radiusMd, icon: 9.75, fg: p.Foreground, hoverFg: p.Foreground}.
 					build(c.Key("copy"), p, hdciCopy, i18n.T("common.copy", "Copy"))
 				cp.Absolute().Top(-1.625).Right(0).Opacity(fadeValue(cp, dimKey{}, boolf(hover), hoverDuration))
@@ -1248,10 +1290,8 @@ func hdcPromptContext(c *ui.Context, p *theme.Palette, pr *hdcPromptSt, ctx *her
 			})
 			if fold {
 				label := i18n.T("herdr.prompt.showLess", "Show less")
-				icon := cviiChevronUp
 				if !open {
 					label = strings.ReplaceAll(i18n.T("herdr.prompt.showAll", "Show all {{count}} lines"), "{{count}}", itoa(strings.Count(shown, "\n")+1))
-					icon = hdciChevronDown
 				}
 				b := ui.ButtonBase(c.Key("fold")).AlignSelf(ui.Start).AlignItems(ui.Center).Gap(3.25).Radius(radiusMd).Padding(1.625, 0).Label(label)
 				fg := p.MutedForeground
@@ -1260,7 +1300,7 @@ func hdcPromptContext(c *ui.Context, p *theme.Palette, pr *hdcPromptSt, ctx *her
 				}
 				b.Children(func() {
 					ui.Text(c, label).FontSize(12).LineHeight(1.4).TextColor(fg).Transition(colorFade(hoverDuration))
-					ui.Icon(c, icon).Size(9.75, 9.75).TextColor(fg).Shrink(0)
+					foldTurn(c, ui.Icon(c, hdciChevronDown).Size(9.75, 9.75).TextColor(fg).Shrink(0), open, 0, 180)
 				})
 				if b.Clicked() {
 					if open {

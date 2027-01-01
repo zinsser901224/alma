@@ -64,7 +64,7 @@ func (a *App) main(c *ui.Context, p *theme.Palette) {
 					onMax:   func() { a.sidebarShown = !a.sidebarShown },
 					onClose: func() { a.sidebarShown = true },
 				}, func() {
-					a.qq2006ChatBanner(c, p, "home", i18n.T("qq2006.chattingWith", "Chatting with Alma"), "", false)
+					a.qq2006ChatBanner(c, p, qq2006Band{seed: "home"})
 					a.home(c, p)
 				})
 				return
@@ -94,8 +94,8 @@ func (a *App) main(c *ui.Context, p *theme.Palette) {
 			split := cvSplitTreeOf(a.cvs.trees, a.current) != nil
 			a.qq2006ChatWindow(c, p, a.qq2006ThreadWinOpts(ts, split), func() {
 				if qq2006On() {
-					lead, detail, waiting := a.qq2006ThreadBannerLead(ts)
-					a.qq2006ChatBanner(c, p, ts.id, lead, detail, waiting)
+					a.qq2006ChatBanner(c, p, a.qq2006ThreadBand(c, p, ts))
+					a.qq2006ThreadTools(c, p, ts)
 				}
 				a.botRoomBanner(c, p, ts)                                 // bots_chat.go: multi-bot room header & Goal Board
 				a.chatOrBotIM(c, p, ts)                                   // bots_im.go: a bot room's or a bot DM's bubble stream
@@ -131,23 +131,10 @@ func (a *App) topBar(c *ui.Context, p *theme.Palette) {
 	a.cv.barStart = start
 	if qq2006On() {
 		p = qq2006LightBarP(p)
-		row := ui.Row(c).Height(30).Shrink(0).Padding(0, 0, 0, max(start, 6)).AlignItems(ui.End).DragWindow()
+		row := ui.Row(c).Height(qq2006StripH).Shrink(0).Padding(0, 0, 0, max(start, 6)).AlignItems(ui.End).DragWindow()
 		qq2006TopStripStyle(row)
 		row.Children(func() {
-			nav := !sbNavInCluster()
-			if nav {
-				ui.Row(c).Shrink(0).Padding(0, 0, 2, 0).AlignItems(ui.Center).Children(func() {
-					if a.cvNavButton(c, p, luChevronLeft, true).Clicked() {
-						a.goBack()
-					}
-					if a.cvNavButton(c, p, luChevronRight, false).Clicked() {
-						a.goForward()
-					}
-				})
-			}
-			a.tbStrip(c, p, nav)
-			a.qq2006TopHomeBar(c, p)
-			a.cvTitleCenter(c, p)
+			a.qq2006Tabs(c, p)
 			a.cvCrewPill(c, p)
 			a.srcResourcesButton(c, p)
 		})
@@ -475,17 +462,15 @@ func (a *App) reasoning(c *ui.Context, p *theme.Palette, msgID string, idx int, 
 		}
 		h.Children(func() {
 			ui.Text(c, label).FontSize(textSm).LineHeight(lhSm).TextColor(p.MutedForeground)
-			ic := luChevronRight
-			if open {
-				ic = luChevronDown
-			}
-			ui.Icon(c, ic).Size(11.4, 11.4).TextColor(p.MutedForeground)
+			foldTurn(c, ui.Icon(c, luChevronRight).Size(11.4, 11.4).TextColor(p.MutedForeground), open, 0, 90)
 		})
-		if open && strings.TrimSpace(pt.Text) != "" {
-			ui.Column(c).PaddingStart(9.75).BorderWidth(0, 0, 0, 2).BorderColor(p.Border).Children(func() {
-				ui.Text(c, pt.Text).Selectable().FontSize(textSm).LineHeight(1.6).TextColor(p.MutedForeground)
+		foldBody(c, "thought", open && strings.TrimSpace(pt.Text) != "", foldOpts{over: 4}, func(in ui.Element, _ bool) {
+			in.Children(func() {
+				ui.Column(c).PaddingStart(9.75).BorderWidth(0, 0, 0, 2).BorderColor(p.Border).Children(func() {
+					ui.Text(c, pt.Text).Selectable().FontSize(textSm).LineHeight(1.6).TextColor(p.MutedForeground)
+				})
 			})
-		}
+		})
 	})
 }
 
@@ -518,17 +503,13 @@ func (a *App) toolBlock(c *ui.Context, p *theme.Palette, pt *api.Part) {
 				col = p.Destructive
 			}
 			ui.Text(c, status).FontSize(textXs).LineHeight(lhXs).TextColor(col)
-			ic := luChevronRight
-			if open {
-				ic = luChevronDown
-			}
-			ui.Icon(c, ic).Size(11.4, 11.4).TextColor(p.MutedForeground)
+			foldTurn(c, ui.Icon(c, luChevronRight).Size(11.4, 11.4).TextColor(p.MutedForeground), open, 0, 90)
 		})
-		if open {
-			ui.Column(c).BorderWidth(1, 0, 0, 0).BorderColor(p.CodeBlockEdge).Padding(chatBlock).Gap(chatStep).Children(func() {
+		foldBody(c, "body", open, foldOpts{}, func(in ui.Element, _ bool) {
+			in.BorderWidth(1, 0, 0, 0).BorderColor(p.CodeBlockEdge).Padding(chatBlock).Gap(chatStep).Children(func() {
 				a.toolBlockBody(c, p, pt)
 			})
-		}
+		})
 	})
 }
 

@@ -185,6 +185,7 @@ struct AgentPaneView: View {
                 if let h { lastPane = h.pane; lastHere = h }
                 // Open on screen, a finished agent has been read.
                 agentsHere?.markRead(paneID)
+                if let at = computer ?? app.pairing?.id { app.inbox.seen(computer: at, key: "herdr:" + HerdrScope.local(paneID)) }
             }
             // A chat a card started: its title menu opens the board. Boards
             // are the computer on screen's.
@@ -1248,6 +1249,7 @@ private struct AgentChatView: View {
             let firstLoadedUserId: String?
             let runs: CommandRuns
             let cites: [String: [Cite]]
+            let sentPaths: Set<String>
             let settledStepSig: String
         }
 
@@ -1323,6 +1325,11 @@ private struct AgentChatView: View {
             let allForCites = sending.isEmpty ? items : (items + sending)
             var cites = HerdrQuote.cites(in: allForCites, paneID: paneID)
             if let old = cached?.cites, old == cites { cites = old }
+            var sentPaths = Set<String>()
+            for item in items {
+                for sent in item.tool?.sent ?? [] { sentPaths.insert(sent.path) }
+            }
+            if let old = cached?.sentPaths, old == sentPaths { sentPaths = old }
             let settledStepSig: String = {
                 let trailingID = working ? (liveGroups.last ?? olderGroups.last)?.id : nil
                 var count = 0
@@ -1357,6 +1364,7 @@ private struct AgentChatView: View {
                 firstLoadedUserId: firstLoadedUserId,
                 runs: runs,
                 cites: cites,
+                sentPaths: sentPaths,
                 settledStepSig: settledStepSig
             )
             lastItems = items
@@ -2629,6 +2637,8 @@ private struct AgentChatView: View {
             runs: derived.runs,
             cites: derived.cites,
             turnUsers: derived.turnUsers,
+            folder: pane.cwd,
+            sentPaths: derived.sentPaths,
             quote: actions.onQuote,
             rewind: rewindable ? actions.onRewind : nil,
             edit: rewindable ? actions.onEdit : nil,
@@ -3011,7 +3021,7 @@ private struct AgentChatView: View {
         let items = Array(model.items)
         let cites = derivedCache.cachedCites(items: items, paneID: model.paneID)
             ?? HerdrQuote.cites(in: items, paneID: model.paneID)
-        findHits = AgentFind.hits(findQuery, in: model.items, cites: cites, cache: findCache)
+        findHits = AgentFind.hits(findQuery, in: model.items, cites: cites, folder: pane.cwd, cache: findCache)
         if !queryChanged, let prev {
             if let i = findHits.firstIndex(where: { $0.item == prev.item && $0.line == prev.line && $0.occ == prev.occ })
                 ?? findHits.lastIndex(where: { $0.item == prev.item }) {
@@ -4050,7 +4060,7 @@ private struct AgentPromptBanner: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .layoutValue(key: PromptCardScrolls.self, value: 2)
-                if editing == nil, let label = prompt.submit.flatMap({ prompt.cursor != nil ? $0.label : nil }) ?? (prompt.submitsByEnter ? String(localized: "Submit") : nil) {
+                if editing == nil, let label = prompt.submitLabel ?? (prompt.submitsByEnter ? String(localized: "Submit") : nil) {
                     submitButton(label, in: prompt, ready: prompt.options.contains { o in
                         guard let sc = o.checked else { return false }
                         return pendingChecks[o.number] ?? sc
@@ -4314,18 +4324,32 @@ private struct AgentPromptBanner: View {
     /// the option's own keys when it has them (agy's approval panel), a
     /// pause between their groups.
     private func press(_ number: String, row: Int, in prompt: PendingPrompt) async throws {
-        if let keys = prompt.keys(of: number), !keys.isEmpty {
-            for (i, group) in keys.enumerated() {
-                if i > 0 { try await Task.sleep(for: .milliseconds(700)) }
-                try await agents.sendKeys(pane, group)
-            }
-            return
-        }
+        if let keys = prompt.keys(of: number), !keys.isEmpty { return try await send(keys) }
         if let steps = prompt.steps(to: row) {
             try await agents.sendKeys(pane, Self.move(steps) + ["enter"])
         } else {
             try await agents.sendText(pane, number)
         }
+    }
+
+    private func send(_ keys: [[String]]) async throws {
+        for (i, group) in keys.enumerated() {
+            if i > 0 { try await Task.sleep(for: .milliseconds(700)) }
+            try await agents.sendKeys(pane, group)
+        }
+    }
+
+    /// The user's words in the field the option opens (Dim's "Type your own
+    /// answer"), in place of what it holds, and sent.
+    private func fill(_ field: PendingPrompt.Write, of option: PendingPrompt.Option, with words: String) async throws {
+        if let keys = option.keys {
+            try await send(keys)
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        if field.erase > 0 { try await agents.sendKeys(pane, Array(repeating: "backspace", count: field.erase)) }
+        try await agents.sendText(pane, words)
+        try await Task.sleep(for: .milliseconds(300))
+        try await send(field.done)
     }
 
     /// Ticks the box on `row`: Enter, or Space where the keys under the
@@ -4422,6 +4446,24 @@ private struct AgentPromptBanner: View {
             guard let now = await confirm(seen) else { return }
             let i = Self.index(index, of: seen, in: now)
             let option = now.options[i]
+            if let field = option.write {
+                withAnimation(Motion.bouncy) { chosen = option.number }
+                do {
+                    try await fill(field, of: option, with: words)
+                } catch {
+                    withAnimation(Motion.snappy) {
+                        chosen = nil
+                        failure = error.localizedDescription
+                        // Another tap on the row brings the words back.
+                        draft = words
+                        draftFor = seen.options[index].number
+                    }
+                    Haptics.notify(.error)
+                }
+                try? await Task.sleep(for: .milliseconds(300))
+                await reread()
+                return
+            }
             if option.isWriteIn {
                 guard await openWriteIn(i, in: now) else {
                     withAnimation(Motion.snappy) {
@@ -4469,9 +4511,9 @@ private struct AgentPromptBanner: View {
             Task {
                 if let now = await confirm(seen) {
                     // agy's: Enter answers from any row; else Enter on the Submit row.
-                    let keys = now.submitsByEnter ? ["enter"] : now.submit.flatMap { now.steps(to: $0.row) }.map { Self.move($0) + ["enter"] }
+                    let keys = now.submitKeys ?? (now.submitsByEnter ? [["enter"]] : now.submit.flatMap { now.steps(to: $0.row) }.map { [Self.move($0) + ["enter"]] })
                     if let keys {
-                        try? await agents.sendKeys(pane, keys)
+                        try? await send(keys)
                         try? await Task.sleep(for: .milliseconds(400))
                         await reread()
                     }

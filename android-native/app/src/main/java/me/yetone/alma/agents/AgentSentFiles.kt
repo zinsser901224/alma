@@ -2,7 +2,7 @@
 // (electron/herdr/send-skill.ts) show under its steps as the desktop shows
 // them (desktop-native/internal/app/hdc_filecards.go, hdcSentCards): a
 // picture as a picture, a widget's page drawn as Alma's chat draws
-// widgetRenderer, any other file as a card that opens it. The
+// widgetRenderer, any other file as its first page or a line. The
 // computer serves them from GET /api/herdr/sent, and only a path a call in
 // the pane's own transcript sent (server-go/internal/herdr/sent.go).
 
@@ -28,22 +28,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import kotlinx.coroutines.CancellationException
 import me.yetone.alma.app.LocalApp
 import me.yetone.alma.chat.ChatFileParts
 import me.yetone.alma.chat.ChatVideoCard
-import me.yetone.alma.chat.FileChip
+import me.yetone.alma.chat.ReplyFile
+import me.yetone.alma.chat.ReplyFiles
+import me.yetone.alma.chat.ReplyRow
 import me.yetone.alma.chat.WidgetPlaceholder
 import me.yetone.alma.chat.WidgetView
 import me.yetone.alma.design.IosFont
 import me.yetone.alma.design.T
 import me.yetone.alma.design.Theme
-import me.yetone.alma.design.pressable
 import me.yetone.alma.support.RemoteImage
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 object HerdrSent {
@@ -330,8 +329,8 @@ internal fun SentCaption(text: String?) {
 }
 
 /** Under a group of steps, the files its calls sent: pictures as
- *  pictures, videos as video cards, widgets drawn, other files as cards,
- *  each with what the agent said it is. */
+ *  pictures, videos as video cards, widgets drawn, other files as their
+ *  first page or a line (ReplySheets.kt), each with what the agent said it is. */
 @Composable
 fun AgentSentFiles(sent: List<HerdrSent.Sent>) {
     val pane = LocalHerdrPaneID.current ?: return
@@ -353,17 +352,18 @@ fun AgentSentFiles(sent: List<HerdrSent.Sent>) {
                 }
             }
         }
-        others.forEach {
-            key(it.path) {
-                val route = HerdrSent.url(pane, it.path)
-                val name = HerdrSent.name(it.path)
+        // A machine the computer only reaches serves its file, but no page of it.
+        val here = LocalHerdrMachine.current == null
+        ReplyRow.runs(others) { !it.widget && !ChatFileParts.isVideo(HerdrSent.name(it.path), null) }.forEach { run ->
+            val first = run.items.first()
+            key(first.path) {
                 when {
-                    it.widget -> AgentSentWidget(pane, it.path, it.caption)
-                    ChatFileParts.isVideo(name, null) -> Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        ChatVideoCard(route, name)
-                        SentCaption(it.caption)
+                    run.rows -> ReplyFiles(run.items.map { ReplyFile(HerdrSent.name(it.path), HerdrSent.url(pane, it.path), it.path.takeIf { here }, caption = it.caption) })
+                    first.widget -> AgentSentWidget(pane, first.path, first.caption)
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        ChatVideoCard(HerdrSent.url(pane, first.path), HerdrSent.name(first.path), first.path.takeIf { here })
+                        SentCaption(first.caption)
                     }
-                    else -> SentFileCard(route, it.path, caption = it.caption)
                 }
             }
         }
@@ -377,7 +377,7 @@ private val sentPages = HashMap<String, String>()
  * A page the agent sent with `alma send widget`, brought over from the
  * computer and drawn as Alma's chat draws a widgetRenderer call. Its
  * sendPrompt goes to the pane's agent. A page that can't be had or drawn
- * stays a file card.
+ * stays a file.
  */
 @Composable
 fun AgentSentWidget(pane: String, path: String, title: String) {
@@ -406,10 +406,9 @@ fun AgentSentWidget(pane: String, path: String, title: String) {
             if (html == null) asFile = true
         }
     }
-    if (asFile) {
-        SentFileCard(route, path, caption = title)
-        return
-    }
+    val machine = LocalHerdrMachine.current
+    val file = @Composable { ReplyFiles(listOf(ReplyFile(HerdrSent.name(path), route, path.takeIf { machine == null }, caption = title))) }
+    if (asFile) return file()
     val page = html
     if (page == null) {
         WidgetPlaceholder()
@@ -422,23 +421,6 @@ fun AgentSentWidget(pane: String, path: String, title: String) {
             herdrPath = path,
             computer = computer,
             onPrompt = sendPrompt,
-        ) { SentFileCard(route, path, caption = title) }
+        ) { file() }
     }
-}
-
-/** One sent file, with what it was said to be: a tap fetches it from the
- *  computer (`route`) and opens it. */
-@Composable
-fun SentFileCard(route: String, path: String, title: String? = null, caption: String? = null) {
-    val app = LocalApp.current
-    val computer = LocalHerdrComputer.current
-    val file = rememberSentFile(route, path, computer) { app?.backend(computer) }
-    val name = title ?: HerdrSent.name(path)
-    FileChip(
-        name, "",
-        Modifier.semantics { contentDescription = name }.pressable(onClick = file.tap),
-        detail = file.note,
-        caption = caption,
-        busy = file.busy,
-    )
 }

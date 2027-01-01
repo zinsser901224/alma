@@ -53,6 +53,7 @@ type cvAppState struct {
 	space     cvSpaceCount
 	started   bool
 	mainShown bool
+	coverAt   time.Time // the first launch's cover went up (cvOnbCover)
 }
 
 var (
@@ -65,7 +66,7 @@ func (a *App) cvApp() *cvAppState {
 	defer cvAppStatesMu.Unlock()
 	st := cvAppStates[a]
 	if st == nil {
-		st = &cvAppState{mainShown: true}
+		st = &cvAppState{mainShown: a.rc.parent != nil || !cvOnbFirstLaunch()}
 		cvAppStates[a] = st
 	}
 	return st
@@ -199,7 +200,7 @@ func (a *App) cvUpdateBadgeButton(c *ui.Context, p *theme.Palette) bool {
 	b := ui.ButtonBase(c.Key("cv-update-badge")).Shrink(0).Size(iconBtn, iconBtn).Radius(8.125).Justify(ui.Center).AlignItems(ui.Center).
 		Label(label).Tooltip(label)
 	if a.sb.footIn != nil {
-		b.Margin(0, 0, 0, 4.875) // Alma's foot has no gap of its own
+		b.Margin(0, 0, 0, footGap) // Alma's foot has no gap of its own
 	}
 	bg := p.Foreground.Alpha(0.065)
 	if b.Hovered() {

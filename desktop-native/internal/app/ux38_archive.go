@@ -101,10 +101,7 @@ func (a *App) ux38GroupHeader(c *ui.Context, p *theme.Palette, g *ux38Group) {
 		h.Background(p.Muted)
 	}
 	h.Children(func() {
-		ch := ui.Icon(c, luChevronRight).Size(11.375, 11.375).TextColor(p.MutedForeground)
-		if !closed {
-			ch.Rotate(90)
-		}
+		foldTurn(c, ui.Icon(c, luChevronRight).Size(11.375, 11.375).TextColor(p.MutedForeground), !closed, 0, 90)
 		ui.Text(c, g.name).FontSize(textXs).FontWeight(500).LineHeight(lhXs).TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…").TextAlign(ui.Start).Grow(1).MinWidth(0)
 		ui.Text(c, itoa(len(g.threads))).FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground).Shrink(0)
 	})
@@ -347,11 +344,8 @@ func (a *App) ux38Pill(c *ui.Context, p *theme.Palette) {
 		return
 	}
 	label := i18n.T("sidebar.archive.shelf", "Archived") + " " + itoa(len(list))
-	ui.Box(c).Width(4.875).Shrink(0)
-	b := ui.ButtonBase(c.Key("ux38-pill")).Shrink(0).Gap(4.875).AlignItems(ui.Center).Label(label)
-	if a.sbmoPillLook(c, p, b, sbIArchive, label) {
-		b.Tooltip(label)
-	}
+	a.sbFootGap(c)
+	b := footIcon(c, p, "ux38-pill", sbIArchive, label, sh.open, nil)
 	if b.Clicked() {
 		sh.open = !sh.open
 		sh.focusQ = sh.open
@@ -407,12 +401,13 @@ func (a *App) ux38Pill(c *ui.Context, p *theme.Palette) {
 				}
 				for _, g := range a.ux38Groups(list) {
 					a.ux38GroupHeader(c, p, &g)
-					if ux38Shelf.closed[g.id] {
-						continue
-					}
-					for _, t := range g.threads {
-						a.ux38Row(c, p, t, true)
-					}
+					foldBody(c, "arb-"+g.id, !ux38Shelf.closed[g.id], foldOpts{}, func(in ui.Element, _ bool) {
+						in.Children(func() {
+							for _, t := range g.threads {
+								a.ux38Row(c, p, t, true)
+							}
+						})
+					})
 				}
 			})
 		})

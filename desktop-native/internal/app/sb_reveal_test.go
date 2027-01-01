@@ -125,7 +125,7 @@ func TestUx38ArchivedGrouped(t *testing.T) {
 		}
 		revealShot(tt, name)
 		tt.ClickAt(w.X+w.W/2, w.Y+w.H/2)
-		frames()
+		tt.Advance(time.Second) // the fold is over
 		if tt.HasText("Hero image") || !tt.HasText("Rate limiter") {
 			t.Fatalf("Website did not fold: %v", tt.Texts())
 		}

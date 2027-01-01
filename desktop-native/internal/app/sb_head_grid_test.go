@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -501,7 +502,7 @@ func shgRowText(t *testing.T, tt *ui.Tester, head, title string, want float32) {
 var shgModes = map[string][]shgWant{
 	"smart":   {{name: "Bots", end: "Manage"}, {name: "Rooms"}, {name: "Pinned"}, {name: "Web work", end: "2"}, {name: "Misc tasks", end: "1"}, {name: "Uncategorized", end: "2"}},
 	"project": {{name: "Bots", end: "Manage"}, {name: "Rooms"}, {name: "Pinned"}, {name: "Harbor"}, {name: "Lantern"}, {name: "Chats"}},
-	"gtd":     {{name: "Bots", end: "Manage"}, {name: "Rooms"}, {name: "Favorites", end: "1"}, {name: "Inbox", end: "4"}, {name: "In Progress", end: "1"}, {name: "Weekend", end: "1"}},
+	"gtd":     {{name: "Bots", end: "Manage"}, {name: "Rooms"}, {name: "Favorites", end: "1"}, {name: "Unsorted", end: "4"}, {name: "In Progress", end: "1"}, {name: "Weekend", end: "1"}},
 	"simple":  {{name: "Bots", end: "Manage"}, {name: "Rooms"}, {name: "Working", end: "1"}, {name: "Web shop", end: "2", bare: true}},
 }
 
@@ -523,8 +524,8 @@ func TestSbHeadsShareOneGrid(t *testing.T) {
 					shgRowText(t, tt, "Lantern", "Fix the hero animation", 47)
 					shgRowText(t, tt, "Lantern", "Ship the pricing page", 24)
 				case "gtd":
-					shgRowText(t, tt, "Inbox", "Fix the hero animation", 47)
-					shgRowText(t, tt, "Inbox", "Ship the pricing page", 24)
+					shgRowText(t, tt, "Unsorted", "Fix the hero animation", 47)
+					shgRowText(t, tt, "Unsorted", "Ship the pricing page", 24)
 				case "simple":
 					shgRowText(t, tt, "Working", "Ship the pricing page", 24)
 					shgRowText(t, tt, "Web shop", "Backup cron", 24)
@@ -574,6 +575,54 @@ func TestSbHeadButtonsOnTheGrid(t *testing.T) {
 	shgHover(t, tt, "Harbor", i18n.T("chat.newChatDragHint", "New chat (drag onto a chat to split)"))
 	tt = shgTester(shgApp(t, "simple"), true)
 	shgHover(t, tt, "Web shop", "Group options")
+}
+
+// A category's menu offers what a group's does: a new chat in it, a project
+// made of it, and its chats archived; the archived ones and the machine rows
+// are none of its chats (X: @LockUrLep).
+func TestSbSmartCategoryMenu(t *testing.T) {
+	a := shgApp(t, "smart")
+	var cat string
+	for _, as := range a.sb.smart.state.Assignments {
+		cat = as.CategoryID
+		break
+	}
+	ids := a.sbSmartIDs(cat)
+	if len(ids) == 0 {
+		t.Fatalf("category %q has no chats", cat)
+	}
+	for i := range a.threads {
+		if a.threads[i].ID == ids[0] {
+			a.threads[i].Metadata = json.RawMessage(`{"gtdStatus":"archived"}`)
+		}
+	}
+	a.sbTouch()
+	if got := a.sbSmartIDs(cat); slices.Contains(got, ids[0]) || len(got) != len(ids)-1 {
+		t.Errorf("with %s archived: %v of %v", ids[0], got, ids)
+	}
+	a = shgApp(t, "smart")
+	tt := shgTester(a, false)
+	name := ""
+	for _, c := range a.sb.smart.state.Categories {
+		if c.ID == cat {
+			name = c.Name
+		}
+	}
+	row, ok := shgRow(tt, name)
+	if !ok {
+		t.Fatalf("no header %q", name)
+	}
+	tt.Move(row.X+60, row.Y+row.H/2)
+	shgSettle(tt)
+	if err := tt.Click("Category options"); err != nil {
+		t.Fatal(err)
+	}
+	shgSettle(tt)
+	for _, w := range []string{"New chat in category", "Rename category…", "Turn into project", "Archive its chats"} {
+		if !tt.HasText(w) {
+			t.Errorf("no %q in the menu: %q", w, tt.Texts())
+		}
+	}
 }
 
 // A density changes the rows' height, never the headers' grid.

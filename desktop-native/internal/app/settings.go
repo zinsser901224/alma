@@ -64,6 +64,7 @@ type settingsWindow struct {
 	foldOpen, foldInit bool
 	foldTab            string
 	navReveal          bool
+	navFolding         bool // that fold is on its way: no row in it slides
 
 	toolPick, visionPick modelPick
 	skillPick            modelPick // Chat → Tools: chat.skillModel
@@ -281,7 +282,7 @@ func settingsMatch(t settingsTab, query string) bool {
 // showSettings opens the Settings window on tab (or keeps its tab when
 // empty), or brings it forward when it is open.
 func (a *App) showSettings(tab, anchor string) {
-	if a.rc.dock { // the remote chat's window, one a computer
+	if a.rc.dock && a.rc.machine == "" { // the remote chat's window, one a computer
 		if k := a.rc.parent.rcKid(a.rc.host); k != nil {
 			k.showSettings(tab, anchor)
 		}
@@ -507,6 +508,7 @@ var settingsDefaults = map[string]any{
 
 	"general.herdrNewWorkspacesOnTui": false,   // send-skill.ts newWorkspacesOnTui: Herdr Core first
 	hiddenFeaturesPath:                []any{}, // features_shown.go: everything shows
+	ibxDailyPath:                      "",      // ibx_daily.go: no reminder
 
 	"general.chatNotifications":   true,   // d1_herdr_notify.go: default on (Discord: watsonldac)
 	"general.herdrNotifications":  true,   // d1_herdr_notify.go: default on
@@ -799,7 +801,7 @@ func (a *App) settingsNavRow(c *ui.Context, p *theme.Palette, t settingsTab) {
 		Gap(mgNavGap).AlignItems(ui.Center).Label(name)
 	fg, ic := p.SidebarForeground, p.MutedForeground
 	switch {
-	case w3On() && active: // the retro looks keep their own selected row
+	case (w3On() || s.navFolding) && active: // the retro looks keep their own selected row, and one that folds has its ground on it
 		if qq2006On() {
 			fg = w3SideRow(c, b, true, p.Foreground)
 			ic = fg

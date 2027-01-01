@@ -148,8 +148,8 @@ func (a *App) hdtFullWindowChanged(full bool) {
 // hdtFullCandidate is the computer whose screen the page shows, live and
 // with a picture, that full screen would take; "" for none.
 func (a *App) hdtFullCandidate() string {
-	host, _, screen := hdsRouteOf(a.cvRoute())
-	if !screen || host == "" || a.hds.screenOff == host {
+	host := hdsScreenOf(a.cvRoute())
+	if host == "" || a.hds.screenOff == host {
 		return ""
 	}
 	s := a.hdtFullPeek()
@@ -171,14 +171,14 @@ func (a *App) hdtFullFrame(c *ui.Context, p *theme.Palette) bool {
 	if host == "" {
 		return false
 	}
-	routeHost, _, screen := hdsRouteOf(a.cvRoute())
+	on, machine := hdFarSplit(host)
 	sel := a.hdsSelected()
-	if !screen || routeHost != host || a.hds.screenOff == host || sel.Host == nil || sel.Host.ID != host ||
+	if hdsScreenOf(a.cvRoute()) != host || a.hds.screenOff == host || sel.Host == nil || sel.Host.ID != on ||
 		sel.Store == nil || sel.Store.Backend == nil {
 		a.hdtSetFull(host, false)
 		return false
 	}
-	if !a.hdtFullScreen(c, p, a.hdsScreenPane(sel)) {
+	if !a.hdtFullScreen(c, p, a.hdsScreenPane(sel, machine)) {
 		a.hdtSetFull(host, false)
 		return false
 	}
@@ -199,7 +199,7 @@ func (a *App) hdtFullScreen(c *ui.Context, p *theme.Palette, pane *hdtPane) bool
 	hostID := pane.HostID
 	uiFont, _ := a.uiSSetting("fontFamily").(string)
 	root := ui.Box(c.Key("hdt-full")).Fill().Background(ui.RGB(0, 0, 0))
-	cgDocRootFont(root, uiSFontName(uiFont))
+	cgDocRootFont(root, cgRootFont(c, uiFont))
 	if !st.focused && runtime.GOOS != "darwin" && c.Shortcut(0, ui.KeyF11) {
 		// Only while the picture hasn't the keys (a click on the black
 		// around it): with them, F11 is the remote's (hdtRemoteScreen).

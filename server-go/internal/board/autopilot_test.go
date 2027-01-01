@@ -46,7 +46,7 @@ func TestBoardAgentsUnlockedAndProjectRoundtrip(t *testing.T) {
 	defer svc.Stop()
 
 	// All Herdr coding agents + alma + acp:* should be accepted.
-	for _, ag := range []string{"claude", "codex", "pi", "omp", "amp", "opencode", "devin", "hermes", "agy", "grok", "codebuddy", "alma", "acp:custom-runner"} {
+	for _, ag := range []string{"claude", "codex", "pi", "omp", "amp", "opencode", "devin", "hermes", "agy", "grok", "codebuddy", "dim", "alma", "acp:custom-runner"} {
 		in := jsonx.NewObject()
 		in.Set("name", "B-"+ag)
 		in.Set("cwd", dir)

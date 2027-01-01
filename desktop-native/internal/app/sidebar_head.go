@@ -2,7 +2,6 @@ package app
 
 import (
 	"strconv"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -31,7 +30,6 @@ const (
 	sbHeadEnd    = 8  // from the right edge to what ends a header or a row
 	sbHeadBtn    = 20 // a button that shows on hover; its 12px icon ends on the same line
 	sbHeadBtnOut = 4  // how far that button's box reaches past the line
-	sbHeadFold   = 200 * time.Millisecond
 
 	// A chat's × has 3.25 of box around its icon: this far from the row's
 	// end, the icon ends on the headers' line.
@@ -59,8 +57,6 @@ func sbHeadRow(row ui.Element) ui.Element {
 	return row.Height(sbHeadH()).Radius(mgRowRadius).PaddingStart(sbHeadPad()).PaddingEnd(sbHeadEnd).AlignItems(ui.Center)
 }
 
-type sbHeadChevKey struct{}
-
 // sbHeadChev is the arrow of a group that folds: right when shut, down when
 // open. Retro themes draw Explorer's [+] box in its place.
 func sbHeadChev(c *ui.Context, p *theme.Palette, open bool) ui.Element {
@@ -70,17 +66,9 @@ func sbHeadChev(c *ui.Context, p *theme.Palette, open bool) ui.Element {
 			return
 		}
 		ch := ui.Icon(c.Key("chev"), sbIChevronRight).Size(sbHeadChevW, sbHeadChevW).TextColor(p.MutedForeground.Alpha(0.7))
-		rot := float32(0)
-		if open {
-			rot = 90
-		}
-		if rot = ch.AnimateWith(sbHeadChevKey{}, rot, sbHeadFold, sbHeadEase); rot != 0 {
-			ch.Rotate(rot)
-		}
+		foldTurn(c, ch, open, 0, 90)
 	})
 }
-
-var sbHeadEase = ui.CubicBezier(.23, 1, .32, 1)
 
 // sbHeadLead draws a header's two left columns: the arrow, then icon in its
 // slot.
@@ -132,6 +120,11 @@ func sbHeadButton(c *ui.Context, p *theme.Palette, key string, icon *ui.SVG, lab
 // sbHeadAction is a header's button in words (Manage, Reclassify): the words
 // end on the line, the wash under the pointer reaches past it.
 func sbHeadAction(c *ui.Context, p *theme.Palette, key, label string, icon *ui.SVG) ui.Element {
+	return sbHeadWord(c, p, key, label, icon, 12)
+}
+
+// sbHeadWord is the same in the size its line is set in.
+func sbHeadWord(c *ui.Context, p *theme.Palette, key, label string, icon *ui.SVG, fs float32) ui.Element {
 	b := ui.ButtonBase(c.Key(key)).Height(sbHeadBtn).PaddingX(sbHeadBtnOut).MarginEnd(-sbHeadBtnOut).Gap(4).Radius(5).
 		Shrink(0).AlignItems(ui.Center).Label(label)
 	fg := p.MutedForeground
@@ -143,7 +136,7 @@ func sbHeadAction(c *ui.Context, p *theme.Palette, key, label string, icon *ui.S
 		if icon != nil {
 			ui.Icon(c, icon).Size(11, 11).Shrink(0).TextColor(fg)
 		}
-		ui.Text(c, label).FontSize(12).LineHeight(1.4).TextColor(fg).NoWrap().Unselectable()
+		ui.Text(c, label).FontSize(fs).LineHeight(1.4).TextColor(fg).NoWrap().Unselectable()
 	})
 	return b
 }
@@ -168,11 +161,11 @@ func sbHeadRule(c *ui.Context, p *theme.Palette, bottom float32) {
 // sbHeadKidIn and sbHeadKidLine stand the rows of a group with no icon of its
 // own (a chat group) under its header: on the same rule and inset, or on the
 // tree's branches in a retro theme.
-func sbHeadKidIn() float32 { return w3Num(sbNavSubInset, hdsKidIndent) }
+func sbHeadKidIn() float32 { return w3Num(sbNavSubInset, hdsKidIn()) }
 
 func sbHeadKidLine(c *ui.Context, p *theme.Palette, above float32, last bool) {
 	if w3On() {
-		hdsKidLink(c, p, above, last)
+		hdsKidLinkAt(c, p, above, hdsPlainMid(), last)
 		return
 	}
 	sbHeadRule(c, p, 0)

@@ -11,6 +11,9 @@ package me.yetone.alma.chat
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -22,8 +25,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,6 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -38,23 +45,27 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.yetone.alma.agents.LocalHerdrComputer
 import me.yetone.alma.agents.rememberSentFile
 import me.yetone.alma.app.LocalApp
 import me.yetone.alma.design.IosFont
+import me.yetone.alma.design.Motion
 import me.yetone.alma.design.Spinner
 import me.yetone.alma.design.SpinnerSize
 import me.yetone.alma.design.Sym
 import me.yetone.alma.design.T
 import me.yetone.alma.design.Theme
 import me.yetone.alma.design.pressable
+import me.yetone.alma.design.tabular
 import me.yetone.alma.networking.AlmaApi
+import me.yetone.alma.personal.byteSize
 import me.yetone.alma.support.ErrorText
 import me.yetone.alma.support.Haptics
+import me.yetone.alma.support.LocalKeepsEnd
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URI
 import java.net.URL
@@ -168,21 +179,33 @@ object ChatFileParts {
     }
 }
 
-/** One non-picture file part, in a reply or the user's own bubble. */
-@Composable
-fun ChatFilePart(part: Part) {
-    val name = ChatFileParts.name(part)
-    val url = part.url ?: ""
-    when {
-        url.isEmpty() -> FileChip(name, part.mediaType ?: "")
-        ChatFileParts.isVideo(part) -> ChatVideoCard(url, name)
-        else -> ChatFileCard(url, name, part.mediaType ?: "")
-    }
+/** Where a file stands in the chat. */
+enum class FileLook {
+    /** In a reply: its first page, or a line. */
+    Reply,
+    /** On the user's side, as wide as its name. */
+    Mine,
+    /** Inside a bot chat's bubble, which is its surface. */
+    InBubble,
 }
 
-/** A file: a tap brings it over and opens it in the app that views its kind. */
+/** One non-picture file part, in a reply or on the user's side. [ink]: the
+ *  colour of the words in the bubble it stands in. */
 @Composable
-fun ChatFileCard(url: String, name: String, mediaType: String) {
+fun ChatFilePart(part: Part, look: FileLook = FileLook.Reply, ink: Color = Theme.Text.primary) {
+    val name = ChatFileParts.name(part)
+    val url = part.url ?: ""
+    val route = AlmaApi.backendImagePath(url)
+    if (url.isNotEmpty() && ChatFileParts.isVideo(part)) ChatVideoCard(url, name, AlmaApi.macFilePath(url))
+    // A computer's file shows its first page (ReplySheets.kt).
+    else if (look == FileLook.Reply && route != null) ReplyFiles(listOf(ReplyFile(name, route, AlmaApi.macFilePath(url))))
+    else ChatFileCard(url, name, part.mediaType ?: "", look, ink)
+}
+
+/** A file: a tap brings it over and opens it in the app that views its kind.
+ *  With no [url] (still on its way up) it only says its name. */
+@Composable
+fun ChatFileCard(url: String, name: String, mediaType: String, look: FileLook = FileLook.Reply, ink: Color = Theme.Text.primary) {
     val app = LocalApp.current
     val computer = LocalHerdrComputer.current
     val context = LocalContext.current
@@ -191,44 +214,83 @@ fun ChatFileCard(url: String, name: String, mediaType: String) {
     var error by remember(url) { mutableStateOf<String?>(null) }
     val route = AlmaApi.backendImagePath(url)
     val sent = rememberSentFile(route, name, computer, { FileViewer.show(context, it) }) { app?.backend(computer) }
-    FileChip(
-        name, mediaType,
-        Modifier.testTag("chat.file").semantics { contentDescription = name }.pressable(enabled = !busy) {
-            if (route != null) return@pressable sent.tap()
-            busy = true
-            error = null
-            scope.launch {
-                try {
-                    FileViewer.show(context, ChatFileParts.fetch(context, url, name))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    error = if (e is ChatFileParts.Failure) e.message else ErrorText.of(e, "Couldn't open")
-                    Haptics.notify(Haptics.Notify.Error)
-                }
-                busy = false
+    fun open() {
+        if (route != null) return sent.tap()
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                FileViewer.show(context, ChatFileParts.fetch(context, url, name))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                error = if (e is ChatFileParts.Failure) e.message else ErrorText.of(e, "Couldn't open")
+                Haptics.notify(Haptics.Notify.Error)
             }
-        },
-        detail = sent.note ?: error,
-        busy = busy || sent.busy,
-    )
+            busy = false
+        }
+    }
+    val said = if (url.isEmpty()) Modifier else Modifier.testTag("chat.file").semantics { contentDescription = name }
+    val can = url.isNotEmpty() && !busy
+    val note = sent.note ?: error
+    val loading = busy || sent.busy
+    when (look) {
+        FileLook.Reply -> SentFileRow(name, said.rowPress(can) { open() }, note, loading, opens = url.isNotEmpty())
+        FileLook.Mine -> FileChip(name, mediaType, said.pressable(enabled = can) { open() }, note, loading)
+        FileLook.InBubble -> FileWords(
+            name, mediaType,
+            said.pressable(enabled = can) { open() }.heightIn(min = 28.dp),
+            note, loading, ink, ink.copy(alpha = 0.6f),
+        )
+    }
+}
+
+/** A file's line in a reply: its kind, its name, what it was said to be, and
+ *  how large it is or how its download goes. */
+@Composable
+internal fun SentFileRow(
+    name: String, modifier: Modifier, note: String?, busy: Boolean, caption: String = "", opens: Boolean = true, bytes: Long = 0,
+) {
+    ReplyRowLabel(
+        name, modifier,
+        place = if (bytes > 0 && note == null) byteSize(bytes) else "",
+        caption = caption,
+        end = if (opens) ReplyEnd.Go else ReplyEnd.None,
+        isFile = true,
+        standing = note?.let { { ReplyWord(it) } },
+    ) { FileMark(name, busy) }
 }
 
 /**
- * A video in the chat: a quiet card with a play button. A tap brings the
+ * A video in the chat: its first frame, when the computer that has it at
+ * [place] can draw it, under a play button. A tap brings the
  * clip over and plays it full screen on a page of its own (FileViewer); it
  * played inside the bubble, too small to watch (Discord: TheSiren).
  */
 @Composable
-fun ChatVideoCard(url: String, name: String) {
+fun ChatVideoCard(url: String, name: String, place: String? = null) {
     val app = LocalApp.current
     val computer = LocalHerdrComputer.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var aspect by remember(url) { mutableFloatStateOf(16f / 9f) }
+    /** Its shape, once it has been played. */
+    var aspect by remember(url) { mutableStateOf<Float?>(null) }
     var reading by remember(url) { mutableStateOf(false) }
     var broken by remember(url) { mutableStateOf<String?>(null) }
     val shape = RoundedCornerShape(14.dp)
+    val face = place?.let { FileFaces.shared.face(it, FileFaces.scope(app, computer)) }
+    val image = face?.image
+    val there by animateFloatAsState(if (image != null) 1f else 0f, tween(220, easing = Motion.enter), label = "frame")
+    HoldFace(face)
+    if (place != null) LoadFaces(remember(url, name, place) { listOf(ReplyFile(name, url, place)) }, computer)
+    // A frame that comes with another shape moves the reply's end.
+    val ratio = (aspect ?: face?.ratio ?: (16f / 9)).coerceIn(0.4f, 2.6f)
+    val keeps = LocalKeepsEnd.current
+    val drawn = remember { floatArrayOf(0f) }
+    SideEffect {
+        if (drawn[0] != 0f && drawn[0] != ratio) keeps?.invoke()
+        drawn[0] = ratio
+    }
 
     suspend fun play(file: File) {
         FileViewer.video(name, Uri.fromFile(file))
@@ -265,7 +327,7 @@ fun ChatVideoCard(url: String, name: String) {
         Modifier
             .widthIn(max = 300.dp)
             .heightIn(max = 380.dp)
-            .aspectRatio(aspect)
+            .aspectRatio(ratio)
             .clip(shape)
             .background(Theme.Surface.code),
         contentAlignment = Alignment.Center,
@@ -281,6 +343,7 @@ fun ChatVideoCard(url: String, name: String) {
                 .pressable(enabled = !reading) { play() },
             contentAlignment = Alignment.Center,
         ) {
+            if (image != null) Image(image, null, Modifier.fillMaxSize().graphicsLayer { alpha = there }, contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
             Box(
                 Modifier.size(52.dp).clip(CircleShape).background(Theme.Surface.background.copy(alpha = 0.92f)),
                 contentAlignment = Alignment.Center,
@@ -288,9 +351,15 @@ fun ChatVideoCard(url: String, name: String) {
                 if (loading) Spinner(SpinnerSize.small)
                 else Sym(if (broken == null && !sent.failed) "play.fill" else "arrow.clockwise", 20.dp, Theme.Text.primary)
             }
-            T(
-                note ?: name, IosFont.caption2, Theme.Text.secondary,
-                Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+            // Its frame says what it is; words over it only when there is
+            // something to say.
+            val foot = Modifier.align(Alignment.BottomStart)
+            if (image == null) T(
+                note ?: name, IosFont.caption2.tabular, Theme.Text.secondary, foot.padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+                maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+            ) else if (note != null) T(
+                note, IosFont.caption2.tabular, Theme.Text.primary,
+                foot.padding(horizontal = 8.dp, vertical = 8.dp).background(Theme.Surface.background.copy(alpha = 0.92f), CircleShape).padding(horizontal = 7.dp, vertical = 3.dp),
                 maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
             )
         }

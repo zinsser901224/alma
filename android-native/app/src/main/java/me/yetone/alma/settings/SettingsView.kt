@@ -49,6 +49,7 @@ import me.yetone.alma.app.PushCenter
 import me.yetone.alma.artifacts.TerminalFont
 import me.yetone.alma.artifacts.TerminalScheme
 import me.yetone.alma.design.*
+import me.yetone.alma.inbox.InboxL
 import me.yetone.alma.design.rememberSheetState
 import me.yetone.alma.pairing.Pairing
 import androidx.compose.runtime.LaunchedEffect
@@ -379,6 +380,14 @@ private fun SettingsRoot(
             }
 
             IosSection {
+                if (app.inboxShown) {
+                    val inInbox = app.settings.unreadOpensInbox
+                    MenuRow(InboxL.unreadOpens, if (inInbox) InboxL.opensInbox else InboxL.opensChat, listOf(
+                        MenuItem(InboxL.opensChat, checked = !inInbox) { app.setUnreadOpens(inbox = false) },
+                        MenuItem(InboxL.opensInbox, checked = inInbox) { app.setUnreadOpens(inbox = true) },
+                    ))
+                    if (app.pairing?.id in app.inbox.daily) InboxReminderRow(app)
+                }
                 if (app.api != null) Labeled("Features to show", Feature.summary(app.settings.hiddenFeatures), disclosure = true) { push(SettingsPage.FEATURES) }
                 Labeled("Providers", "${app.models.size} models", separator = app.api != null || app.bots.supported, disclosure = true) { push(ProvidersStore.PAGE) }
                 if (app.api != null) Labeled("Coding agents", "", disclosure = true) { push(SettingsPage.AGENTS) }
@@ -771,7 +780,7 @@ private fun AdvancedRows(app: AppModel, paired: Boolean, push: (String) -> Unit)
 @Composable
 private fun LeadRows(app: AppModel) {
     IosRow(contentPadding = SettingsGrid.controlRowPadding) {
-        T("Fold a Lead's chats under it", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
+        T("Fold child chats under their main chat", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
         IosToggle(app.foldLeadThreads, { Haptics.selection(); app.setFoldLeadThreads(it) })
     }
     IosRow(contentPadding = SettingsGrid.controlRowPadding) {
@@ -810,6 +819,19 @@ internal fun MenuRow(title: String, value: String, items: List<MenuItem>, separa
             width = SettingsGrid.rowMenuW,
         )
     }
+}
+
+/** When the computer says once a day what waits in the inbox: the hours, and
+ *  what was picked on the computer if it is none of them. */
+@Composable
+private fun InboxReminderRow(app: AppModel) {
+    val at = app.settings.inboxReminder
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clock = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    fun shown(t: String) = me.yetone.alma.inbox.InboxReminder.at(t)?.let(clock::format) ?: t
+    MenuRow(InboxL.daily, if (at.isEmpty()) "Off" else shown(at),
+        listOf(MenuItem("Off", checked = at.isEmpty()) { app.setInboxReminder("") }) +
+            me.yetone.alma.inbox.InboxReminder.times(at).map { t -> MenuItem(shown(t), checked = t == at) { app.setInboxReminder(t) } })
 }
 
 /** Put idle agents to sleep: the computer's setting, once it answered. */

@@ -105,6 +105,12 @@ extension EnvironmentValues {
     /// The other computer an agent page's pane runs on, as the herdr-core of
     /// `herdrComputer` names it; nil when it runs right there.
     @Entry var herdrMachine: String?
+    /// The folder the pane's agent works in: a document outside it was made
+    /// for the person (ReplyPaths.swift).
+    @Entry var herdrFolder: String?
+    /// Files the chat's `alma send` calls gave already; a reply that names
+    /// one again shows it no second time.
+    @Entry var herdrSentPaths: Set<String> = []
 }
 
 /// Navigation bar title, back-button suppression, and top side-switch chrome
@@ -1391,7 +1397,7 @@ struct AgentsHomeView: View {
         }
         .overlay {
             if hits == nil, !byWorkspace, !bySmart, !treeOn, !editMode.isEditing, let grid = scrubGrid(snapshot, urgent: urgent) {
-                AgentScrubber(grid: grid) { tab, row, column in land(on: tab, row: row, column: column, snapshot: snapshot, by: proxy) }
+                AgentScrubber(grid: grid, logo: { id in snapshot.workspace(id).flatMap { fleet?.workspaceIcon(of: $0) } }) { tab, row, column in land(on: tab, row: row, column: column, snapshot: snapshot, by: proxy) }
                     .coordinateSpace(.named("agentScrub"))
             }
         }

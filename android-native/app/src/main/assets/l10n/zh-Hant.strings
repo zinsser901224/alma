@@ -352,6 +352,7 @@
 "New Terminal" = "新增終端";
 "New Workspace" = "新增工作區";
 "Next" = "下次";
+"Next question" = "下一題";
 "No Simulators" = "沒有模擬器";
 "No Subagents" = "沒有子 Agent";
 "No Windows" = "沒有視窗";
@@ -727,7 +728,6 @@
 "ran %lld subagents" = "執行了 %lld 個子 Agent";
 "1 other step" = "其他 1 步";
 "%lld other steps" = "其他 %lld 步";
-"Recurring" = "迴圈";
 "Message from @%@" = "來自 @%@ 的訊息";
 "Update Alma on your computer to browse an agent's files." = "更新電腦上的 Alma 後才能瀏覽 Agent 的檔案。";
 "1 tab" = "1 個分頁";
@@ -978,6 +978,8 @@
 "Mon" = "週一";
 "Monthly on the %@" = "每月 %@";
 "New chat" = "新對話";
+"Use all skills again" = "重新使用全部技能";
+"This chat uses only %@" = "這個對話只使用 %@";
 "No matches for /%@" = "沒有符合 /%@ 的指令";
 "No voice from the Mac (HTTP %lld)" = "Mac 未回傳語音（HTTP %lld）";
 "Nothing matches “%@”" = "沒有符合「%@」的內容";
@@ -1074,6 +1076,8 @@
 
 "Worked for %@" = "用時 %@";
 "Copied" = "已複製";
+"Wrap lines" = "自動換行";
+"Don't wrap lines" = "不換行";
 "Chat deleted" = "已刪除對話";
 "%lld chats deleted" = "已刪除 %lld 個對話";
 
@@ -1727,6 +1731,15 @@
 "Color (#hex)" = "顏色（#hex）";
 "Accent color (#hex)" = "主題色（#hex）";
 "Role / description" = "角色 / 描述";
+"Role file" = "角色檔案";
+"Search, or paste a GitHub link…" = "搜尋，或貼上 GitHub 連結…";
+"Import %@" = "匯入 %@";
+"Update %@" = "更新 %@";
+"Paste a GitHub link to import role files" = "貼上 GitHub 連結，匯入角色檔案";
+"GitHub has no public repository or branch at this link" = "GitHub 上沒有這個公開儲存庫或分支";
+"Too many role files at once. Link to one of the folders instead." = "角色檔案太多，請改用其中一個資料夾的連結";
+"No role files behind this link" = "這個連結裡沒有角色檔案";
+"GitHub can’t be reached" = "無法連線到 GitHub";
 "Model override (optional)" = "指定模型（選填）";
 "Daily budget USD (empty = inherit)" = "每日預算（美元，留空繼承預設）";
 "Group Chat Memberships" = "群聊成員關係";
@@ -1849,7 +1862,7 @@
 "Add by chat ID…" = "按工作階段 ID 新增…";
 "Chat ID" = "工作階段 ID";
 "Bind" = "綁定";
-"Fold a Lead's chats under it" = "子工作階段預設收在主工作階段下";
+"Fold child chats under their main chat" = "子工作階段預設收在主工作階段下";
 "Show its threads" = "展開子工作階段";
 "Hide its threads" = "收起子工作階段";
 

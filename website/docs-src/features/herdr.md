@@ -31,7 +31,7 @@ Alma also reads your login shell's environment, so a herdr started from a termin
 
 Pick a pane in the sidebar and Alma shows the agent's session as a conversation instead of a terminal:
 
-- **Claude Code**, **Codex**, **pi**, **omp**, **Antigravity** (agy), **OpenCode**, **Grok Build** and **CodeBuddy Code** transcripts are read directly, with tool calls, subagents and file changes laid out in order. Any other agent shows as its live terminal.
+- **Claude Code**, **Codex**, **pi**, **omp**, **Antigravity** (agy), **OpenCode**, **Grok Build**, **CodeBuddy Code** and **Dim** (dima) transcripts are read directly, with tool calls, subagents and file changes laid out in order. Any other agent shows as its live terminal.
 - Type in the composer to answer. What you send goes to the agent in its pane, as if you had typed it there.
 - Pick the agent's model and reasoning effort under the composer, for Claude Code, Codex, OpenCode 2 and others that can switch.
 - Switch to the **screen** view any time to see the real terminal.

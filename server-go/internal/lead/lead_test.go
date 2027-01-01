@@ -865,8 +865,8 @@ func TestReadAndTargets(t *testing.T) {
 		t.Fatalf("text %q", rd.Val("text"))
 	}
 	tg := r.svc.Targets(r.ctx, obj(t, `{"ref":"alma:lead1"}`))
-	if got := len(at(tg, "agents").([]any)); got != 12 {
-		t.Fatalf("agents count = %d, want 12: %s", got, js(tg))
+	if got := len(at(tg, "agents").([]any)); got != 13 {
+		t.Fatalf("agents count = %d, want 13: %s", got, js(tg))
 	}
 	expectAt(t, tg, map[string]any{
 		"agents.0.id": "alma", "agents.1.id": "claude", "agents.2.id": "codex", "agents.2.installed": true,
@@ -878,6 +878,7 @@ func TestReadAndTargets(t *testing.T) {
 		"agents.9.id": "agy", "agents.9.label": "Antigravity",
 		"agents.10.id": "grok", "agents.10.label": "Grok Build",
 		"agents.11.id": "codebuddy", "agents.11.label": "CodeBuddy Code",
+		"agents.12.id": "dim", "agents.12.label": "Dim",
 		"computer": nil, "cwd": "/code/app", "projectId": "ws1", "defaultAgent": "claude",
 		"computers.0.label":       "mac1",
 		"computers.0.agents.0.id": "claude", "computers.0.agents.0.installed": true,
@@ -931,7 +932,7 @@ func TestTargetsPerComputerProbeAndAllCodingAgents(t *testing.T) {
 	})
 	// All newly added Herdr coding agents can be spawned and handed off to.
 	r.f.threads["lead1"].messages = []Message{{"user", "Ship it"}}
-	for _, ag := range []string{"omp", "amp", "opencode", "devin", "hermes", "grok", "codebuddy"} {
+	for _, ag := range []string{"omp", "amp", "opencode", "devin", "hermes", "grok", "codebuddy", "dim"} {
 		c := must(r.svc.Spawn(r.ctx, obj(t, `{"lead":"alma:lead1","agent":"`+ag+`","title":"Task `+ag+`","brief":"do it"}`)))
 		expectAt(t, c, map[string]any{"agent": ag, "kind": "herdr"})
 		ho := must(r.svc.Handoff(r.ctx, obj(t, `{"from":"alma:lead1","to":{"agent":"`+ag+`"},"note":"go"}`)))
@@ -2035,11 +2036,105 @@ func TestSpawnCodingAgentEffortForwardingAndValidation(t *testing.T) {
 	badLevel := jsonx.NewObject()
 	badLevel.Set("lead", "alma:lead1")
 	badLevel.Set("agent", "codex")
-	badLevel.Set("effort", "max")
+	badLevel.Set("effort", "minimal")
 	badLevel.Set("title", "Bad2")
 	badLevel.Set("brief", "x")
 	if _, err := svc.Spawn(ctx, badLevel); err == nil || !strings.Contains(err.Error(), "effort for codex is") {
 		t.Fatalf("expected unsupported level error, got %v", err)
+	}
+}
+
+// catalogFake is a fake whose Codex catalog is known.
+type catalogFake struct {
+	*fake
+	asked []string
+}
+
+func (f *catalogFake) ModelEfforts(agent, cwd, model string) []string {
+	f.asked = append(f.asked, agent+"|"+model)
+	switch model {
+	case "gpt-6.3-astra", "":
+		return []string{"low", "medium", "high", "xhigh", "max", "ultra", "persistent"}
+	case "gpt-6.2-astra":
+		return []string{"low", "medium", "high", "xhigh", "max", "ultra"}
+	}
+	return nil
+}
+
+// Codex's levels above xhigh start a child, and a model whose catalog entry
+// has no such level is named with the ones it has (X: @Gordo_Cheung).
+func TestLeadCodexTopEfforts(t *testing.T) {
+	f := &catalogFake{fake: newFake()}
+	f.threads["lead1"] = &fakeThread{title: "Lead"}
+	svc := New(Options{File: filepath.Join(t.TempDir(), "leads.json"), Host: f, NoHooks: true, Sleep: noSleep})
+	defer svc.Stop()
+	ctx := context.Background()
+	spawn := func(model, effort string) error {
+		b := jsonx.NewObject()
+		b.Set("lead", "alma:lead1")
+		b.Set("agent", "codex")
+		if model != "" {
+			b.Set("model", model)
+		}
+		b.Set("effort", effort)
+		b.Set("title", "T")
+		b.Set("brief", "do it")
+		_, err := svc.Spawn(ctx, b)
+		return err
+	}
+	for _, c := range [][2]string{
+		{"gpt-6.3-astra", "persistent"}, {"", "persistent"}, {"gpt-6.2-astra", "ultra"}, {"gpt-6.2-astra", "max"},
+		{"my-gateway-model", "persistent"},
+	} {
+		n := len(f.herdrStarts)
+		if err := spawn(c[0], c[1]); err != nil {
+			t.Fatalf("%s at %s: %v", c[0], c[1], err)
+		}
+		if len(f.herdrStarts) != n+1 {
+			t.Fatalf("%s at %s: no agent started", c[0], c[1])
+		}
+		if got := jsonx.MarshalString(f.herdrStarts[n].Val("args")); !strings.Contains(got, `"-c","model_reasoning_effort=`+c[1]+`"`) {
+			t.Fatalf("%s at %s: args %s", c[0], c[1], got)
+		}
+	}
+	n := len(f.herdrStarts)
+	err := spawn("gpt-6.2-astra", "persistent")
+	if err == nil || !strings.Contains(err.Error(), "effort for codex gpt-6.2-astra is low, medium, high, xhigh, max, ultra") {
+		t.Fatalf("a level the model hasn't got: %v", err)
+	}
+	if len(f.herdrStarts) != n {
+		t.Fatal("an agent started at a level its model hasn't got")
+	}
+
+	handoff := func(model string) error {
+		to := jsonx.NewObject()
+		to.Set("agent", "codex")
+		to.Set("model", model)
+		to.Set("effort", "persistent")
+		b := jsonx.NewObject()
+		b.Set("from", "alma:lead1")
+		b.Set("to", to)
+		b.Set("note", "go")
+		_, err := svc.Handoff(ctx, b)
+		return err
+	}
+	if err := handoff("gpt-6.3-astra"); err != nil {
+		t.Fatalf("handoff to Astra at Persistent: %v", err)
+	}
+	if err := handoff("gpt-6.2-astra"); err == nil || !strings.Contains(err.Error(), "effort for codex gpt-6.2-astra is") {
+		t.Fatalf("handoff at a level the model hasn't got: %v", err)
+	}
+
+	// Only Codex's are asked for.
+	asked := len(f.asked)
+	b := jsonx.NewObject()
+	b.Set("lead", "alma:lead1")
+	b.Set("agent", "claude")
+	b.Set("effort", "max")
+	b.Set("title", "C")
+	b.Set("brief", "do it")
+	if _, err := svc.Spawn(ctx, b); err != nil || len(f.asked) != asked {
+		t.Fatalf("claude: %v, asked %v", err, f.asked[asked:])
 	}
 }
 
@@ -2197,7 +2292,7 @@ func TestLeadSendAndHandoffEffort(t *testing.T) {
 	hoBad.Set("from", "alma:lead1")
 	toBad := jsonx.NewObject()
 	toBad.Set("agent", "codex")
-	toBad.Set("effort", "max")
+	toBad.Set("effort", "minimal")
 	hoBad.Set("to", toBad)
 	hoBad.Set("note", "go")
 	if _, err := svc.Handoff(ctx, hoBad); err == nil || !strings.Contains(err.Error(), "effort for codex is") {

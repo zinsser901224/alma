@@ -262,7 +262,7 @@ func (s *Service) Handoff(ctx context.Context, b *jsonx.Object) (*jsonx.Object, 
 		to = jsonx.NewObject()
 	}
 	if !IsAgent(to.Val("agent")) {
-		return nil, errf(400, "to.agent is alma, claude, codex, pi, omp, amp, opencode, devin, hermes, agy, grok or codebuddy")
+		return nil, errf(400, "to.agent is alma, claude, codex, pi, omp, amp, opencode, devin, hermes, agy, grok, codebuddy or dim")
 	}
 	agent := to.Val("agent").(string)
 	computer, err := s.findComputer(ctx, to.Val("computer"))
@@ -376,6 +376,9 @@ func (s *Service) Handoff(ctx context.Context, b *jsonx.Object) (*jsonx.Object, 
 		cwd := trimmed(to.Val("cwd"))
 		if cwd == "" && sameComputer {
 			cwd = d.cwd
+		}
+		if err := s.checkModelEffort(agent, effort, cwd, model, computer); err != nil {
+			return nil, err
 		}
 		workspace := trimmed(to.Val("workspace"))
 		newWorkspace := to.Val("newWorkspace") == true || to.Val("new_workspace") == true || b.Val("newWorkspace") == true || b.Val("new_workspace") == true

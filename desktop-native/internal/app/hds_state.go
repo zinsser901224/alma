@@ -23,15 +23,16 @@ func (hdsPrefs) Set(key string, v any)        { artPrefSet(key, v) }
 
 // hdsPending is the rename or close the sidebar asks about.
 type hdsPending struct {
-	kind     string // renameTab, renameWorkspace, closeTab, closeWorkspace, closeWorktree, mergePR, deleteChat, newGroup, renameGroup, renameSmartCat, moveAllCore, moveAllTui
-	tab      herdr.Tab
-	ws       herdr.Workspace
-	pr       hdsPR // mergePR: the PR, and the pane whose folder is on it
-	pane     herdr.Pane
-	group    herdr.ThreadGroup
+	kind         string // renameTab, renameWorkspace, closeTab, closeWorkspace, closeWorktree, mergePR, deleteChat, newGroup, renameGroup, renameSmartCat, moveAllCore, moveAllTui
+	tab          herdr.Tab
+	ws           herdr.Workspace
+	pr           hdsPR // mergePR: the PR, and the pane whose folder is on it
+	pane         herdr.Pane
+	group        herdr.ThreadGroup
 	smartCat     herdr.SmartCategory
-	archivePanes []string // archiveAllDone: pane IDs to archive at once
-	host         string   // the computer it is on; empty: the selected one
+	archivePanes []string    // archiveAllDone: pane IDs to archive at once
+	picked       []hdsPicked // deletePicked: the chats ticked in Select Mode (hds_select.go)
+	host         string      // the computer it is on; empty: the selected one
 }
 
 // hdsCtxMenu is a row's or a chip's context menu.
@@ -84,6 +85,8 @@ type hdsCtxMenu struct {
 	moveTui string
 	// parentFold toggles manual collapse of a parent row's nested sub-sessions.
 	parentFold *hdsRowFold
+	// pick is the row's chat for Select Mode (hds_select.go).
+	pick hdsPickKey
 }
 
 // hdsDrag is a row dragged within its space (SpaceRows).
@@ -116,9 +119,11 @@ type hdsState struct {
 	inMerge, mergeStay bool
 	mergeFor           *App
 	sideHold           int
-	ob             hdsOnboardState
-	archiveAllPres presence
-	versions       hdsAgentVersions
+	ob                 hdsOnboardState
+	archiveAllPres     presence
+	pick               hdsPickState // Select Mode (hds_select.go)
+	pickPres           presence
+	versions           hdsAgentVersions
 	accounts           hdsAccounts
 	// migrateClosed: the hosts whose note about moving into Herdr Core
 	// the user closed (hds_migrate.go), read once from the prefs.
@@ -322,11 +327,14 @@ type hdsState struct {
 	// so reopening a new chat or a running chat shows model & effort immediately
 	// while refreshing in the background (hds_launch.go, hdc_picker.go).
 	launchCache map[string]herdr.AgentLaunch
-	shownPane   string // the pane the main area shows now
-	shownRoute  string // the route it went by (hdsFollowRoute)
-	seen        string // pane+status last marked seen
-	routeWas    map[string]herdr.Route
-	autoOpen    string
+	// farLogins is the logins on a machine as last read, by the id of its own
+	// Alma (hd_far_new.go).
+	farLogins  map[string][]herdr.AgentAccount
+	shownPane  string // the pane the main area shows now
+	shownRoute string // the route it went by (hdsFollowRoute)
+	seen       string // pane+status last marked seen
+	routeWas   map[string]herdr.Route
+	autoOpen   string
 
 	// The PRs agents' folders are on, per host (hds_prs.go).
 	prs map[string]*hdsPRHost
@@ -384,10 +392,11 @@ func (a *App) hdsConnect(base string) {
 		hdmRemote().OnStatus(reg.TakeStatus)
 		a.hds.reg = reg
 		a.hds.watched = map[string]bool{}
-		reg.Subscribe(func() { a.update(func() { a.updRestoreStep() }) })
+		reg.Subscribe(func() { a.update(func() { a.updRestoreStep(); a.ibxFarSync() }) })
 		a.hds.notifier = herdr.StartNotifier(reg,
 			func(al herdr.Alert) { a.update(func() { a.hdsAlert(al) }) },
 			func(n int) { a.update(func() { a.hdsBadge(n) }) })
+		a.hds.notifier.OnMove(func(m herdr.Move) { a.onUI(func() { a.qq2006AgentMoved(m) }) }) // qq2006_events.go
 		a.ux22WatchAgents(reg.Store(herdr.LocalHostID))
 		a.updRestoreArm()
 		a.updRestoreStep()
@@ -407,7 +416,7 @@ func (a *App) hdsConnectClientOnly() {
 		hdmRemote().OnStatus(reg.TakeStatus)
 		a.hds.reg = reg
 		a.hds.watched = map[string]bool{}
-		reg.Subscribe(func() { a.update(func() { a.updRestoreStep() }) })
+		reg.Subscribe(func() { a.update(func() { a.updRestoreStep(); a.ibxFarSync() }) })
 		a.updRestoreArm()
 		a.updRestoreStep()
 	})
@@ -437,6 +446,9 @@ func (a *App) hdsAlert(al herdr.Alert) {
 		a.update(func() {
 			if a.hdsAlertGone(path) {
 				a.showToast(i18n.T("chat.herdrChat.closed", "herdr chat, closed"))
+				return
+			}
+			if a.ibxOpenUnread(al.HostID, "herdr:"+al.PaneID) { // ibx_open.go
 				return
 			}
 			a.navigate(path)
@@ -588,6 +600,7 @@ func (a *App) hdsMarkSeen(hostID, paneID string) {
 		return
 	}
 	a.hds.reg.Activity(hostID).MarkSeen(paneID)
+	a.rcRoot().ibxSawRow(ibxKeyOn(hostID, "herdr:"+paneID))
 }
 
 // hdsFreshFor is how long a new tab shows without the snapshot listing it
@@ -653,7 +666,7 @@ func (a *App) hdsSidePath(agents bool) string {
 // selected computer's (this one's before any is chosen).
 func (a *App) hdsScreenPath() string {
 	if last := a.hds.lastScreen; last != "" {
-		if host, _, _ := hdsRouteOf(last); !a.hdsNoDisplay(host) {
+		if !a.hdsNoDisplay(hdsScreenOf(last)) {
 			return last
 		}
 	}
@@ -684,7 +697,7 @@ func (a *App) hdsShortcuts(c *ui.Context) {
 		a.hds.lastScreen = route
 	} else if agents {
 		a.hds.lastAgents = route
-	} else if a.routeAlive(route) {
+	} else if route != ibxRoute && a.routeAlive(route) {
 		a.hds.lastAlma = route
 	}
 	if a.hds.mergeStay && !a.hdsMergeHeld() {
@@ -719,7 +732,7 @@ func (a *App) hdsShortcuts(c *ui.Context) {
 			// return to it (routeAlive skips Alma's while it is off).
 			r.hdsReplace(r.hdsSidePath(true))
 		case !cmdShiftA:
-		case hdsOnScreen(route):
+		case hdsOnScreen(route), route == ibxRoute:
 			r.navigate(r.hdsSidePath(true))
 		case r.hdsHasOtherComputer():
 			r.navigate(r.hdsScreenPath())

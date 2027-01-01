@@ -842,6 +842,7 @@
       "title": "Yetenekler",
       "auto": "Oto",
       "autoDesc": "Mesajınıza göre en ilgili yetenekleri Alma'nın otomatik seçmesine izin verin.",
+      "pickedDesc": "Bu sohbet yalnızca işaretlediğiniz yetenekleri kullanır. Birini tek seferlik kullanmak için mesajınıza / yazın.",
       "selectAll": "Tümünü seç",
       "clearAll": "Tümünü temizle",
       "bundled": "Yerleşik yetenekler",
@@ -896,9 +897,6 @@
       "setToolModel": "Araç modeli ayarla"
     },
     "herdrChat": {
-      "started": "Yeni herdr sohbeti",
-      "continued": "herdr sohbeti, devam ediyor",
-      "shown": "herdr sohbeti",
       "closed": "herdr sohbeti, kapandı",
       "onIt": "{{agent}} çalışıyor",
       "open": "{{title}} dosyasını herdr'te aç",
@@ -906,7 +904,8 @@
         "working": "Çalışıyor",
         "blocked": "Girdi bekleniyor",
         "done": "Tamamlandı",
-        "idle": "Boşta"
+        "idle": "Boşta",
+        "closed": "Kapandı"
       }
     },
     "endResource": {
@@ -1468,6 +1467,7 @@
       "chat": "Sohbet",
       "panel": "Yan Kenar Çubuğu",
       "bots": "Botlar ve Odalar",
+      "computers": "Bilgisayarlar",
       "goals": "Hedefler ve Döngüler",
       "openInEditor": "Editörde aç",
       "simulator": "Simülatör",
@@ -1538,7 +1538,11 @@
       "removeAccount": "Hesabı kaldır",
       "removeAccountDescription": "Klasörü, oturumu ve sohbetleriyle birlikte bilgisayarda kalır.",
       "removeAccountTitle": "{{name}} kaldırılsın mı?",
-      "renameAccount": "Hesabı yeniden adlandır"
+      "renameAccount": "Hesabı yeniden adlandır",
+      "unreadOpens": "Okunmamış bir mesaja tıklayınca",
+      "unreadOpensChat": "Sohbeti açar",
+      "unreadOpensInbox": "Gelen kutusunda gösterir",
+      "inboxReminder": "Günlük gelen kutusu hatırlatması"
     },
     "toolModel": {
       "title": "Araç Modeli",
@@ -1918,7 +1922,7 @@
       "useSystemCaretDesc": "Giriş alanında özel animasyonlu imleç yerine yerel sistem imlecini kullan",
       "sidebarSwitcherTrack": "Kenar Çubuğu Değiştirici Arka Planı",
       "sidebarMergeAgents": "Alma'nın Kenar Çubuğunda Herdr Ajanları",
-      "foldLeadThreads": "Yönetici Sohbetlerini Kendi Altında Topla",
+      "foldLeadThreads": "Alt sohbetleri ana sohbetin altında topla",
       "botDMChatView": "Bot DM'lerini Sohbet Görünümünde Göster",
       "projectRecentLimit": "Proje Başına Son Sohbetler",
       "largeWindowCorners": "Büyük Pencere Köşeleri (26px)",
@@ -2138,6 +2142,7 @@
       "appQrAndroid": "Android için Alma'yı indirmek üzere tarayın",
       "showPairingCode": "Eşleştirme kodunu göster",
       "pairingLink": "Eşleştirme bağlantısı",
+      "pairingLinkOff": "Başka bir bilgisayarı buna bağlayan bağlantıyı almak için “Alma'yı telefonunuzdan kullanın” seçeneğini açın.",
       "probe": {
         "check": "Bağlantıyı denetle",
         "checking": "Denetleniyor…",
@@ -2176,17 +2181,12 @@
     },
     "permissions": {
       "title": "İzinler",
-      "heading": "Sistem izinleri",
       "intro": "Alma'nın bu Mac'te neleri görebileceği. Her biri Sistem Ayarları'ndan istediğiniz zaman değiştirilebilir.",
-      "onboardingIntro": "Alma'nın en iyi şekilde çalışması için birkaç sistem iznine ihtiyacı var. Şimdi ya da daha sonra Ayarlar'dan verebilirsiniz.",
-      "local": "Her şey kendi makinenizde kalır. Alma yalnızca mevcut sorunuzu yanıtlamak için gerekeni okur.",
-      "activityRecorderHint": "Ekranınızı kaydeder ve arka planda sohbet modelinizle analiz eder. Buradan veya sonra Ayarlar'dan açana kadar kapalıdır.",
       "checking": "İzinler denetleniyor…",
       "unknown": "İzin durumu belirlenemedi.",
       "noneRequired": "{{platform}} üzerinde izin gerekmez.",
       "grant": "İzin ver",
       "pending": "Bekliyor",
-      "continue": "Devam",
       "back": "Geri",
       "toastTitle": "İzinler verildi",
       "toastDesc": "Alma artık etkin pencerenizi okuyabilir ve ekran bağlamını yakalayabilir.",
@@ -2197,7 +2197,7 @@
         },
         "screen_recording": {
           "label": "Ekran kaydı",
-          "description": "Sayfayı veya uygulamayı görmesi gereken araçlar için Alma ekranı yakalar"
+          "description": "Telefondaki Uzak Ekran, Etkinlik Kaydedici ve uygulamayı görmesi gereken araçlar için Alma ekranı yakalar"
         }
       }
     },
@@ -3832,6 +3832,16 @@
       "unanswered": "Alma’nın sunucusu şu anda botlar ve odalar için yanıt vermiyor. Alma’yı yeniden başlatın; işe yaramazsa en yeni sürümü yeniden kurun.",
       "newBot": "Yeni bot",
       "fromTemplate": "Şablondan",
+      "roleFile": "Rol dosyası",
+      "roleSearch": "Ara veya GitHub bağlantısı yapıştır…",
+      "roleImport": "{{from}} içe aktar",
+      "roleUpdate": "{{from}} güncelle",
+      "roleRemove": "{{from}} kaldır",
+      "roleNone": "Rol dosyalarını içe aktarmak için bir GitHub bağlantısı yapıştırın",
+      "roleErrMissing": "Bu bağlantıda herkese açık bir GitHub deposu veya dalı yok",
+      "roleErrMany": "Çok fazla rol dosyası var. Klasörlerden birinin bağlantısını kullanın.",
+      "roleErrEmpty": "Bu bağlantıda rol dosyası yok",
+      "roleErrNet": "GitHub’a ulaşılamıyor",
       "change": "Değiştir",
       "personality": "Kişilik",
       "chooseAnother": "Başka seç…",
@@ -3849,6 +3859,7 @@
       "connect": "Bağlan",
       "moreProviders": "Daha fazla sağlayıcı",
       "failed": "Bağlanılamadı: {{error}}",
+      "keyRefused": "{{provider}} bu anahtarı kabul etmedi. Eksiksiz kopyalandığını ve hâlâ etkin olduğunu kontrol edin.",
       "noModels": "Bu sağlayıcı için hiçbir model bulunamadı."
     },
     "heroTitle": "Nereden başlayalım?",
@@ -4181,7 +4192,7 @@
       "favorites": "Favoriler",
       "status": "Durum",
       "labels": "Etiketler",
-      "inbox": "Gelen Kutusu",
+      "inbox": "Düzenlenmemiş",
       "todo": "Yapılacaklar",
       "inProgress": "Devam Ediyor",
       "done": "Tamamlandı",
@@ -4271,6 +4282,8 @@
       "renameCategoryTitle": "Kategoriyi yeniden adlandır",
       "namePlaceholder": "Kategori adı",
       "emptyName": "Bir kategori adı girin",
+      "newChat": "Kategoriye yeni sohbet",
+      "archiveChats": "Sohbetlerini arşivle",
       "deleteCategory": "Kategoriyi sil",
       "moveToCategory": "Akıllı kategori",
       "moveToUncategorized": "Kategorisiz bölümüne taşı"
@@ -4651,7 +4664,7 @@
     "draftOpenConsult": "Alma'nın Consult bölümünde hazırlasın",
     "changeIcon": "Simgeyi değiştir",
     "searchEmoji": "Emoji ara",
-    "useLetterIcon": "Harfi kullan",
+    "fromPicture": "Bir resim seçin",
     "fromApp": "Yüklü uygulamalardan seçin",
     "fromWebsite": "Bir web sitesinin simgesini kullan",
     "siteUrlPlaceholder": "Web sitesi adresi, örn. github.com",
@@ -6776,8 +6789,8 @@
     },
     "onboard": {
       "title": "Kodlama ajanlarını ayarlayın",
-      "idleDetail": "Alma sizin için Herdr Core ve bir kodlama ajanı yükler. Bir veya iki dakika sürer.",
-      "start": "Ayarlamaya başla",
+      "idleDetail": "Ajanlar Herdr Core içinde çalışır; Alma'yı kapatsanız da durmaz.",
+      "start": "Yükle",
       "stoppedDetail": "Burada kodlama ajanlarınızı görmek ve çalıştırmak için başlatın.",
       "working": "Ayarlanıyor…",
       "workingDetail": "Bir veya iki dakika sürer. Alma'yı kullanmaya devam edebilirsiniz.",
@@ -6960,7 +6973,16 @@
       "disconnected": "Bağlantı kesildi",
       "connect": "Bağlan",
       "fullScreen": "Tam Ekran",
-      "exitFullScreen": "Tam Ekrandan Çık"
+      "exitFullScreen": "Tam Ekrandan Çık",
+      "filesCount": "{{count}} dosya",
+      "filesUpdate": "Dosya kopyalamak için o bilgisayardaki Alma'yı güncelleyin.",
+      "filesReady": "{{name}} o bilgisayarda yapıştırılmaya hazır.",
+      "filesHere": "{{name}} bu bilgisayarda yapıştırılmaya hazır.",
+      "filesFolders": "Klasörler bilgisayarlar arasında kopyalanamaz. Önce sıkıştırın.",
+      "filesFailed": "Dosyalar kopyalanamadı. Bağlantıyı denetleyip yeniden deneyin.",
+      "filesSending": "{{name}} gönderiliyor · {{percent}}",
+      "filesGetting": "{{name}} alınıyor · {{percent}}",
+      "filesOffer": "{{name}} dosyasını al ({{size}})"
     },
     "simulator": {
       "title": "Simülatör",
@@ -7078,12 +7100,12 @@
         "agent": "Ajan",
         "monitor": "Monitör",
         "task": "Görev",
-        "completed": "tamamlandı",
-        "finished": "bitti",
+        "completed": "Tamamlandı",
+        "finished": "Bitti",
         "exit": "{{code}} koduyla çıkıldı",
-        "failed": "başarısız",
-        "waiting": "arka plan işlemi bekleniyor",
-        "stopped": "durduruldu"
+        "failed": "Başarısız",
+        "waiting": "Arka plan işlemi bekleniyor",
+        "stopped": "Durduruldu"
       },
       "fileGone": "Bu dosya artık yok",
       "changedFiles": "Değişen dosyalar",
@@ -7120,11 +7142,14 @@
       "loadFailed": "Görüntü yüklenemedi."
     },
     "stop": {
-      "failed": "Durdurulamadı: {{error}}"
+      "failed": "Durdurulamadı: {{error}}",
+      "doneCount": "{{count}} agent durduruldu"
     },
     "delete": {
       "title": "{{name}} silinsin mi?",
       "description": "Agent durdurulur ve sohbet Alma'dan ayrılır, arşivi ve geçmiş oturumlar dahil.",
+      "titleMany": "{{count}} sohbet silinsin mi?",
+      "descriptionMany": "Agent'lar durdurulur ve sohbetler Alma'dan ayrılır, arşivi ve geçmiş oturumlar dahil.",
       "sessionRecord": "{{agent}}'ın oturumunu da sil",
       "action": "Sil",
       "failed": "Silinemedi: {{error}}"
@@ -7543,7 +7568,12 @@
       "enableDesc": "Doğrulama geçene kadar otonom yinele",
       "keepOrRevertShort": "İyileştirmeyi tut",
       "reviewGateDesc": "Bağımsız inceleyici her diffi denetler",
-      "tracksDesc": "Ayrı worktreelerde paralel fikir dene"
+      "tracksDesc": "Ayrı worktreelerde paralel fikir dene",
+      "limits": "Sınırlar",
+      "limitAttempts": "Deneme sayısı",
+      "limitMinutes": "Süre (dakika)",
+      "limitCost": "Maliyet (USD)",
+      "limitCostDesc": "API fiyatlarıyla tahmin edilir. Sınırsız için 0"
     },
     "runs": {
       "emptyTitle": "Henüz otopilot çalıştırması yok",
@@ -8223,5 +8253,53 @@
     "errorAuth": "Web sayfaları yayımlamak için oturum açın veya Ayarlar → Veri bölümünde paylaşım sunucusu belirteci yapılandırın.",
     "errorUnreachable": "Paylaşım sunucusuna ulaşılamadı. Ağınızı veya Ayarlar → Veri içindeki Paylaşım Sunucusu URL'sini kontrol edin.",
     "openShareSettings": "Paylaşım ayarları"
+  },
+  "inbox": {
+    "title": "Gelen kutusu",
+    "decide": "Kararını bekliyor",
+    "review": "Okunacaklar",
+    "older": "Daha eski",
+    "later": "Sonra",
+    "read": "Okundu",
+    "allRead": "Tümünü okundu yap",
+    "empty": "Seni bekleyen bir şey yok",
+    "none": "Tebrikler, hepsi tamam",
+    "tea": "Keyifle bir çay içebilirsin",
+    "about": {
+      "approval": "İzin istiyor",
+      "question": "Sana bir şey soruyor",
+      "failed": "Hata vererek durdu",
+      "card": "Kabul etmeni bekliyor"
+    },
+    "openChat": "Sohbeti aç",
+    "done": "Bitti",
+    "keepUnread": "Okunmamış bırak",
+    "putBack": "Gelen kutusuna geri koy",
+    "undo": {
+      "read": "“{{title}}” okundu",
+      "readCount_one": "{{count}} okundu",
+      "readCount_other": "{{count}} okundu",
+      "away": "“{{title}}” kaldırıldı"
+    },
+    "silent": "Hiçbir şey yazmadan bitirdi.",
+    "elsewhere": "Artık gelen kutusunda değil",
+    "away": "{{name}} bilgisayarına ulaşılamıyor. Geri gelince yanıtlayabilirsiniz.",
+    "blind": "Bu yalnızca kendi sohbetinde yanıtlanabilir.",
+    "tooLate": "O tur bitti, artık yanıtlanamaz.",
+    "expired": "O tur bitti. Yanıtın yeni bir mesaj olarak gider.",
+    "noAnswer": "Yanıtlama",
+    "send": "Gönder",
+    "keepInReview": "İncelemede bırak",
+    "sendBack": "Geri gönder: hâlâ ne eksik?",
+    "openCard": "Kartı aç",
+    "pr": {
+      "fail": "Kontroller başarısız",
+      "conflict": "Çakışma var",
+      "changes": "Değişiklik istendi",
+      "review": "İnceleme bekliyor",
+      "merge": "Birleştirmeye hazır"
+    },
+    "waiting": "{{count}} öğe kararını bekliyor",
+    "toRead": "Okunacak {{count}} öğe"
   }
 }

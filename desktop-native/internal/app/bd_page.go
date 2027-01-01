@@ -103,18 +103,8 @@ func bdStatusMark(c *ui.Context, p *theme.Palette, status herdr.AgentStatus, id 
 // the computer the sidebar shows has answered with boards (a remembered
 // computer's own Alma, through the tunnel). It says whether it is there.
 func (a *App) bdEntry(c *ui.Context, p *theme.Palette, sel hdsSel) bool {
-	if !a.featOn(featBoards) { // features_shown.go
-		return false
-	}
-	host := herdr.LocalHostID
-	if sel.Host != nil {
-		host = sel.Host.ID
-	}
-	st := a.bdUse(host)
-	if !st.probed {
-		a.bdProbeOf(st)
-	}
-	if !st.avail {
+	st := a.bdEntryOf(sel)
+	if st == nil {
 		return false
 	}
 	needs := 0
@@ -127,12 +117,35 @@ func (a *App) bdEntry(c *ui.Context, p *theme.Palette, sel hdsSel) bool {
 		}
 	})
 	if b.Clicked() {
-		if id := bdBoardHere(st.boards, a.bdHere(st)); id != "" {
-			a.bdSelectOf(st, id)
-		}
-		a.navigate(bdRoute)
+		a.bdEntryOpen(st)
 	}
 	return true
+}
+
+// bdEntryOf is the selected computer's boards, nil when it has none to open.
+func (a *App) bdEntryOf(sel hdsSel) *bdState {
+	if !a.featOn(featBoards) { // features_shown.go
+		return nil
+	}
+	host := herdr.LocalHostID
+	if sel.Host != nil {
+		host = sel.Host.ID
+	}
+	st := a.bdUse(host)
+	if !st.probed {
+		a.bdProbeOf(st)
+	}
+	if !st.avail {
+		return nil
+	}
+	return st
+}
+
+func (a *App) bdEntryOpen(st *bdState) {
+	if id := bdBoardHere(st.boards, a.bdHere(st)); id != "" {
+		a.bdSelectOf(st, id)
+	}
+	a.navigate(bdRoute)
 }
 
 // bdNeedsCount is a small orange count of cards waiting on the person.
@@ -547,9 +560,9 @@ func (a *App) bdCardTile(c *ui.Context, p *theme.Palette, cd *bdCard) {
 				Background(p.Secondary).Border(1, p.Border.Alpha(.65)).Label("Run")
 			rb.Children(func() {
 				dotCol := p.MutedForeground
-				if rs.Status == "running" || rs.Status == "completed" {
+				if st := bdRunLook(rs.Status, rs.LandedCheck); st == "running" || st == "completed" {
 					dotCol = bdKeptColor(p)
-				} else if rs.Status == "needs_you" {
+				} else if st == "needs_you" {
 					dotCol = hdsOrange500
 				}
 				ui.Box(c).Size(5.5, 5.5).Radius(2.75).Background(dotCol).Shrink(0)
@@ -740,22 +753,12 @@ func (a *App) bdAdvanced(c *ui.Context, p *theme.Palette, key string, open *bool
 		fg = fadeColor(b, fgKey{}, fg, hoverDuration)
 		b.Children(func() {
 			ui.Text(c, label).FontSize(textXs).LineHeight(lhXs).FontWeight(500).TextColor(fg).NoWrap()
-			rot := float32(-90)
-			if *open {
-				rot = 0
-			}
-			ic := ui.Icon(c, bdIChevron).Size(10, 10).TextColor(fg)
-			ic.Rotate(ic.AnimateWith(bdChevKey{}, rot, 150*time.Millisecond, bdEaseOut))
+			foldTurn(c, ui.Icon(c, bdIChevron).Size(10, 10).TextColor(fg), *open, -90, 0)
 		})
 		if b.Clicked() {
 			*open = !*open
 		}
-		if *open {
-			ui.Column(c.Key("rows")).FillWidth().Gap(10).
-				Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, Ease: bdEaseOut,
-					Enter: &ui.Motion{Opacity: 0, Collapse: true}, Exit: &ui.Motion{Opacity: 0, Collapse: true}}).
-				Children(fn)
-		}
+		foldBody(c, "rows", *open, foldOpts{over: 8}, func(in ui.Element, _ bool) { in.Gap(10).Children(fn) })
 	})
 }
 

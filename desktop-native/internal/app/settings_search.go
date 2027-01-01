@@ -136,13 +136,17 @@ func (a *App) settingsNavRows(c *ui.Context, p *theme.Palette) {
 	if anyFolded {
 		ui.Box(c.Key("fold-gap")).Height(sgStep10)
 		a.settingsNavFold(c, p)
-		if s.foldOpen {
-			for gi, g := range settingsNavGroups {
-				if g.folded {
-					group(gi, g)
+		foldBody(c, "nav-more", s.foldOpen, foldOpts{still: s.navReveal}, func(in ui.Element, moving bool) {
+			s.navFolding = moving
+			in.Children(func() {
+				for gi, g := range settingsNavGroups {
+					if g.folded {
+						group(gi, g)
+					}
 				}
-			}
-		}
+			})
+			s.navFolding = false
+		})
 	}
 	for _, t := range settingsTabs { // a section added later still shows
 		if !listed[t.id] && a.swTabShown(t.id) && !settingsTabFolded(t.id) {
@@ -152,11 +156,8 @@ func (a *App) settingsNavRows(c *ui.Context, p *theme.Palette) {
 	a.swMineRows(c, p) // rc_settings_pick.go
 }
 
-type navFoldChevKey struct{}
-
 // settingsNavFold is More's row: a nav row in --muted whose chevron turns
-// down as it opens (120ms, strong ease-out), as a page's Advanced fold
-// does (sAdvanced); the sections under it appear at once.
+// down as it opens, as a page's Advanced fold does (sAdvanced).
 func (a *App) settingsNavFold(c *ui.Context, p *theme.Palette) {
 	s := &a.sw
 	open := s.foldOpen
@@ -170,14 +171,9 @@ func (a *App) settingsNavFold(c *ui.Context, p *theme.Palette) {
 	}
 	b.Transition(colorFade(hoverDuration))
 	fg = fadeColor(b, fgKey{}, fg, hoverDuration)
-	deg := float32(-90)
-	if open {
-		deg = 0
-	}
-	deg = b.AnimateWith(navFoldChevKey{}, deg, hoverDuration, a2PulseEase)
 	b.Children(func() {
 		ui.Box(c).Size(swNavIcon, swNavIcon).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, siChevronDown).Size(13, 13).TextColor(fg).Rotate(deg)
+			foldTurn(c, ui.Icon(c, siChevronDown).Size(13, 13).TextColor(fg), open, -90, 0)
 		})
 		ui.Text(c, label).Grow(1).TextAlign(ui.Start).FontSize(mgText).FontWeight(sbRowWeight(false)).LineHeight(1.25).
 			TextColor(fg).MaxLines(1).Ellipsis("…")
@@ -236,6 +232,8 @@ var settingsExtra = []struct {
 	{"general", "settings-general-herdr-new-workspaces", "settings.general.herdrNewWorkspaces", "New workspaces open in", "herdr core tui workspace backend default 工作区 默认 ワークスペース", ""},
 	{"general", "settings-general-herdr-recaps", "settings.general.herdrRecaps", "Recap an agent chat when you come back to it", "recap summary agent herdr tool model 回顾 摘要 振り返り", ""},
 	{"general", "settings-general-herdr-show-perm-button", "settings.general.herdrShowPermissionButton", "Show Herdr permission mode button", "permission mode shield button hide herdr sidebar toolbar 权限 盾牌 按钮 隐藏 権限 シールド ボタン", ""},
+	{"general", ibxUnreadAnchor, "settings.general.unreadOpens", "Clicking an unread message", "unread message click open inbox notification chat jump 未读 消息 点击 打开 收件箱 通知 跳转 未読 メッセージ 受信箱 通知 непрочитанные входящие", ""},
+	{"general", ibxDailyAnchor, "settings.general.inboxReminder", "Daily inbox reminder", "daily inbox reminder notification time every day digest 每日 每天 收件箱 提醒 通知 定时 毎日 受信箱 リマインダー ежедневно напоминание входящие", ""},
 	{"general", "settings-general-auto-switch-sidebar", "settings.general.autoSwitchSidebar", "Auto-switch sidebar between Alma and Herdr", "auto switch sidebar jump herdr alma legion cross 自动 跳转 切换 侧边栏 军团 工兵 自動切替 サイドバー", ""},
 	{"general", "settings-general-sync-sidebar-host", "settings.general.syncSidebarHost", "Sync computer switch between Alma and Herdr", "sync computer host switch remote herdr alma independent 同步 联动 切换 电脑 主机 远程 独立 コンピュータ 同期", ""},
 	{"general", hdsAgentsAnchor, "settings.general.codingAgents", "Coding agents", "coding agents install installed detect cli claude code codex antigravity agy opencode amp 安装 检测 编程 智能体 インストール", ""},
@@ -284,7 +282,7 @@ var settingsExtra = []struct {
 	{"ui", "settings-ui-project-recent", "settings.ui.projectRecentLimit", "Recent chats per project", "recent chats per project sidebar limit count 最近 对话 项目 数量", ""},
 	{"ui", "settings-ui-project-thread-sort", "settings.ui.projectThreadSort", "Project chat order", "project chat order sort recent activity manual drag top sidebar 项目 聊天 排序 最近 活动 手动 拖动 置顶 並び替え", ""},
 	{"ui", "settings-ui-show-lead-unread", "settings.ui.showLeadChildrenInUnread", "Show lead child chats in Unread", "lead child sub chats sessions unread list badge notification 子会话 未读 清单 提醒 リード 子セッション 未読", ""},
-	{"ui", "settings-ui-fold-lead", "settings.ui.foldLeadThreads", "Fold a lead's chats under it", "lead sub chats threads children fold collapse nested sidebar default 子会话 收起 折叠 主会话 サブ 折りたたむ", ""},
+	{"ui", "settings-ui-fold-lead", "settings.ui.foldLeadThreads", "Fold child chats under their main chat", "lead sub chats threads children fold collapse nested sidebar default 子会话 收起 折叠 主会话 サブ 折りたたむ", ""},
 	{"ui", "settings-ui-bot-dm-view", "settings.ui.botDMChatView", "Bot DMs in the chat view", "bot dm direct message private chat view bubble bubbles classic normal font 机器人 私聊 私信 气泡 普通 聊天 视图 字体 排版 ボット 吹き出し 表示", ""},
 	{"ui", "settings-ui-merge-agents", "settings.ui.sidebarMergeAgents", "Herdr agents in Alma's sidebar", "herdr agents merge merged unified combine one sidebar list alma threads together 合并 侧边栏 统一 エージェント 統合 サイドバー", ""},
 	{"ui", "settings-ui-switcher-track", "settings.ui.sidebarSwitcherTrack", "Sidebar switcher background", "sidebar switcher toggle capsule pill background track alma herdr 胶囊 背景", ""},

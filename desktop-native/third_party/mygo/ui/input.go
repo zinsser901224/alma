@@ -1104,6 +1104,7 @@ func (rt *engine) keyDownPhysical(mods Modifiers, key, physical Key, repeat bool
 		return false
 	}
 	rt.keys = append(rt.keys, k)
+	rt.keyHeld = repeat // alma patch: Context.KeyHeld
 	rt.requestFrame()
 	return false
 }
@@ -1391,6 +1392,7 @@ func (rt *engine) commandKey(ev editEvent, ed *editor) bool {
 		return false
 	}
 	rt.keys = append(rt.keys, k)
+	rt.keyHeld = false
 	rt.requestFrame()
 	return true
 }

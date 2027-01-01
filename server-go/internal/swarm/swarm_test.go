@@ -336,6 +336,10 @@ func TestAddCoordinatorAndBrief(t *testing.T) {
 	if s0.Val("workspace") != "w1" || s0.Val("agent") != "claude" || s0.Val("title") != "parser" || !strings.Contains(str(s0.Val("text")), "You own src/parser.rs.") {
 		t.Fatal(jsonx.MarshalString(s0))
 	}
+	// Its chat is opened under the coordinator's, and is no child of it.
+	if s0.Val("lead_pane") != "w1:p1" || s0.Has("parent_pane") {
+		t.Fatal(jsonx.MarshalString(s0))
+	}
 	snap := r.snap("pane", "w1:p1")
 	if snap["me"] != "coordinator" || snap["swarm"].(map[string]any)["title"] != "Parser rewrite" {
 		t.Fatal(snap["me"], snap["swarm"])
@@ -705,7 +709,7 @@ func TestRevivesStoppedWorker(t *testing.T) {
 	r.svc.Sweep()
 	flush()
 	st := r.herdr.startsCopy()
-	if len(st) != 1 || st[0].Has("pane") || !strings.Contains(str(st[0].Val("text")), "one more case") {
+	if len(st) != 1 || st[0].Has("pane") || st[0].Val("lead_pane") != "w1:p1" || !strings.Contains(str(st[0].Val("text")), "one more case") {
 		t.Fatal(jsonx.MarshalString(st))
 	}
 	if p := member(r.snap("pane", "w1:p1"), "parser")["pane"]; p != "w1:p3" {
@@ -846,5 +850,64 @@ func TestAMemberAtItsTrustScreenKeepsItsPane(t *testing.T) {
 	m := member(r.snap("pane", "w1:p1"), "parser")
 	if m == nil || m["pane"] != "hc:t42" {
 		t.Fatalf("parser = %v", m)
+	}
+}
+
+// The panel's routes about a swarm on another computer are Far's to answer,
+// with its status; those of a swarm kept here, and `alma swarm`'s own, are
+// never asked of it.
+func TestFarRoutes(t *testing.T) {
+	r := newRig(t)
+	var asked []string
+	far := true
+	r.svc.o.Far = func(method, path string, args *jsonx.Object) (int, *jsonx.Object, bool) {
+		asked = append(asked, method+" "+path+" "+jsonx.MarshalString(args))
+		return 502, obj("error", obj("code", "no_alma", "message", "Alma isn't running on box")), far
+	}
+	reg := router.New("")
+	r.svc.Register(reg, "g")
+	ask := func(method, target, body string) (int, string) {
+		t.Helper()
+		req := httptest.NewRequest(method, target, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rt := reg.Lookup(req)
+		if rt == nil {
+			t.Fatal("no route", method, target)
+		}
+		w := httptest.NewRecorder()
+		if err := rt.Handler(w, req, []byte(body), false); err != nil {
+			t.Fatal(err)
+		}
+		return w.Code, w.Body.String()
+	}
+	for _, c := range [][3]string{
+		{"GET", "/api/herdr/swarm?pane=hc%3Abox%2Ft1&etag=e", `{"pane":"hc:box/t1","etag":"e"}`},
+		{"POST", "/api/herdr/swarm/post", `{"id":"hc:box/sw_1","as":"you","text":"hi"}`},
+		{"POST", "/api/herdr/swarm/kill", `{"id":"hc:box/sw_1","as":"you","name":"api"}`},
+		{"POST", "/api/herdr/swarm/end", `{"id":"hc:box/sw_1","as":"you"}`},
+	} {
+		asked = nil
+		path, _, _ := strings.Cut(c[1], "?")
+		code, body := ask(c[0], c[1], c[2])
+		if code != 502 || !strings.Contains(body, "Alma isn't running on box") {
+			t.Error(c[1], code, body)
+		}
+		if len(asked) != 1 || asked[0] != c[0]+" "+path+" "+c[2] {
+			t.Error(c[1], asked)
+		}
+	}
+	asked = nil
+	if code, _ := ask("GET", "/api/herdr/swarms", ""); code != 200 || asked != nil {
+		t.Error("the list was asked of it", code, asked)
+	}
+	id := r.add("pane", "w1:p1", "name", "api", "brief", "Do it.").Swarm
+	asked = nil
+	if code, body := ask("GET", "/api/herdr/swarm?pane=w1:p1", ""); code != 200 || !strings.Contains(body, id) || asked != nil {
+		t.Error("a swarm kept here was asked of it", code, asked)
+	}
+	// Not another computer's after all: the service answers.
+	far = false
+	if code, body := ask("GET", "/api/herdr/swarm?pane=p9", ""); code != 200 || body != `{"swarm":null}` || len(asked) != 1 {
+		t.Error(code, body, asked)
 	}
 }

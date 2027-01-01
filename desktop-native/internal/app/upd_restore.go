@@ -711,6 +711,11 @@ func (a *App) updRestoreStep() {
 		}
 	}
 
+	if snap.Route == ibxRoute {
+		a.updRestoreWithApply(func() { a.hdsReplace(ibxRoute) })
+		a.updRestoreFinish("inbox")
+		return
+	}
 	if herdr.IsAgentsPath(snap.Route) {
 		a.updRestoreAgents(snap)
 		return
@@ -800,6 +805,9 @@ func (a *App) updRestoreAgents(snap *updRestoreSnapshot) {
 		}
 		a.updRestoreWithApply(func() {
 			a.hds.reg.Select(host)
+			if id := hdsScreenOf(route); id != "" {
+				host = id // a machine's, of that one's mesh
+			}
 			a.hdsReplace(herdr.ScreenRoute(host))
 		})
 		a.updRestoreFinish("screen")

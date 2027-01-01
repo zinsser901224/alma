@@ -169,7 +169,7 @@ type hdcSwarmSt struct {
 // is one, every five while there is none (a /swarm may start one any time).
 // On this computer a swarm's every write is broadcast (swarm_changed), so
 // with none the chat asks again on that, and only once a minute besides,
-// in case the socket missed one; a remote computer's broadcasts don't
+// in case the socket missed one; another computer's broadcasts don't
 // come here, so its chats keep asking every five seconds.
 func (a *App) hdcSwarmEffect(ps *hdcPaneSt) {
 	sel := ps.sel
@@ -210,10 +210,7 @@ func (a *App) hdcSwarmEffect(ps *hdcPaneSt) {
 				wait = 10 * time.Second // an older Alma, or the computer away
 			case snap.Unchanged:
 			case snap.Swarm == nil:
-				etag, wait = "", 5*time.Second
-				if !sel.Remote {
-					wait = hdcSwarmQuietPoll
-				}
+				etag, wait = "", hdcSwarmNonePoll(sel)
 				a.update(func() {
 					if ps.swarm.pane == dep {
 						ps.swarm.snap = nil
@@ -237,6 +234,16 @@ func (a *App) hdcSwarmEffect(ps *hdcPaneSt) {
 			}
 		}
 	})
+}
+
+// hdcSwarmNonePoll is how long after "in no swarm" the chat asks again: a
+// paired computer's chat, and one on a machine hc is connected to, hear of
+// no write, for that computer's own Alma keeps the swarm.
+func hdcSwarmNonePoll(sel *hdcSel) time.Duration {
+	if sel.Remote || sel.Machine != "" {
+		return 5 * time.Second
+	}
+	return hdcSwarmQuietPoll
 }
 
 // hdcSwarmQuietPoll is how often a chat on this computer with no swarm
@@ -1349,16 +1356,21 @@ func (a *App) hdcSwarmPostRow(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, s 
 					}
 				})
 			}
-			t := ui.RichText(c.Key("txt"), hdcSwarmSpans(p, strings.TrimSpace(pp.Text), s.Me)...).FontSize(13).LineHeight(1.6).
-				TextColor(p.Foreground.Alpha(.88)).FillWidth().TextAlign(ui.Start).Selectable()
-			if pp.Kind == "stall" || pp.Kind == "nudge" {
-				t.TextColor(p.MutedForeground)
-			}
-			if hdcSwarmLong(pp.Text, st.postW-120) {
-				open := st.expanded[pp.Seq]
+			long := hdcSwarmLong(pp.Text, st.postW-120)
+			open := !long || st.expanded[pp.Seq]
+			foldPart(c, "txt", open, hdcSwarmClamp*13*1.6, func(whole, _ bool) {
+				t := ui.RichText(c.Key("txt"), hdcSwarmSpans(p, strings.TrimSpace(pp.Text), s.Me)...).FontSize(13).LineHeight(1.6).
+					TextColor(p.Foreground.Alpha(.88)).FillWidth().TextAlign(ui.Start).Selectable()
+				if pp.Kind == "stall" || pp.Kind == "nudge" {
+					t.TextColor(p.MutedForeground)
+				}
+				if !whole {
+					t.MaxLines(hdcSwarmClamp).Ellipsis("…")
+				}
+			})
+			if long {
 				label := i18n.T("herdr.prompt.showLess", "Show less")
 				if !open {
-					t.MaxLines(hdcSwarmClamp).Ellipsis("…")
 					label = i18n.T("herdr.swarm.more", "More")
 				}
 				more := ui.ButtonBase(c.Key("more")).AlignSelf(ui.Start).Shrink(0).Padding(1.625, 0, 3.25, 0).Label(label)

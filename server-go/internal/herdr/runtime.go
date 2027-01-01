@@ -151,6 +151,21 @@ type Runtime struct {
 
 	panes paneIndex // PaneSession's lookup
 
+	farAlmaOnce sync.Once
+	farAlma     *FarAlma // the other computers' Almas (faralma.go)
+
+	farMergeOnce sync.Once
+	farMerge     *farMerges // their parts of the lists that hold every chat (farmerge.go)
+
+	farStateOnce sync.Once
+	farStateKept *farStates // how they list their chats (farstate.go)
+	farNotes     farNotes   // what is being made here, for them (farcall.go)
+
+	archiveTurns atomic.Int64 // archiveTurn
+
+	farSocketOnce  sync.Once
+	farSocketLines *farSocketLines // this one's sockets there (farsockets.go)
+
 	// Accounts are the further logins of Claude Code and Codex.
 	Accounts *AgentAccounts
 
@@ -407,7 +422,7 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 	}
 	r.Router = NewCallRouter(o.DataDir, oldCall, route, r.Hub.Backends, r.Hub.CurrentSnapshot, r.Hub.Redecorate)
 	r.Router.RawSnapshot = r.Hub.RawSnapshot
-	r.Router.Notify = r.Hub.Notify
+	r.Router.Notify = r.notify // farcall.go
 	r.Router.WorktreesDir = r.o.WorktreesDir
 	r.Router.GitPrefs = r.o.GitPrefs
 	r.Router.TuiFirst = r.o.NewWorkspacesOnTui
@@ -440,6 +455,7 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 	r.Calls = &SleepCalls{Router: r.Router, Asleep: r.Sleep, Far: r.farSleep, FarAccount: r.farAccount, Kick: r.Hub.Kick, LastUsed: r.Use.SetLastUsed, Now: r.o.Now, WakeShell: r.wakeShell, Notice: r.sleepNotice, SessionOf: r.heldAgySession, MachinePs: r.machinePs, Woken: r.SetPanePermHint}
 	if r.CoreSource != nil {
 		r.CoreSource.Far.Changed = r.Hub.Redecorate
+		r.CoreSource.FarTitles.Changed = r.Hub.Redecorate
 	}
 	r.Calls.Sending = r.gate.send
 	r.PaneProcess = r.paneProcess
@@ -536,7 +552,12 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 			}
 			r.Hub.Kick()
 		},
-		ObserveUsageLimit: r.Resume.ObserveUsageLimit,
+		ObserveUsageLimit: func(id string, info *UsageLimitInfo) *ScheduledResume {
+			if r.farKnown(id) {
+				return nil // its own Alma goes on with it (farstate.go)
+			}
+			return r.Resume.ObserveUsageLimit(id, info)
+		},
 		ScheduledResume:   r.Resume.Get,
 		ScheduledSend:     r.SchedSends.Get,
 		PermissionMode:    r.panePermissionMode,
@@ -551,6 +572,12 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 			}
 			return r.CoreSource.RemoteGrokSession(addr, cwd, since)
 		},
+		RemoteTitle: func(paneID, agent, session string) string {
+			if r.CoreSource == nil {
+				return ""
+			}
+			return r.CoreSource.RemoteTitle(CoreRemoteAddress(r.hasCore, paneID), agent, session)
+		},
 	})
 	r.Resume.ClearHealth = r.Sources.Readers.ClearHealth
 	r.Resume.Load()
@@ -562,8 +589,13 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 		namers = r.sessionFinders(namers)
 	}
 	r.Namers = NewSessionNamers(namers)
-	r.Hub.SetPaneExtras(r.Sources.Extras)
-	r.Hub.SetWorkspaceExtras(r.Router.WorkspaceExtras)
+	r.Hub.SetPaneExtras(func(id string, pane *jsonx.Object) *jsonx.Object {
+		return r.farExtras(id, pane, r.Sources.Extras(id, pane))
+	})
+	r.Hub.SetTabExtras(r.farLabelTabs)
+	r.Hub.SetWorkspaceExtras(func(id string, panes []any) *jsonx.Object {
+		return r.farSpaceExtras(id, panes, r.Router.WorkspaceExtras(id, panes))
+	})
 	r.PhoneAlerts = &PhoneAlertGate{}
 	r.phoneSeenFile = filepath.Join(o.DataDir, "phone-seen")
 	r.phoneSeen.Store(fileExists(r.phoneSeenFile))
@@ -671,7 +703,7 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 		IsSnoozed:           r.waitsForLimit,
 		ObserveUsageLimitScreen: func(id, screen string) bool {
 			ul := ParseScreenUsageLimit(screen, time.UnixMilli(int64(r.o.Now())))
-			if ul == nil {
+			if ul == nil || r.farKnown(id) {
 				return false
 			}
 			if sr := r.Resume.ObserveUsageLimit(id, ul); sr != nil {

@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"log"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -46,6 +47,8 @@ type rcState struct {
 	parent *App
 	host   string
 	side   rcSideRoute // rc_side.go
+	// machine: the one of host's mesh (hc) a dock App is of, "" for host.
+	machine string
 	// dock: it only runs the side chats of that computer's agents, in
 	// this window's dock (ux34_side_home.go). docks is the parent's, by
 	// computer.
@@ -73,6 +76,8 @@ type rcState struct {
 	// aligned: the two remembered picks (this one and Herdr's, kept apart
 	// before one computer served both sides) were made one, once.
 	aligned bool
+	// all is the list of every computer's chats (rc_allhosts.go).
+	all rcAllState
 
 	// On a remote chat: the host's own sidebar settings (rcHostUIKeys of
 	// its settings.ui), read when its chat connects. Its sidebar reads
@@ -136,7 +141,7 @@ func (a *App) rcRoot() *App {
 // chat on the Alma side, else a.
 func (a *App) rcFront() *App {
 	r := a.rcRoot()
-	if r.rc.sel == "" || r.hdsOn() {
+	if r.rc.sel == "" || r.hdsOn() || r.cvRoute() == ibxRoute {
 		return r
 	}
 	if k := r.rcKid(r.rc.sel); k != nil {
@@ -283,7 +288,7 @@ func (a *App) rcCommit(id string) {
 			reg.Select(hid)
 		}
 	}
-	if r.hdsOn() && !r.rc.stay {
+	if (r.hdsOn() || r.cvRoute() == ibxRoute) && !r.rc.stay {
 		r.navigate(r.hdsSidePath(false))
 	}
 	r.rc.stay = false
@@ -349,16 +354,19 @@ func (a *App) rcForget(id string) {
 	r.lgForgetHost(id)
 	if k := r.rc.kids[id]; k != nil {
 		delete(r.rc.kids, id)
-		if k.sw.win != nil {
-			k.sw.win.Close() // its Settings were that computer's
+		k.rcClose()
+	}
+	for key, d := range r.rc.docks { // its machines' too
+		if d.rc.host == id {
+			delete(r.rc.docks, key)
+			d.rcClose()
 		}
-		k.Close()
 	}
-	if d := r.rc.docks[id]; d != nil {
-		delete(r.rc.docks, id)
-		d.Close()
+	for key := range r.ux34S().homes {
+		if key == id || strings.HasPrefix(key, id+"/") {
+			delete(r.ux34S().homes, key)
+		}
 	}
-	delete(r.ux34S().homes, id)
 	if r.rc.sel == id {
 		r.rc.sel = ""
 		artPrefSet(rcSelectedKey, herdr.LocalHostID)
@@ -366,6 +374,14 @@ func (a *App) rcForget(id string) {
 	if r.rc.pending == id {
 		r.rc.pending = ""
 	}
+}
+
+// rcClose closes a remote chat, and its Settings, which were that computer's.
+func (a *App) rcClose() {
+	if a.sw.win != nil {
+		a.sw.win.Close()
+	}
+	a.Close()
 }
 
 // rcSync drops remote chats whose computer was forgotten, and follows
@@ -413,9 +429,9 @@ func (a *App) rcSync() {
 			a.rcForget(id)
 		}
 	}
-	for id := range a.rc.docks {
-		if a.rcHost(id) == nil {
-			a.rcForget(id)
+	for _, d := range a.rc.docks {
+		if a.rcHost(d.rc.host) == nil {
+			a.rcForget(d.rc.host)
 		}
 	}
 	if a.rc.sel != "" && a.rcHost(a.rc.sel) == nil {
@@ -586,10 +602,22 @@ func (a *App) rcHostName() string {
 	if a.rc.parent == nil {
 		return hdsHostName(nil)
 	}
+	if a.rc.machine != "" {
+		return a.rc.machine
+	}
 	if h := a.rcHost(a.rc.host); h != nil {
 		return hdsHostName(h)
 	}
 	return ""
+}
+
+// rcComputer is the computer a's chat is on, as the ways to its ports and
+// links know it (rc_net.go): "" for this one.
+func (a *App) rcComputer() string {
+	if a.rc.parent == nil {
+		return ""
+	}
+	return ux34HomeKey(a.rc.host, a.rc.machine)
 }
 
 // rcUnread is the unread chats on the computer id (only computers whose

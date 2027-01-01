@@ -228,6 +228,7 @@ func TestHdcSwarmPostAvatarAtTheTop(t *testing.T) {
 	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Advance(time.Second)
 	after, _ := tt.Find("tester")
 	if after.Y <= before.Y+20 {
 		t.Errorf("More moved the next post from %.1f to %.1f, want it well down", before.Y, after.Y)
@@ -236,6 +237,7 @@ func TestHdcSwarmPostAvatarAtTheTop(t *testing.T) {
 	if err := tt.Click("Show less"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Advance(time.Second)
 	if back, _ := tt.Find("tester"); back.Y != before.Y {
 		t.Errorf("Show less left the next post at %.1f, want %.1f", back.Y, before.Y)
 	}
@@ -310,6 +312,23 @@ func TestHdcSwarmStillUnderReduceMotion(t *testing.T) {
 		tt.Frame()
 		if tt.FramePending() == still {
 			t.Errorf("reduce motion %v: frame pending %v", still, !still)
+		}
+	}
+}
+
+// Only this computer's swarms ring the bell: a chat on another one, paired
+// or hc's, that waited for it showed its swarm up to a minute late.
+func TestHdcSwarmNonePoll(t *testing.T) {
+	for _, c := range []struct {
+		sel  hdcSel
+		want time.Duration
+	}{
+		{hdcSel{HostID: "local"}, hdcSwarmQuietPoll},
+		{hdcSel{HostID: "hq", Remote: true}, 5 * time.Second},
+		{hdcSel{HostID: "local", Machine: "hq"}, 5 * time.Second},
+	} {
+		if got := hdcSwarmNonePoll(&c.sel); got != c.want {
+			t.Errorf("%s/%s: %s, want %s", c.sel.HostID, c.sel.Machine, got, c.want)
 		}
 	}
 }

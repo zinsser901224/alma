@@ -663,8 +663,10 @@ func (a *App) apZipView(c *ui.Context, p *theme.Palette, ps *apState, pv *apPrev
 			walk = func(n *apZipNode, depth int) {
 				for _, k := range n.children() {
 					a.apZipRow(c.Key(k.full), p, z, k, depth)
-					if k.dir && k.open {
-						walk(k, depth+1)
+					if k.dir {
+						foldBody(c, "in:"+k.full, k.open, foldOpts{}, func(in ui.Element, _ bool) {
+							in.Children(func() { walk(k, depth+1) })
+						})
 					}
 				}
 			}
@@ -683,11 +685,7 @@ func (a *App) apZipRow(c *ui.Context, p *theme.Palette, z *apZip, n *apZipNode, 
 	b.Background(fadeColor(b, "bg", bg, hoverDuration))
 	b.Children(func() {
 		if n.dir {
-			ch := apIChevronRight
-			if n.open {
-				ch = apIChevronDown
-			}
-			ui.Icon(c, ch).Size(11.375, 11.375).TextColor(p.MutedForeground)
+			foldTurn(c, ui.Icon(c, apIChevronRight).Size(11.375, 11.375).TextColor(p.MutedForeground), n.open, 0, 90)
 			ui.Icon(c, apIFolder).Size(11.375, 11.375).TextColor(ui.Hex("#728aaf"))
 		} else {
 			ui.Icon(c, apIFile).Size(11.375, 11.375).TextColor(p.MutedForeground)

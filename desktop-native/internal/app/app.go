@@ -87,7 +87,8 @@ type App struct {
 	qh         quitHold     // ux14_quithold.go
 	msgPass    msgPass      // msg_pass.go
 	client     *api.Client
-	swarmBell  hdcBell // hdc_swarm.go: rung on swarm_changed
+	swarmBell  hdcBell    // hdc_swarm.go: rung on swarm_changed
+	outThere   outThereSt // out_there.go
 	socket     *api.Socket
 	ctx        context.Context
 	cancel     context.CancelFunc
@@ -155,6 +156,8 @@ type App struct {
 	crew cvCrewState // agent crew pill + panel (chatview_crew.go)
 
 	trash trashState // Recently Deleted (trash.go)
+
+	ibx ibxState // the inbox (ibx_state.go)
 
 	relayIn relaySignInState // the relay sign-in ran out (relay_signin.go)
 
@@ -512,6 +515,7 @@ func nowMs() int64 { return nowMsFn() }
 func (a *App) refreshAll() {
 	a.fetchThreads()
 	a.botsRefresh()
+	a.ibxConnected()
 	a.sb.pers.stale = true // and which is Alma's (sidebar_personal.go)
 	for id, ts := range a.states {
 		ts.readTries = 0
@@ -709,6 +713,9 @@ func (a *App) loadSettingsRun(c *api.Client, seq uint64, reqCtx context.Context,
 // lives in this computer's settings and rcSync copies it from the parent
 // every frame, so the parent switches it.
 func (a *App) setSidebarMode(mode string) {
+	if a.rcAllShown() {
+		a.rcShowHost(a.rcHostID()) // rc_allhosts.go: All computers has one layout
+	}
 	a.sidebarMode = mode
 	if mode == "smart" {
 		a.sb.smart.autoTriggered = false

@@ -20,7 +20,7 @@ import (
 // done dot) while it is hovered; a working or waiting row keeps its status,
 // as Alma's running thread keeps its spinner.
 func (a *App) hdsRowActsShown(sel hdsSel, cv herdr.Conversation, hov, inSplit bool, acc string) bool {
-	if !hov || inSplit || a.hds.drag != nil || sel.Host == nil || cv.Pane.ID == "" || a.hds.deleting[cv.Pane.ID] ||
+	if !hov || inSplit || a.hds.pick.on || a.hds.drag != nil || sel.Host == nil || cv.Pane.ID == "" || a.hds.deleting[cv.Pane.ID] ||
 		!sel.State.CanArchive && !hdsRowSettles(sel, cv) {
 		return false
 	}
@@ -46,7 +46,7 @@ func (a *App) hdsRowActions(c *ui.Context, p *theme.Palette, sel hdsSel, cv herd
 		return a.hdsRowSettle(c, p, sel, cv)
 	}
 	ui.Row(c.Key("row-acts")).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
-		if pane := hdsArchivablePane(sel.State.Snapshot, cv.Tab.ID); pane != "" {
+		if pane := a.hdsArchivable(sel, cv.Tab.ID); pane != "" {
 			lbl := i18n.T("herdr.menu.archive", "Archive")
 			b := ui.ButtonBase(c.Key("hdsArchive")).Size(22, 22).Radius(radiusMd).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Label(lbl).Tooltip(lbl)
 			mpFadePresence(b, rowDuration)

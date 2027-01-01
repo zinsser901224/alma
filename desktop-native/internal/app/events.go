@@ -43,6 +43,7 @@ func (a *App) handleEvent(ev api.Event) {
 	a.cardSharesOnEvent(ev) // bp_card_frame.go: card_share_updated
 	a.memExtractOnEvent(ev)
 	a.lgOnEvent(ev)   // lg_page.go: legion_changed
+	a.ibxOnEvent(ev)  // ibx_state.go: inbox_changed
 	if ev.Type == "lead_changed" || ev.Type == "legion_changed" {
 		a.leadRefreshAll()
 		a.leadNudgeAll() // lead.go: links polled slowly while they hold nothing

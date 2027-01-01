@@ -1161,23 +1161,20 @@ func (a *App) cvTeamRail(c *ui.Context, p *theme.Palette, st *cvTeamState) {
 					if b.Clicked() {
 						st.archivedOpen = !show
 					}
-					rot := float32(0)
-					if show {
-						rot = 90
-					}
 					b.Children(func() {
-						ic := ui.Icon(c, cvtiChevronRight).Size(11, 11).TextColor(fg).Shrink(0)
-						ic.Rotate(fadeValue(ic, "rot", rot, hoverDuration))
+						foldTurn(c, ui.Icon(c, cvtiChevronRight).Size(11, 11).TextColor(fg).Shrink(0), show, 0, 90)
 						ui.Text(c, T("team.rail.archived", "")).FontSize(11).LineHeight(1.4).TextColor(fg).Grow(1)
 						ui.Text(c, itoa(nArchived)).FontSize(11).LineHeight(1.4).TextColor(p.MutedForeground.Alpha(0.7))
 					})
-					if show {
-						for i := range st.channels {
-							if ch := &st.channels[i]; ch.ArchivedAt != nil {
-								a.cvTeamChannelRow(c, p, st, ch, ch.ThreadID == sel)
+					foldBody(c, "tm-archived", show, foldOpts{over: 1.625}, func(in ui.Element, _ bool) {
+						in.Gap(1.625).Children(func() {
+							for i := range st.channels {
+								if ch := &st.channels[i]; ch.ArchivedAt != nil {
+									a.cvTeamChannelRow(c, p, st, ch, ch.ThreadID == sel)
+								}
 							}
-						}
-					}
+						})
+					})
 				}
 			})
 		})
