@@ -25,8 +25,12 @@ type RoutesDeps struct {
 	// which is archived (prev); created is false when that one is still
 	// empty and stays.
 	NewDMThread func(ctx context.Context, bot *BotProfile) (threadID, prev string, created bool, err error)
-	// PastDMThreads is the bot's chats before the current one, newest
-	// first, each {threadId, until, title}.
+	// OpenChat opens one more chat with the bot beside those it has, in the
+	// place of replace when that is given; created is false when one opened
+	// before is still empty and is handed out again.
+	OpenChat func(ctx context.Context, bot *BotProfile, replace string) (threadID string, created bool, err error)
+	// PastDMThreads is the bot's chats that are archived, newest first,
+	// each {threadId, until, title}.
 	PastDMThreads    func(ctx context.Context, bot *BotProfile) ([]any, error)
 	ConsultBot       func(ctx context.Context, target *BotProfile, question, callerLabel string) (string, error)
 	ListGroupTargets func(ctx context.Context) []GroupTargetView
@@ -535,6 +539,30 @@ func Register(reg *router.Registry, deps RoutesDeps) {
 			out["previousThreadId"] = prev
 		}
 		httpx.JSON(w, r, http.StatusOK, out)
+		return nil
+	})
+
+	reg.Handle("POST", "/api/bots/:id/chats", Group, true, func(w http.ResponseWriter, r *http.Request, body []byte, _ bool) error {
+		m := parseMap(body)
+		if err := deps.requireUserAction(r, m); err != nil {
+			return writeErr(w, r, err)
+		}
+		bot, err := bots.GetBot(r.Context(), router.Param(r, "id"))
+		if err != nil {
+			return writeErr(w, r, err)
+		}
+		if bot == nil {
+			return writeErr(w, r, berr(404, "Bot not found"))
+		}
+		if deps.OpenChat == nil {
+			return writeErr(w, r, berr(503, "Chat creation unavailable"))
+		}
+		replace, _ := m["replace"].(string)
+		tid, created, err := deps.OpenChat(r.Context(), bot, replace)
+		if err != nil {
+			return writeErr(w, r, err)
+		}
+		httpx.JSON(w, r, http.StatusOK, map[string]any{"threadId": tid, "created": created})
 		return nil
 	})
 

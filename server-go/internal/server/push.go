@@ -20,6 +20,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/yetone/alma/server-go/internal/jsonx"
+	"github.com/yetone/alma/server-go/internal/mdline"
 	"github.com/yetone/alma/server-go/internal/mobilepush"
 	"github.com/yetone/alma/server-go/internal/mobilerelay"
 	"github.com/yetone/alma/server-go/internal/nooutput"
@@ -529,7 +530,7 @@ func (s *Server) replyNotifyGo(ctx context.Context, db *sql.DB, threadID, messag
 	if silent, err := silentReply(ctx, db, messageID); err != nil || silent {
 		return err
 	}
-	preview := collapseJS(overview)
+	preview := mdline.All(overview)
 	if preview != "" {
 		preview = previewClamp(preview)
 	} else {
@@ -540,7 +541,7 @@ func (s *Server) replyNotifyGo(ctx context.Context, db *sql.DB, threadID, messag
 		if text == "" {
 			return nil // tool-calls-only turn
 		}
-		preview = previewClamp(collapseJS(firstParagraph(text)))
+		preview = previewClamp(mdline.Opening(text))
 	}
 	if preview == "" || nooutput.IsWholeSentinel(preview) {
 		return nil

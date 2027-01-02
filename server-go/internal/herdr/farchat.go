@@ -64,6 +64,9 @@ func (rt *Runtime) farQueue(pane string, queued any) {
 	for i, m := range q {
 		texts[i] = strOf(m.Val("text"))
 	}
+	if strings.HasPrefix(strOf(q[0].Val("id")), "codex-queued-") {
+		return // none can be taken back, and the chat there has it whole
+	}
 	ok := false
 	if strings.HasPrefix(strOf(q[0].Val("id")), "agy-queued-") {
 		// Without the key they are on their way in, or there is a draft.

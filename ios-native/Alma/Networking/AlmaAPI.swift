@@ -55,6 +55,9 @@ struct AppSettings: Sendable, Equatable {
     /// Settings → General → Features to show: the ids unchecked there
     /// (general.hiddenFeatures; Settings/Features.swift).
     var hiddenFeatures: [String]
+    /// Whether a new side chat starts with "Can run commands" on
+    /// (chat.sideChatCanRun, off unless set; GitHub: #1387).
+    var sideChatCanRun: Bool
     /// Where an unread message opens: its chat, or its card in the inbox
     /// (general.unreadOpens, "chat" | "inbox").
     var unreadOpensInbox: Bool
@@ -92,6 +95,7 @@ struct AppSettings: Sendable, Equatable {
         herdrEnabled = json?["general"]?["herdrEnabled"]?.bool ?? true
         almaEnabled = (json?["general"]?["almaEnabled"]?.bool ?? true) || !herdrEnabled
         hiddenFeatures = json?["general"]?["hiddenFeatures"]?.array?.compactMap(\.string) ?? []
+        sideChatCanRun = json?["chat"]?["sideChatCanRun"]?.bool ?? false
         unreadOpensInbox = json?["general"]?["unreadOpens"]?.string == "inbox"
         inboxReminder = json?["general"]?["inboxReminder"]?.string ?? ""
         toolModel = json?[BackgroundModel.tool.group]?["model"]?.string.flatMap { $0.isEmpty ? nil : $0 }

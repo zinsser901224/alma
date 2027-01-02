@@ -30,6 +30,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/jsonx"
 	"github.com/yetone/alma/server-go/internal/lead"
 	"github.com/yetone/alma/server-go/internal/legion"
+	"github.com/yetone/alma/server-go/internal/mdline"
 	"github.com/yetone/alma/server-go/internal/nooutput"
 	"github.com/yetone/alma/server-go/internal/recovery"
 	"github.com/yetone/alma/server-go/internal/smallws"
@@ -411,6 +412,27 @@ func (b *inboxHub) ours(ctx context.Context, db *sql.DB, threadID string) (ok, m
 	return false, main, err
 }
 
+// saidInItsChat reports whether threadID is the hidden chat a routine runs in
+// for another chat: what it answers is posted there word for word, and that is
+// the one row to read (GitHub: alma-releases#1200). A run that fails posts
+// nothing, so its own row stays (failed).
+func saidInItsChat(ctx context.Context, db *sql.DB, threadID string) (bool, error) {
+	var meta sql.NullString
+	err := db.QueryRowContext(ctx, `SELECT "metadata" FROM "chat_threads" WHERE "id" = ?`, threadID).Scan(&meta)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	v, err := jsonx.Parse([]byte(meta.String))
+	if err != nil {
+		return false, nil
+	}
+	m, ok := jsonx.AsObject(v)
+	return ok && jsonx.Truthy(m.Val("isCron")) && jsonx.Truthy(m.Val("cronFor")), nil
+}
+
 // replied notes a finished reply. at is when the clients were told, 0 for not
 // known: one that has the chat open says that it is read right after, and that
 // has to be later than this.
@@ -431,16 +453,19 @@ func (b *inboxHub) replied(ctx context.Context, db *sql.DB, threadID, messageID,
 	if err != nil || !ok {
 		return err
 	}
+	if sent, err := saidInItsChat(ctx, db, threadID); err != nil || sent {
+		return err
+	}
 	if silent, err := silentReply(ctx, db, messageID); err != nil || silent {
 		return err
 	}
-	preview := collapseJS(overview)
+	preview := mdline.All(overview)
 	if preview == "" {
 		text, err := replyText(ctx, db, messageID)
 		if err != nil {
 			return err
 		}
-		preview = collapseJS(firstParagraph(text))
+		preview = mdline.Opening(text)
 	}
 	if preview = previewClamp(preview); preview == "" || nooutput.IsWholeSentinel(preview) {
 		return nil
@@ -909,10 +934,17 @@ func (b *inboxHub) collect(ctx context.Context) (items, past []inbox.Item, wake 
 		return ""
 	}
 	// add puts one ask in its row, and brings the row back from Later unless
-	// it was put off with it.
+	// it was put off with it. What a chat asked when the user marked it Done
+	// is done with too.
 	add := func(ref string, a inbox.Ask, kind, line string) {
 		over := chain(ref)
-		it := row(over[len(over)-1])
+		top := over[len(over)-1]
+		if p, main := lead.ParseRef(ref), lead.ParseRef(top); p != nil && main != nil && p.Kind == "herdr" && main.Kind == "herdr" {
+			if x := panes[main.Pane]; x != nil && slices.Contains(x.DoneAsked, p.Pane) {
+				return
+			}
+		}
+		it := row(top)
 		if it == nil {
 			return
 		}
@@ -1104,7 +1136,7 @@ func (b *inboxHub) collect(ctx context.Context) (items, past []inbox.Item, wake 
 		it.Card = c
 		carded[w.ID] = true
 		if it.Group == "" {
-			it.Group, it.Kind, it.At, it.Preview = inbox.Review, "card", c.At, previewClamp(collapseJS(firstParagraph(w.Reply)))
+			it.Group, it.Kind, it.At, it.Preview = inbox.Review, "card", c.At, previewClamp(mdline.Opening(w.Reply))
 			// One that lies there for long is no news on the first look either.
 			seen[key] = m.Seen == c.Sign() || now-c.At > inboxGone.Milliseconds()
 			if it.Later > 0 && c.At > marks[key].Put && it.Source == "board" {
@@ -1348,7 +1380,7 @@ func (b *inboxHub) rounds(ctx context.Context, marks map[string]inbox.Mark, pane
 			defer wg.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			e.Preview = previewClamp(collapseJS(firstParagraph(b.lastSaid(ctx, pane))))
+			e.Preview = previewClamp(mdline.Opening(b.lastSaid(ctx, pane)))
 		}(&set[i])
 	}
 	wg.Wait()

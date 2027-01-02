@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ArtWorkspace is a workspace row.
@@ -300,11 +301,23 @@ func (c *Client) ArtExternalBinaryURL(abs string) string {
 
 // ArtFetchBytes GETs a URL built by ArtBinaryURL (up to limit bytes).
 func (c *Client) ArtFetchBytes(ctx context.Context, u string, limit int64) ([]byte, error) {
+	return artFetchBytes(ctx, c, c.HTTP, u, limit)
+}
+
+// ArtFetchBytesWithin is ArtFetchBytes with its own time limit, for a file
+// that may come over a slow line.
+func (c *Client) ArtFetchBytesWithin(ctx context.Context, u string, limit int64, d time.Duration) ([]byte, error) {
+	h := *c.HTTP
+	h.Timeout = d
+	return artFetchBytes(ctx, c, &h, u, limit)
+}
+
+func artFetchBytes(ctx context.Context, c *Client, h *http.Client, u string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Own(u), nil)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := h.Do(req)
 	if err != nil {
 		return nil, err
 	}

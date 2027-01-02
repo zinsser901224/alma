@@ -164,10 +164,16 @@ type AttemptRecord struct {
 	StartedAt    string         `json:"startedAt"`
 	FinishedAt   string         `json:"finishedAt"`
 	// Proof says how the check did without the change, in pass/fail mode:
-	// "fails_without", "passes_without" or "unknown" (proof.go).
+	// "fails_without", "passes_without", "own_files" or "unknown" (proof.go).
 	Proof string `json:"proof,omitempty"`
+	// Merged says how the check did together with what landed in the
+	// repository since the run began: "passes", "fails", "conflicts", or ""
+	// when nothing had landed (premerge.go).
+	Merged string `json:"merged,omitempty"`
 	// hold is why a passing attempt can't end the run by itself.
 	hold string
+	// advice is for the agent alone.
+	advice string
 }
 
 // NextIdea is one queued hypothesis/follow-up waiting for the next available track.
@@ -215,9 +221,16 @@ type TrackState struct {
 	CostCounted float64            `json:"costCounted,omitempty"`
 	// StartCommit is what the track's branch began from. ProvingCommit is
 	// the attempt whose change Alma has taken away to run the check without
-	// it; "" but for that moment (proof.go).
+	// it, or merged to run it with what has landed; "" but for that moment
+	// (proof.go, premerge.go).
 	StartCommit   string `json:"startCommit,omitempty"`
 	ProvingCommit string `json:"provingCommit,omitempty"`
+	// MergedHead is the repository's commit that the last passing attempt was
+	// merged with, MergedTree what the two made when that passed, MergedFails
+	// how often that commit has sent the work back (premerge.go).
+	MergedHead  string `json:"mergedHead,omitempty"`
+	MergedTree  string `json:"mergedTree,omitempty"`
+	MergedFails int    `json:"mergedFails,omitempty"`
 }
 
 // RunState is persisted to <filesDir>/<boardId>/runs/<cardId>/run.json.
@@ -987,9 +1000,12 @@ func RenderAttemptFeedback(att AttemptRecord, metric *MetricSpec, best *float64,
 	if att.LogTail != "" && att.Status != "kept" {
 		fmt.Fprintf(&b, "Verification log tail (%s):\n```\n%s\n```\n", att.LogPath, clipRunText(att.LogTail, 700))
 	}
+	if att.advice != "" {
+		fmt.Fprintf(&b, "\n%s\n", att.advice)
+	}
 	if nextIdea != "" {
 		fmt.Fprintf(&b, "\nNext queued idea to try now: %s\n", nextIdea)
-	} else {
+	} else if att.advice == "" {
 		b.WriteString("\nKeep going: form a new distinct hypothesis and continue iterating.\n")
 	}
 	if ledger != "" {

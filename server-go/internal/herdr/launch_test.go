@@ -262,7 +262,7 @@ func TestLaunchAgyHeldByTrustQuestion(t *testing.T) {
 	if !DialogShows(trust) || InputBoxShows(trust) {
 		t.Fatalf("DialogShows=%v InputBoxShows=%v", DialogShows(trust), InputBoxShows(trust))
 	}
-	for _, name := range []string{"startup-shell.txt", "startup-box.txt", "startup-ready.txt", "idle-list.txt"} {
+	for _, name := range []string{"startup-shell.txt", "startup-box.txt", "startup-ready.txt", "idle-list.txt", "idle-artifact.txt"} {
 		if DialogShows(agyStartScreen(t, name)) {
 			t.Errorf("%s reads as a dialog", name)
 		}

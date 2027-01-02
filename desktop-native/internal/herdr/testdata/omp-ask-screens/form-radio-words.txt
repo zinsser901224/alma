@@ -1,0 +1,30 @@
+──────────────────────────────────────────────
+
+
+ Fix the cart
+
+╭─ Ask · 2 of 3 answered ────────────────────╮
+│ Cart storage                             █ │
+│                                          █ │
+│ The cart loses its items when the browser█ │
+│ restarts. cart.ts keeps them in memory   █ │
+│ only, and two tabs can hold different    █ │
+│ carts at the same time.                  █ │
+│                                          █ │
+│ Where should the cart be kept so that it █ │
+│ survives a restart of the browser and of █ │
+│ the server?                              █ │
+│   ○ SQLite file - one file beside the    █ │
+│     app, no server to run, and backups   █ │
+│     are a copy of the file               │ │
+│   ○ Redis - shared between servers, needs│ │
+│     one more service to run and to watch │ │
+│   ○ Memory only                          │ │
+│ ❯ ◉ Other: Postgres, we run it already   │ │
+│            for the orders and it is      │ │
+│            backed up                     │ │
+╰────────────────────────────────────────────╯
+
+  ⎋ Working…                     Thanks, noted
+ ❓ 5s > ⬢ Mock > 🗑️ …op-service ▶─0.0%╎┃200K─
+╰─

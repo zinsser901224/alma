@@ -293,7 +293,7 @@ func AlertAsk(screen string) string {
 	if !hasOption(p, askLeaveRe) || !hasOption(p, askRefuseRe) {
 		var choices []string
 		for i, o := range p.options {
-			if !isFreeText(p, i) && !askOtherRe.MatchString(o.label) {
+			if !isFreeText(p, i) && !askOtherRe.MatchString(o.label) && o.label != ompAskMoreLabel {
 				choices = append(choices, askCut(askFlat(askBestRe.ReplaceAllString(o.label, "")), 30))
 			}
 		}

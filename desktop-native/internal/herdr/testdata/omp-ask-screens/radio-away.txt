@@ -1,0 +1,40 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Update Available
+ New version 19.9.2 is available. Run: omp update
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+ Fix the cart
+
+╭─ Ask ────────────────────────────────────────────────────────────────────────────────────────────╮
+│ The cart loses its items when the browser restarts.                                              │
+│                                                                                                  │
+│ Where should the cart be kept?                                                                   │
+│   ◉ SQLite file - one file, no server to run                                                     │
+│   ○ Redis - shared between servers                                                               │
+│   ○ Memory only - lost on restart                                                                │
+│   ○ Other: type your own                                                                         │
+│                                                                                                  │
+│   Submit                                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ Working…                                                                           Thanks, noted
+ ❓ 4s > ⬢ Mock > 🗑️ ux-omp/shop-service ▶─0.0%──────────────────────────────────╎─────┃───────200K─
+╰─                                           ↑ answer the questions above, or type here to skip them
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

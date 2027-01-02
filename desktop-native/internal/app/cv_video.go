@@ -75,8 +75,8 @@ func (a *App) cvVidSource(srv *apServer, u string) string {
 	if cl == nil {
 		return ""
 	}
-	resolved, local, errMsg := a.w5ImgRef(u)
-	if errMsg != "" || !local {
+	resolved, local, ok := a.w5ImgRef(u)
+	if !ok || !local {
 		return ""
 	}
 	return srv.fileURL(cl.ArtExternalBinaryURL(strings.TrimPrefix(resolved, "file://")))

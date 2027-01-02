@@ -1,0 +1,30 @@
+──────────────────────────────────────────────
+
+
+ Fix the cart
+
+╭─ Ask · 3 of 3 answered ────────────────────╮
+│ only, and two tabs can hold different    │ │
+│ carts at the same time.                  │ │
+│                                          │ │
+│ ✓ Where should the cart be kept so that  │ │
+│   it survives a restart of the browser   █ │
+│   and of the server?                     █ │
+│    SQLite file - one f…   Redis - shared…█ │
+│                                          █ │
+│ ✓ Which checks should run before each    █ │
+│   release?                               █ │
+│    ✓ Unit tests   Type check   End-to-en…█ │
+│                                          █ │
+│ ❯ Anything else to know?                 █ │
+│   │ keep it small                        █ │
+│   │                                      █ │
+│   │                                      █ │
+│   │                                      █ │
+│                                          █ │
+│   Submit                                 █ │
+╰────────────────────────────────────────────╯
+
+  ⎋ Working…                     Thanks, noted
+ ❓ 8s > ⬢ Mock > 🗑️ …op-service ▶─0.0%╎┃200K─
+╰─

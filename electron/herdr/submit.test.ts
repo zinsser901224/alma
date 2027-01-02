@@ -134,6 +134,41 @@ function agent(text: string, goesAfter: number) {
     return { io, enters: () => enters, reads: () => reads };
 }
 
+/** The end of a Codex 0.180 screen: its box between two rules, its footer right under it. */
+const ruled = (held: string, over = '') => {
+    const rule = '─'.repeat(100);
+    return `• Working (5s • esc to interrupt)\n\n${over}${rule}\n› ${held}\n${rule}\n  GPT-6 Sol default fast · /w · first task\n  ← for agents · ? for shortcuts\n`;
+};
+
+describe('a Codex at work (alma-releases#1168)', () => {
+    it('reads its box between the rules, not the footer under it', () => {
+        expect(composerHolds(ruled('Ask Codex to do anything'), 'first task')).toBe(false);
+        expect(composerHolds(ruled('Ask Codex to do anything'), 'Codex')).toBe(false);
+        expect(composerHolds(ruled('second task'), 'second task')).toBe(true);
+    });
+
+    it('presses Enter when its box keeps the message, drawn a moment late', async () => {
+        let enters = 0;
+        let n = 0;
+        const screens = ['', ruled('Ask Codex to do anything'), ruled('second task')];
+        const io = {
+            busy: true,
+            read: async () => (enters ? ruled('Ask Codex to do anything') : screens[Math.min(n++, 2)]),
+            enter: async () => {
+                enters++;
+            },
+            sleep: async () => {},
+        };
+        expect(await ensureSubmitted(io, 'second task', 1_500)).toBe(true);
+        expect(enters).toBe(1);
+        n = 1;
+        enters = 0;
+        screens[2] = screens[1];
+        expect(await ensureSubmitted(io, 'second task', 1_500)).toBe(false);
+        expect(enters).toBe(0);
+    });
+});
+
 describe('ensureSubmitted', () => {
     it('leaves a message that went alone', async () => {
         const a = agent('fix the build', 0);

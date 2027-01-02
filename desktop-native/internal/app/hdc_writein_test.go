@@ -103,7 +103,7 @@ func TestHdcWriteInWaitsForItsField(t *testing.T) {
 			if ps.prompt.editing != "3" || ps.prompt.draft != "" {
 				t.Errorf("a pick of the row opens an empty field: editing %q, draft %q", ps.prompt.editing, ps.prompt.draft)
 			}
-			a.hdcPromptType(ps, "teal 2", 2, p)
+			a.hdcPromptType(ps, "teal 2", 2, p, false)
 			ui.Unlock()
 
 			told := func() bool {

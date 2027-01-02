@@ -170,6 +170,9 @@ type hdsState struct {
 	// newTabAsked is the computer and workspace the open New Tab menu last
 	// asked installed agents for.
 	newTabAsked string
+	// newTabHost is the computer that menu was turned to, in All computers;
+	// "" is the pen's own (hds_newtab_host.go).
+	newTabHost string
 	// nc is ⌘N's agent picker (hdnc_picker.go).
 	nc                             hdncState
 	hdm                            hdmState // Add / Manage computers (hdm_dialogs.go)
@@ -292,6 +295,8 @@ type hdsState struct {
 	renameText, renameErr  string
 	renameBusy             bool
 	renameSelected         bool // the name was selected on open (origin's input.select())
+	renameSeeded           bool // the field has the name the tab shows
+	renameWas              string
 	newWs                  bool
 	newWsPres              presence
 	newWsFolder, newWsName string
@@ -299,6 +304,7 @@ type hdsState struct {
 	newWsBusy              bool
 	newWsErr               string
 	newWsStore             *herdr.Store
+	newWsHost              string      // the computer newWsStore is of
 	newWsMachine           string      // the ssh computer it is made on; "" for the store's
 	ssh                    hdsMachines // hds_machines.go
 	newWsDirs              []string    // more folders (hds_folders.go)
@@ -734,7 +740,7 @@ func (a *App) hdsShortcuts(c *ui.Context) {
 		case !cmdShiftA:
 		case hdsOnScreen(route), route == ibxRoute:
 			r.navigate(r.hdsSidePath(true))
-		case r.hdsHasOtherComputer():
+		case r.hdsDesktopTab():
 			r.navigate(r.hdsScreenPath())
 		}
 		return

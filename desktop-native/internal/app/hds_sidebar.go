@@ -467,13 +467,24 @@ func hdsPopSep(c *ui.Context, p *theme.Palette) {
 
 func (a *App) hdsNewTabMenu(c *ui.Context, p *theme.Palette, anchor ui.Element, sel hdsSel, end bool) {
 	s := &a.hds
+	w := float32(195)
+	if a.hdsAllHostsOn(sel) { // it names the computer too (hds_newtab_host.go)
+		w = 230
+		if on := a.hdsOnHost(sel, s.newTabHost); on.Store != nil && on.State.HerdrOnline {
+			sel = on
+		}
+	}
 	snap := sel.State.Snapshot
-	hdsPopover(c, p, anchor, &s.newTabMenu, &s.newTabPres, 195, end, func() {
+	hdsPopover(c, p, anchor, &s.newTabMenu, &s.newTabPres, w, end, func() {
 		if len(snap.Workspaces) == 0 {
+			if name := a.hdsNewIn(sel, nil); name != "" {
+				hdsNewTabHead(c, p, hdsWsLook{}, name, "")
+			}
 			if hdsPopItem(c, p, "newws", hdsIPlus, i18n.T("herdr.newWorkspace.menu", "New workspace…"), p.Foreground, false).Clicked() && s.newTabMenu {
 				s.newTabMenu = false
 				a.hdsOpenNewWorkspace(sel)
 			}
+			a.hdsNewTabHosts(c, p, sel)
 			return
 		}
 		ws := *a.hdsNewTabWs(sel)
@@ -488,7 +499,11 @@ func (a *App) hdsNewTabMenu(c *ui.Context, p *theme.Palette, anchor ui.Element, 
 			s.newTabAsked = key
 			sel.Store.RefreshAgentsIn(ws.ID)
 		}
-		hdsNewTabHead(c, p, a.hdsWsLookOf(sel, ws.ID), hdsWsTitle(snap, sel.Host, &ws))
+		on := ""
+		if a.hdsAllHostsOn(sel) {
+			on = hdsHostName(sel.Host)
+		}
+		hdsNewTabHead(c, p, a.hdsWsLookOf(sel, ws.ID), hdsWsTitle(snap, sel.Host, &ws), on)
 		// A plain shell first: a tab needn't start an agent.
 		defKind, hasDef := a.hdsDefaultAgent()
 		kinds := append([]herdr.AgentKindInfo{{Kind: "", Title: i18n.T("herdr.newTab.terminal", "Terminal")}}, herdr.InstalledKinds(sel.State.Installed)...)
@@ -566,6 +581,7 @@ func (a *App) hdsNewTabMenu(c *ui.Context, p *theme.Palette, anchor ui.Element, 
 			s.newTabMenu = false
 			a.hdsOpenNewWorkspace(sel)
 		}
+		a.hdsNewTabHosts(c, p, sel)
 	})
 }
 
@@ -1095,13 +1111,10 @@ func (a *App) hdsWorkspaceBar(c *ui.Context, p *theme.Palette, sel hdsSel, selec
 	s := &a.hds
 	snap := sel.State.Snapshot
 	nowMs := c.Now().UnixMilli()
-	var laterMap map[string]int64
-	if sel.Host != nil {
-		laterMap = a.hdsLaterTabs(sel.Host.ID)
-	}
+	away := a.hdsPutAway(sel, nowMs)
 	waiting := map[string]bool{}
 	for _, pn := range snap.Panes {
-		if pn.Agent != "" && pn.AgentStatus == herdr.StatusBlocked && !pn.IsSnoozed(nowMs) && laterMap[pn.TabID] <= nowMs {
+		if pn.Agent != "" && pn.AgentStatus == herdr.StatusBlocked && !pn.IsSnoozed(nowMs) && !away(pn.TabID) {
 			if w := snap.SpaceOf(pn.WorkspaceID); w != nil {
 				waiting[w.ID] = true
 			}
@@ -1941,7 +1954,7 @@ func (a *App) hdsRowFoldable(c *ui.Context, p *theme.Palette, sel hdsSel, cv her
 		case status == herdr.StatusBlocked, status == herdr.StatusWorking, status == herdr.StatusDone:
 			acc = string(status)
 		}
-		if (acc == "later" || isDone && acc == "time") && hov && !inSplit && s.drag == nil && sel.Host != nil {
+		if (acc == "later" || isDone && (acc == "time" || acc == string(herdr.StatusBlocked))) && hov && !inSplit && s.drag == nil && sel.Host != nil {
 			dimEl(line(ui.Row(c.Key("lt-acts")).Shrink(0).AlignItems(ui.Center).Justify(ui.End).MinWidth(accW))).Children(func() {
 				lbl := i18n.T("herdr.later.backToList", "Back to list")
 				ub := ui.ButtonBase(c.Key("lt-back")).Size(22, 22).Radius(radiusMd).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Label(lbl).Tooltip(lbl)

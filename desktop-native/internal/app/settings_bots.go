@@ -15,6 +15,8 @@ import (
 func init() { settingsPages["bots"] = (*App).settingsBots }
 
 type botsSettingsState struct {
+	roomAsk botRoomAsk // a room's rename and delete (bots_room_menu.go)
+
 	stale bool
 	busy  bool
 	msg   string
@@ -224,6 +226,7 @@ func (a *App) settingsBots(c *ui.Context, p *theme.Palette) {
 	if st.mem != nil {
 		a.botsMemoryNoteDialog(c, p, st.mem)
 	}
+	a.botRoomDialogs(c, p, "set-room", &st.roomAsk)
 	a.botsTell(st)
 	a.dataSToaster(c, p)
 }
@@ -736,25 +739,6 @@ func (a *App) botsCreateRoom(st *botsSettingsState) {
 	}()
 }
 
-func (a *App) botsDeleteRoom(st *botsSettingsState, threadID string) {
-	if a.client == nil {
-		return
-	}
-	st.busy, st.err, st.msg = true, "", ""
-	go func() {
-		err := a.client.DeleteRoom(a.ctx, threadID, false)
-		a.update(func() {
-			st.busy = false
-			if err != nil {
-				st.err = d6ErrText(err)
-				return
-			}
-			st.msg = i18n.T("settings.bots.msgDeletedRoom", "Deleted room")
-			a.botsChanged()
-		})
-	}()
-}
-
 func botTemplateLabel(t api.BotTemplate) string {
 	return i18n.T("settings.bots.templates."+t.ID, t.Name)
 }
@@ -1249,8 +1233,11 @@ func (a *App) botsRoomsSection(c *ui.Context, p *theme.Palette, st *botsSettings
 				if sItemAct(c.Key("open"), p, siPeopleMessageCircle, T("settings.bots.open", "Open"), op) {
 					a.d6OpenThread(r.ThreadID)
 				}
+				if sItemAct(c.Key("rename"), p, luPencil, T("bots.room.rename", "Rename room"), op) {
+					st.roomAsk.askRename(&r)
+				}
 				if sItemDel(c.Key("del"), p, luTrash2, T("settings.bots.delete", "Delete"), op) && !st.busy {
-					a.botsDeleteRoom(st, r.ThreadID)
+					st.roomAsk.askDelete(&r)
 				}
 			}})
 		}

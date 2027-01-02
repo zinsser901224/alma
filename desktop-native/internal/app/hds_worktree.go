@@ -786,6 +786,9 @@ func (a *App) hdsLazyHeader(c *ui.Context, p *theme.Palette, sel hdsSel, cr *hds
 			ui.Text(c, pane.ConversationTitle()).FontSize(13).LineHeight(16.25 / 13).FontWeight(500).TextColor(p.Foreground).
 				SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 		})
+		if a.hdsAllHostsOn(sel) { // which of them it starts on (hds_newtab_host.go)
+			hdsNewOnName(c, p, hdsHostName(sel.Host), textXs, 160)
+		}
 		if cr.worktree {
 			tag := strings.TrimSpace(cr.ws.Worktree.Base)
 			if tag == "" {
@@ -960,11 +963,14 @@ func (a *App) hdsLazyComposer(c *ui.Context, p *theme.Palette, sel hdsSel, cr *h
 		matches = herdr.MatchSlashCommands(herdr.MergeSlashCommands(builtins, d.own), query)
 	}
 	mSigil := herdr.MentionSigil(agent)
-	mQuery, mAt, mAsked := "", 0, false
-	if !asked && mSigil != "" {
-		mQuery, mAt, mAsked = herdr.MentionQueryOf(mSigil, d.text)
+	var at hdcAt
+	if !asked && backend != nil && cr.cwd != "" {
+		b, cwd, machine := backend, cr.cwd, cr.ws.Machine
+		at = a.hdcAtCaret(d, agent, func(ctx context.Context, q string) []herdr.SlashCommand {
+			return b.FilesMatching(ctx, "", cwd, machine, q)
+		})
 	}
-	if backend != nil && mSigil != "" && (d.mentionsFor != ownKey || (mAsked && time.Since(d.mentionsAt) >= time.Minute)) {
+	if backend != nil && mSigil != "" && (d.mentionsFor != ownKey || (at.sigil == mSigil && time.Since(d.mentionsAt) >= time.Minute)) {
 		d.mentionsFor, d.mentionsAt = ownKey, time.Now()
 		b, cwd := backend, cr.cwd
 		go func() {
@@ -979,8 +985,8 @@ func (a *App) hdsLazyComposer(c *ui.Context, p *theme.Palette, sel hdsSel, cr *h
 		}()
 	}
 	sigil := "/"
-	if mAsked {
-		sigil, matches = mSigil, herdr.MatchMentions(mSigil, d.mentions, mQuery)
+	if at.sigil != "" {
+		sigil, matches = at.sigil, at.matches
 	}
 	if d.closed && d.closedAt != d.text {
 		d.closed = false
@@ -990,11 +996,11 @@ func (a *App) hdsLazyComposer(c *ui.Context, p *theme.Palette, sel hdsSel, cr *h
 		d.sel = 0
 	}
 	pick := func(cmd herdr.SlashCommand) {
-		if mAsked {
-			d.text = d.text[:mAt] + herdr.MentionText(mSigil, cmd.Name) + " "
-		} else {
-			d.text = "/" + cmd.Name + " "
+		if at.sigil != "" {
+			d.take(at, cmd)
+			return
 		}
+		d.text = "/" + cmd.Name + " "
 		d.caret, d.focus = utf8.RuneCountInString(d.text), true
 	}
 
@@ -1111,6 +1117,7 @@ func (a *App) hdsLazyComposer(c *ui.Context, p *theme.Palette, sel hdsSel, cr *h
 			if cr.typing = ta.Focused(); cr.typing {
 				_, cr.caret = ta.TextSelection()
 			}
+			d.noteCaret(c, ta)
 			d.hdcMarks(c, ta, p, builtins, mSigil) // cmp_marks.go
 			a.cmpExpandHeight(c, ta, exp, 44, false)
 			taBox.Children(func() { a.cmpExpandButton(c, p, taBox, card, ta, exp, 6.5) })

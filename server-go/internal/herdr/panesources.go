@@ -111,6 +111,9 @@ type titledSessions struct {
 	matches func(paneTitle, sessionTitle string) bool
 	in      func(cwd string) []herdrtranscript.OpencodeSessionCandidate
 	named   func(paneTitle string) []herdrtranscript.OpencodeSessionCandidate
+	// fresh is the whole title while nothing was said yet ("": it can't be
+	// told): a session is in the title by its name.
+	fresh string
 
 	mu     sync.Mutex
 	claims map[string]opencodeClaim
@@ -201,6 +204,7 @@ func NewPaneSources(o PaneSourcesOptions) *PaneSources {
 		prefix:  "DIM | ",
 		starts:  herdrtranscript.NewOpencodeTabStarts(born, 15_000, 2_000, "dim"),
 		matches: herdrtranscript.DimTitleMatches,
+		fresh:   dimFreshTitle,
 		in: func(cwd string) []herdrtranscript.OpencodeSessionCandidate {
 			return herdrtranscript.DimSessionsFor(cwd, 0, dimDb())
 		},
@@ -269,6 +273,7 @@ func NewPaneSources(o PaneSourcesOptions) *PaneSources {
 		PaneAccountError:  s.Readers.PaneAccountError,
 		StaleBlocked:      s.Readers.StaleBlocked,
 		AsleepScreen:      s.Readers.AsleepScreen,
+		QuitScreen:        s.Readers.QuitScreen,
 		ObserveUsageLimit: o.ObserveUsageLimit,
 		ScheduledResume:   o.ScheduledResume,
 		PermissionMode:    o.PermissionMode,
@@ -407,6 +412,13 @@ func (s *PaneSources) resolveTitled(k *titledSessions, paneID, cwd, title string
 	prevExists := prev.away || len(cands) == 0 || slices.ContainsFunc(cands, func(c herdrtranscript.OpencodeSessionCandidate) bool {
 		return c.ID == prev.sessionID
 	})
+
+	// A conversation not begun, in a new window or after /new: the folder's
+	// newest session is an earlier one, and stays what it is.
+	if k.fresh != "" && strings.TrimSpace(title) == k.fresh {
+		delete(k.claims, paneID)
+		return ""
+	}
 
 	// 1. Disambiguate by the terminal's title (`OC | <title>`): a session
 	//    of this folder, else of any other (`opencode -s`, /open and the

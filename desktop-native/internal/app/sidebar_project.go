@@ -1087,6 +1087,15 @@ func (a *App) sbProjFlatten() (revealing bool) {
 		}
 		items[i].last = next == sbPKHeader || next == sbPKIdleFold || next == sbPKAdd
 	}
+	a.sbNestLink(len(items), func(i int) (sbNestRow, bool) {
+		switch it := &items[i]; it.kind {
+		case sbPKRow:
+			return sbNestRow{id: a.sbRowID(lgFlatThread, it.ti), depth: &it.nest.depth, leaf: it.nest.isLgLeaf, cut: !it.inTG && i > 0 && items[i-1].inTG, line: &it.nest.line}, true
+		case sbPKLgRow:
+			return it.lgRow.nestRow(), true
+		}
+		return sbNestRow{}, false
+	})
 	s.proj.groups = groups
 	s.projItems = items
 	return revealing
@@ -1126,12 +1135,13 @@ func (a *App) sbNewThreadIn(wsID string) {
 	if c == nil {
 		return
 	}
+	level := a.newChatLevel(a.pickModelFor("")) // new_chat_level.go
 	go func() {
 		body := map[string]any{"title": api.NewThreadTitle}
 		if wsID != "" {
 			body["workspaceId"] = wsID
 		}
-		t, err := c.CreateThread(a.ctx, body)
+		t, err := createChatAt(a.ctx, c, level, body)
 		a.update(func() {
 			if err != nil {
 				a.showError(i18n.T("errors.createChat", "Couldn't create chat: {{error}}", "error", err.Error()))
@@ -1689,16 +1699,14 @@ func (a *App) sbProjItemView(c *ui.Context, p *theme.Palette, it *sbProjItem) {
 		box.Children(func() {
 			sbNavSubRule(c, p, it)
 			rowGap := w3Num(6, 4.875)
-			ind := leadNestIndent(it.lgRow.depth, rowGap)
+			at := sbNestAt{line: it.lgRow.line, depth: it.lgRow.depth, gap: rowGap}
 			switch it.lgRow.kind {
 			case lgFlatCmd:
-				a.lgCmdRow(c, p, it.lgRow.tree, ind)
+				a.lgCmdRow(c, p, it.lgRow.tree, leadNestIndent(it.lgRow.depth, rowGap))
 			case lgFlatAgent:
-				a.lgAgentRow(c, p, it.lgRow.agent, ind)
+				a.lgAgentRow(c, p, it.lgRow.agent, at)
 			case lgFlatHerdr:
-				ind = lgLeafIndent(it.lgRow.leaf.baseDepth, it.lgRow.leaf.sessDepth, rowGap)
-				guideX := lgLeafGuideX(it.lgRow.leaf.baseDepth, rowGap)
-				a.lgHerdrSessionRow(c, p, it.lgRow.session, ind, guideX, it.lgRow.leaf.last)
+				a.lgHerdrSessionRow(c, p, it.lgRow.session, at, it.lgRow.leaf)
 			}
 		})
 	case sbPKRow:
@@ -1719,7 +1727,7 @@ func (a *App) sbProjItemView(c *ui.Context, p *theme.Palette, it *sbProjItem) {
 		box.Children(func() {
 			sbNavSubRule(c, p, it)
 			if it.nest.isLgLeaf && !it.inTG {
-				lgLeafGuidePad(c, p, leftPad+lgLeafGuideX(it.nest.lgLeaf.baseDepth, w3Num(6, 4.875)), sbLastGap(it), it.nest.lgLeaf.last)
+				sbLeafGuide(c, p, sbNestAt{line: it.nest.line, left: leftPad, gap: w3Num(6, 4.875)}, it.nest.lgLeaf, sbLastGap(it))
 			}
 			renderInner := func() {
 				switch g := a.sbGhostAt(it.ti); {
@@ -2130,6 +2138,7 @@ func (a *App) sbProjRow(c *ui.Context, p *theme.Palette, it *sbProjItem, t *api.
 		fg = p.Foreground
 	}
 	fg = w3SideRow(c, row, active, fg) // w3_retro.go
+	pageP := p                         // the lines' (sb_nest_line.go)
 	if active && w3On() {
 		p = w3SelPalette(p, fg)
 	}
@@ -2140,7 +2149,14 @@ func (a *App) sbProjRow(c *ui.Context, p *theme.Palette, it *sbProjItem, t *api.
 	split := !a.sbBusy(id) && a.sbInSplit(id)
 	row.Children(func() {
 		if !it.nest.isLgLeaf && it.nest.depth > 0 {
-			leadNestConnector(c, p, w3Num(mgNavSubH, 43.9))
+			h := x.projRowH(it.sub != "")
+			mid, edge := float32(mgNavSubH)/2, float32(0)
+			if w3On() {
+				if mid, edge = 1+5.2+16.25/2, 1; h <= 43.9 { // a lone title stands in the middle
+					mid = h / 2
+				}
+			}
+			sbNestLines(c, pageP, it.nest.line, it.nest.depth, leadNestIndent(it.nest.depth, rowGap), rowGap, float32(math.Round(float64(h+w3Num(1, 3.25))))-h, mid, edge)
 		}
 		col := ui.Column(c).Grow(1).MinWidth(0)
 		over := false

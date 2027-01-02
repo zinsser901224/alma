@@ -71,7 +71,7 @@ struct InboxListPage: View {
         .refreshable { await inbox.refresh() }
         .background { fill.ignoresSafeArea() }
         .overlay(alignment: .bottom) { InboxToast().padding(.bottom, 8) }
-        .headerInPage(headerInPage) { header }
+        .headerInPage(headerInPage, page: fill) { header }
         .navigationTitle("Inbox")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(onBack != nil)

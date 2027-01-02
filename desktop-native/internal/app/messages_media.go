@@ -82,23 +82,14 @@ func msgFetchImage(ctx context.Context, client *api.Client, u, ws string) ([]byt
 			if p, err := url.PathUnescape(path); err == nil {
 				path = p
 			}
-		}
-		if client != nil && (client.Remote || webBuild) { // the chat's computer reads it (rc_files.go)
-			if !rcIsAbs(path) {
-				if ws == "" {
-					return nil, os.ErrNotExist
-				}
-				path = rcJoin(ws, path)
+		} else if plain := msgPathPlain(path); plain != "" {
+			b, err := msgReadImageFile(ctx, client, path, ws)
+			if !msgPicMissing(err) {
+				return b, err
 			}
-			return client.ArtFetchBytes(ctx, rcAbsURL(client, path), 64<<20)
+			path = plain
 		}
-		if !filepath.IsAbs(path) && !(len(path) > 2 && path[1] == ':') {
-			if ws == "" {
-				return nil, os.ErrNotExist
-			}
-			path = filepath.Join(ws, filepath.FromSlash(path))
-		}
-		return os.ReadFile(path)
+		return msgReadImageFile(ctx, client, path, ws)
 	}
 	if client == nil {
 		return nil, os.ErrNotExist
@@ -106,7 +97,31 @@ func msgFetchImage(ctx context.Context, client *api.Client, u, ws string) ([]byt
 	if strings.HasPrefix(u, "/") {
 		u = client.Base + u
 	}
+	if client.Remote {
+		return client.ArtFetchBytesWithin(ctx, u, 64<<20, msgPicPatience)
+	}
 	return client.ArtFetchBytes(ctx, u, 64<<20)
+}
+
+// msgReadImageFile reads a picture that is a file: on this disk, or on the
+// computer client talks to.
+func msgReadImageFile(ctx context.Context, client *api.Client, path, ws string) ([]byte, error) {
+	if client != nil && (client.Remote || webBuild) { // the chat's computer reads it (rc_files.go)
+		if !rcIsAbs(path) {
+			if ws == "" {
+				return nil, os.ErrNotExist
+			}
+			path = rcJoin(ws, strings.TrimPrefix(path, "./"))
+		}
+		return client.ArtFetchBytesWithin(ctx, rcAbsURL(client, path), 64<<20, msgPicPatience)
+	}
+	if !filepath.IsAbs(path) && !(len(path) > 2 && path[1] == ':') {
+		if ws == "" {
+			return nil, os.ErrNotExist
+		}
+		path = filepath.Join(ws, filepath.FromSlash(path))
+	}
+	return os.ReadFile(path)
 }
 
 func msgKeepPic(m *msgMedia, cur string) func(string) bool {
@@ -117,6 +132,11 @@ func msgKeepPic(m *msgMedia, cur string) func(string) bool {
 		if m.lb.img.lb.open {
 			for _, li := range m.lb.img.lb.imgs {
 				if li.url == k {
+					return true
+				}
+			}
+			for _, pic := range m.lb.img.pics { // kept under its whole path (msgPicKey)
+				if pic != nil && pic == m.pics[k] {
 					return true
 				}
 			}
@@ -155,7 +175,11 @@ func (a *App) msgTrimIdlePics() {
 func (a *App) msgPic(u string) *cvTeamPic {
 	m := &a.msgState().media
 	frame := a.picFrame.Load()
-	if pic := m.pics[u]; pic != nil {
+	key, waits := a.msgPicKey(u)
+	if waits {
+		return &cvTeamPic{loading: true}
+	}
+	if pic := m.pics[key]; pic != nil {
 		picCacheTouchAt(pic, frame)
 		return pic
 	}
@@ -164,8 +188,8 @@ func (a *App) msgPic(u string) *cvTeamPic {
 	}
 	pic := &cvTeamPic{loading: true}
 	picCacheTouchAt(pic, frame)
-	m.pics[u] = pic
-	if picCacheTrimAt(m.pics, msgKeepPic(m, u), frame, picCacheMaxEntries, picCacheMaxBytes) {
+	m.pics[key] = pic
+	if picCacheTrimAt(m.pics, msgKeepPic(m, key), frame, picCacheMaxEntries, picCacheMaxBytes) {
 		m.picsOver = true
 	}
 	ws := ""
@@ -178,17 +202,17 @@ func (a *App) msgPic(u string) *cvTeamPic {
 		b, src, err, canceled := picFetchAndDecode(
 			ctx,
 			holdForFetch,
-			func() ([]byte, error) { return msgFetchImage(ctx, client, u, ws) },
+			func() ([]byte, error) { return msgFetchImageAgain(ctx, client, u, ws) },
 			msgDecodeSafe, // a panic here, off the UI thread, would quit the app
 		)
 		a.update(func() {
 			pic.loading = false
 			defer a.z5PicDone(u, pic) // z5_picwait.go
-			if m.pics[u] != pic {
+			if m.pics[key] != pic {
 				return
 			}
 			if canceled {
-				delete(m.pics, u)
+				delete(m.pics, key)
 				return
 			}
 			if err != nil {
@@ -199,8 +223,8 @@ func (a *App) msgPic(u string) *cvTeamPic {
 			now := a.picFrame.Load()
 			pic.doneFrame = max(now, 1)
 			picCacheTouch(pic)
-			m.picsOver = picCacheTrimAt(m.pics, msgKeepPic(m, u), now, picCacheMaxEntries, picCacheMaxBytes)
-			if picIsLargeBitmap(src) && m.pics[u] == pic {
+			m.picsOver = picCacheTrimAt(m.pics, msgKeepPic(m, key), now, picCacheMaxEntries, picCacheMaxBytes)
+			if picIsLargeBitmap(src) && m.pics[key] == pic {
 				m.picsPendingRelease = true
 			}
 		})
@@ -247,9 +271,7 @@ func (a *App) msgImageFit(c *ui.Context, p *theme.Palette, ts *threadState, u, f
 	pic := a.msgPic(u)
 	switch {
 	case pic.failed:
-		ui.Row(c).Padding(3.25, 6.5).Radius(radiusMd).Background(p.Destructive.Alpha(.1)).Children(func() {
-			ui.Text(c, i18n.T("errors.mediaFailed", "Failed to load: {{url}}", "url", u)).FontSize(textSm).LineHeight(lhSm).TextColor(p.Destructive).MaxLines(1)
-		})
+		a.msgPicFailed(c, p, u, msgImageName(u, filename)) // msg_pic_again.go
 		return pic
 	case pic.src == nil:
 		ui.Box(c).Size(200, 150).Radius(radiusMd).Background(p.Muted).Label("Loading image...")

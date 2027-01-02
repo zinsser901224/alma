@@ -415,16 +415,38 @@ func (t *PaneTranscripts) remoteFor(paneID, address string, s paneAgentSession) 
 		}
 		return PaneTranscript{Code: "transcript_not_found"}
 	}
-	format := herdrtranscript.Claude
+	return PaneTranscript{Path: known.file, Format: s.remoteFormat(), SessionID: s.value}
+}
+
+// remoteFormat is how a remoteKind's transcript is written.
+func (s paneAgentSession) remoteFormat() string {
 	switch {
 	case s.agent == "codex":
-		format = herdrtranscript.Codex
+		return herdrtranscript.Codex
 	case s.agent == "agy":
-		format = "agy"
+		return herdrtranscript.Agy
 	case s.agent == "grok":
-		format = herdrtranscript.Grok
+		return herdrtranscript.Grok
 	case herdrtranscript.IsPiAgent(s.agent):
-		format = herdrtranscript.Pi
+		return herdrtranscript.Pi
 	}
-	return PaneTranscript{Path: known.file, Format: format, SessionID: s.value}
+	return herdrtranscript.Claude
+}
+
+// ForMachineSession is ForSession for a session on another machine, read
+// through its copy here, and that machine's home ("" unknown).
+func (t *PaneTranscripts) ForMachineSession(machine, agent, session string) (found PaneTranscript, home string) {
+	s := paneAgentSession{agent: agent, kind: "id", value: session}
+	if session == "" {
+		return PaneTranscript{Code: "no_agent_session"}, ""
+	}
+	if !s.remoteKind() || t.o.RemoteTranscript == nil || filepath.IsAbs(session) {
+		return PaneTranscript{Code: "transcript_not_found"}, ""
+	}
+	// No terminal of it: only the machine in the address counts.
+	file, home, err := t.o.RemoteTranscript(machine+"/-", agent, session)
+	if err != nil {
+		return PaneTranscript{Code: remoteCode(err)}, ""
+	}
+	return PaneTranscript{Path: file, Format: s.remoteFormat(), SessionID: session}, home
 }

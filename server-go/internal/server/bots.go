@@ -111,6 +111,7 @@ func (s *Server) initBots(ths *threadshttp.Service, gen *toolgen.Service) {
 		if cur := s.Personal.Current(); cur != nil {
 			cur.OnRunFinished = onFinished
 		}
+		s.Personal.OnMainSet = s.mainSetForBots
 	}
 
 	bots.Register(s.Registry, bots.RoutesDeps{
@@ -130,6 +131,7 @@ func (s *Server) initBots(ths *threadshttp.Service, gen *toolgen.Service) {
 		MainThreadID:  s.mainThreadForBots,
 		NewDMThread:   s.newBotChat,
 		PastDMThreads: s.pastBotChats,
+		OpenChat:      s.openBotChat,
 		ConsultBot: func(ctx context.Context, target *bots.BotProfile, question, callerLabel string) (string, error) {
 			return s.consultBot(ctx, gen, target, question, callerLabel)
 		},
@@ -207,6 +209,22 @@ func (s *Server) mainThreadForBots(ctx context.Context) string {
 		return ""
 	}
 	return s.Personal.MainThreadID(ctx)
+}
+
+// mainSetForBots moves Alma's bot to the conversation just made her main
+// one, and says so: clients offer /new by the bot's chat they have in hand,
+// and kept the one before until they read the bots again.
+func (s *Server) mainSetForBots(ctx context.Context, threadID string) {
+	if s.Bots == nil || s.Bots.Registry == nil || threadID == "" {
+		return
+	}
+	bot, err := s.Bots.Registry.GetDefaultBot(ctx)
+	if err == nil && bot != nil {
+		_, err = s.Bots.Registry.UpdateBot(ctx, bot.ID, bots.UpdateBotInput{DmThreadID: &threadID})
+	}
+	if err != nil {
+		log.Printf("[Bots] Alma's bot stays with the chat before %s: %v", threadID, err)
+	}
 }
 
 // attachPersonalBotsHook wires personal.Agent.OnRunFinished to cascade Bot Room

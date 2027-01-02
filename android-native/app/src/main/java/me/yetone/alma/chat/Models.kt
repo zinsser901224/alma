@@ -221,6 +221,20 @@ data class Workspace(
         }
 
     companion object {
+        /** A folder on another of Herdr's machines (`hc machine`), which the
+         *  computer runs git in: no row of its own, the id names both
+         *  (server-go/internal/workspaces/machinegit.go). */
+        fun onMachine(machine: String, folder: String): Workspace = Workspace(
+            id = "machine~" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("$machine\u0000$folder".toByteArray()),
+            name = folder.split('/').lastOrNull { it.isNotEmpty() } ?: folder,
+            path = folder,
+            isTemporary = false,
+            isSession = false,
+            isWorktree = false,
+            parentWorkspaceId = null,
+            threadCount = 0,
+        )
+
         fun from(json: JsonValue?): Workspace? {
             val id = json?.get("id")?.string ?: return null
             return Workspace(
@@ -527,6 +541,14 @@ data class ChatMessage(
                 parts.all { it.kind == PartKind.StepStart || (it.kind == PartKind.Text && it.text.isBlank()) } &&
                     endResources.isEmpty() && metadata.voice == null && metadata.raw["personal"] == null && metadata.reactions.isEmpty()
         }
+
+    /** A failure ended this reply and the person didn't: what it says may be
+     *  half of it, or nothing but its steps. A `genfail-` row is the error
+     *  itself, so it needs no second word. Same rule as the desktop's
+     *  msgWasCut (msg_interrupted.go). */
+    val wasCut: Boolean
+        get() = role == MessageRole.Assistant && metadata.turnEndReason == "error" &&
+            metadata.raw["stopped"]?.bool != true && !id.startsWith("genfail-")
 
     fun reindexParts() = copy(parts = parts.mapIndexed { i, p -> p.copy(index = i) })
 

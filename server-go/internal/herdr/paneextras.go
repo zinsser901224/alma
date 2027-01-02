@@ -72,6 +72,9 @@ type PaneExtras struct {
 	// AsleepScreen is PaneReaders.AsleepScreen: whether the pane's screen
 	// ends at Alma's sleep notice.
 	AsleepScreen func(paneID string) (info *DisconnectedInfo, asleep, known bool)
+	// QuitScreen is PaneReaders.QuitScreen: whether the screen still ends
+	// where the agent of that session quit.
+	QuitScreen func(paneID, session string) bool
 	// StaleBlocked reports when a "blocked" pane's screen is a bare shell prompt.
 	StaleBlocked func(paneID string, p *jsonx.Object) bool
 	// ObserveUsageLimit auto-arms a scheduled resume when a pane hits a usage limit.
@@ -123,6 +126,9 @@ func (x *PaneExtras) Extras(id string, raw *jsonx.Object) *jsonx.Object {
 		if !known && x.PaneHealth != nil {
 			x.PaneHealth(id, raw) // reads the screen
 			_, asleep, known = x.AsleepScreen(id)
+		}
+		if known && !asleep && x.QuitScreen != nil {
+			asleep = x.QuitScreen(id, sessionKey(sleep.Get(id)))
 		}
 		if asleep || !known {
 			if ov := sleep.AsleepOverlay(id); ov != nil {

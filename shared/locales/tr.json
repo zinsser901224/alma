@@ -14,6 +14,8 @@
     "quit": "Alma'ı Kapat"
   },
   "personal": {
+    "topicMoved": "Yeni konu, yeni sohbet",
+    "topicBack": "Önceki sohbet",
     "notice": {
       "approved": "Onaylandı. Çalışmaya devam ediliyor.",
       "denied": "Reddedildi.",
@@ -213,6 +215,7 @@
       "loopMeta": "Her {{mins}} dakikada bir · {{count}}. çalıştırma"
     },
     "linkMenu": {
+      "unknownAlma": "Bu bağlantı Alma'da bir yere gitmiyor",
       "open": "Linki Aç",
       "openInApp": "Dahili Tarayıcıda Aç",
       "openExternal": "Sistem Tarayıcıda Aç",
@@ -222,6 +225,11 @@
     "sendAfterUpload": "Yükleme bittiğinde Gönder",
     "uploadFailedRetry": "Yükleme başarısız · Tekrar",
     "retryUpload": "Yüklemeyi Tekrar Dene",
+    "attachFailedToast": "{{name}} eklenemedi. Lütfen tekrar deneyin.",
+    "attachTooLarge": "{{name}}, {{size}} sınırını aşıyor.",
+    "attachUpdateOther": "{{name}} 50 MB'den büyük. Daha büyük dosyalar göndermek için {{host}} üzerindeki Alma'yı güncelleyin.",
+    "theOtherComputer": "diğer bilgisayar",
+    "pasteImageUnreadable": "Panodaki resim okunamadı. Dosya olarak kaydedip ekleyin.",
     "uploadFailedToast": "{{name}} yüklenemedi. Tekrar denemek için tıklayın.",
     "uploadFailedBlocks": "Görsel yüklenemedi. Tekrar dene veya sil, sonra gönder.",
     "find": {
@@ -324,6 +332,7 @@
       "emptyHint": "Henüz deftere koyulan şey yok. Kutu içindeki mesajla birlikte {{key}} tuşuna basıp deftere koyun."
     },
     "continueTurnMessage": "Devam et",
+    "replyInterrupted": "Yanıt kesildi",
     "responseInterrupted": "Yanıt kesildi. Yukarıdaki içerik eksik olabilir; devam etmek için yeni bir mesaj gönderin.",
     "enterToContinue": "Devam etmek için Enter tuşuna basın, ya da bir mesaj yazın",
     "loadSlow": "Bu konuşma hala yükleniyor…",
@@ -1068,6 +1077,8 @@
       "overBudget": "Arka plandaki çalışmalar yarın beklemeye devam eder.",
       "noLimit": "Sınır yok",
       "report": "Sonuçları ana sohbete raporla",
+      "newTopics": "Konu değişince yeni sohbet başlat",
+      "newTopicsHint": "Önceki sohbet Geçmiş sohbetler'e taşınır.",
       "routeEmail": "Yeni e-posta",
       "autoHandle": "Bu mesajlar iş başlatabilsin",
       "autoHandleHint": "Kapalıyken yalnızca not edilirler",
@@ -1542,6 +1553,9 @@
       "unreadOpens": "Okunmamış bir mesaja tıklayınca",
       "unreadOpensChat": "Sohbeti açar",
       "unreadOpensInbox": "Gelen kutusunda gösterir",
+      "openAtLaunch": "Açılışta aç",
+      "openAtLaunchNew": "Yeni sohbet",
+      "openAtLaunchBot": "{{name}} ile sohbet",
       "inboxReminder": "Günlük gelen kutusu hatırlatması"
     },
     "toolModel": {
@@ -1794,6 +1808,7 @@
       "infographicEnabled": "İnfografik Görselleştirmeyi Etkinleştir",
       "companionEnabled": "Yardımcı persona",
       "sidebarAlmaCard": "Kenar çubuğunun üstündeki Alma kartı",
+      "sidebarAlmaSteady": "Sohbeti açılınca avatarın boyutunu değiştirme",
       "autoCollapseReasoning": "Akıl yürütme sürecini otomatik daralt",
       "autoSettle": {
         "title": "Etkin olmayan konuları Tamamlandı yap",
@@ -1849,7 +1864,9 @@
       "newChats": {
         "lastUsed": "Son kullanılan",
         "model": "Model",
-        "effort": "Düşünme derinliği"
+        "effort": "Düşünme derinliği",
+        "sideChatRun": "Yan sohbetler komut çalıştırabilir",
+        "sideChatRunDesc": "Dosyaları da değiştirir. Her yan sohbetin kendi anahtarı vardır"
       },
       "incognitoByDefault": "Yeni sohbetleri gizli modda başlat",
       "openLinksInApp": "Bağlantıları yerleşik tarayıcıda aç",
@@ -1895,6 +1912,7 @@
       "codeFontFamily": "Kod Yazı Tipi",
       "codeFontDefault": "Varsayılan (Ioskeley Mono)",
       "fontSize": "Yazı Tipi Boyutu",
+      "chatFontSize": "Sohbet Yazı Tipi Boyutu",
       "small": "Küçük",
       "medium": "Orta",
       "large": "Büyük",
@@ -2092,6 +2110,7 @@
         "connectedNow": "Şu anda bağlı",
         "lastSeen": "Son görülme {{when}}",
         "justNow": "az önce",
+        "rename": "Telefonu yeniden adlandır",
         "remove": "Telefonu kaldır",
         "removeTitle": "“{{name}}” kaldırılsın mı?",
         "removeDescription": "Bu telefon bu bilgisayara erişimini ve buradan bildirim almayı kaybeder. Yeniden kullanmak için bu sayfadaki eşleştirme kodunu tarayın.",
@@ -2351,6 +2370,10 @@
       "switchSidebar": {
         "label": "Kenar Çubuğunu Değiştir",
         "description": "Kenar çubuğunu Alma ve Herdr arasında değiştir"
+      },
+      "openInbox": {
+        "label": "Gelen kutusunu aç",
+        "description": "Gelen kutusunu açar; yeniden basınca geri döner"
       },
       "toggleWhisper": {
         "label": "Ses Girişini Aç/Kapa",
@@ -3287,14 +3310,14 @@
     },
     "chromeRelay": {
       "title": "Tarayıcı Eklentisi",
-      "regenerateConfirm": "Yeni bir yetkilendirme jetonu oluşturulsun mu? Eklenti klasöründen alıyor; başka bir klasörden yüklenmişse yeniden eklenmesi gerekir.",
+      "regenerateConfirm": "Yeni bir yetkilendirme jetonu oluşturulsun mu? Eklenti yenisini Alma'dan kendiliğinden alır; başka bir klasörden yüklenmişse yeniden eklenmesi gerekir.",
       "connected": "Bağlandı",
       "disconnected": "Bağlı değil",
       "authToken": "Yetkilendirme Jetonu",
       "copied": "Kopyalandı",
       "copy": "Kopyala",
       "regenerate": "Yeniden Oluştur",
-      "tokenDescription": "Eklenti klasöründen okur. Gizli tutun.",
+      "tokenDescription": "Eklenti bunu Alma'dan kendiliğinden alır. Gizli tutun.",
       "launchChrome": "Başlat",
       "launchDescription": "Chromium ve Chrome for Testing ile çalışır.",
       "launchUnsupported": "Google Chrome buna izin vermiyor. Yukarıdaki adımlarla eklentiyi ekleyin.",
@@ -3752,7 +3775,6 @@
       "msgJoinedGroup": "Bot grup sohbetine katıldı",
       "msgLeftGroup": "Bot grubu terk etti",
       "errPickMember": "En az bir bot üyesi seçin",
-      "msgDeletedRoom": "Oda silindi",
       "avatar": "Avatar",
       "avatarFace": "Geometrik",
       "avatarEmoji": "Emoji",
@@ -3880,6 +3902,7 @@
     "recordingElsewhere": "“{{title}}”’ye kaydediliyor. Durdurmak için tıklayın",
     "processing": "Ses işleniyor...",
     "modelNotDownloaded": "Konuşma modeli indirilmedi. İndirmek için Ayarlar > Konuşma'ya gidin.",
+    "needsCloudHere": "Bu bilgisayarın kendi konuşma modeli yok. Bağlı bilgisayarda Ayarlar > Konuşma bölümünden bir bulut sağlayıcı seçin.",
     "noAudioData": "Ses verisi yakalanamadı",
     "noSound": "Mikrofon yalnızca sessizlik gönderdi. Ses ayarlarınızda giriş cihazını kontrol edin.",
     "noSpeech": "Konuşma algılanamadı",
@@ -4774,15 +4797,20 @@
       "unreadable": "Yol okunamıyor: {{path}}",
       "failed": "Alma'da açılamadı: {{error}}"
     },
-    "deleteConfirm": "Bu projeyi silmek istediğinizden emin misiniz? Konuşmaları silinmez: projeyle birlikte gizlenir ve bu klasörü tekrar proje olarak eklediğinizde geri döner. Proje klasörü dokunulmaz kalır.",
+    "deleteConfirm": "Bu projeyi silmek istediğinizden emin misiniz? Konuşmaları silinmez: Arşivlenen projeler altından geri yükleyene kadar projeyle birlikte gizlenir. Proje klasörüne dokunulmaz.",
     "deleteFailed": "Proje silinemedi",
     "deleteKeepThreads": {
       "menu": "Projeyi Sil…",
       "title": "\"{{name}}\" projesi silinsin mi?",
       "description": "Bu sadece projeyi Alma'dan kaldırır. Proje klasörü silinmez.",
-      "descriptionWithThreads": "Bu sadece projeyi Alma'dan kaldırır. {{count}} konuşma gizlenir ancak saklanır ve bu klasörü tekrar proje olarak eklediğinizde geri döner. Proje klasörü silinmez.",
+      "descriptionWithThreads": "Bu sadece projeyi Alma'dan kaldırır. {{count}} konuşma saklanır ama projeyle birlikte gizlenir; geri getirmek için projeyi Ayarlar → Projeler'den geri yükleyin. Proje klasörü silinmez.",
       "confirm": "Projeyi Sil"
     },
+    "deleted": "Proje silindi",
+    "archivedProjects": "Arşivlenen projeler",
+    "archivedChats": "{{count}} konuşma",
+    "restore": "Geri yükle",
+    "alreadyAdded": "“{{name}}” zaten bir proje",
     "deleteDefaultForbidden": "Varsayılan proje silinemez.",
     "noWorkspaces": "Henüz proje yok",
     "searchProjects": "Projeleri ara…",
@@ -5368,7 +5396,8 @@
     "dockRestore": "Geri yükle",
     "hdUnavailable": "Bu sohbetin klasörü buradan açılamıyor.",
     "hdMachineGone": "O makinede artık orada değil.",
-    "hdMachineFilesOnly": "{{machine}} üzerindeki sohbet için yalnızca dosyaları burada gösterilebilir.",
+    "hdMachineFilesOnly": "{{machine}} üzerindeki sohbet için burada yalnızca dosyalar ve değişiklikler gösterilebilir.",
+    "hdMachineGitOld": "Commit'leri burada görmek için {{machine}} makinesine bağlanan bilgisayardaki Alma'yı güncelleyin.",
     "changeKind": {
       "code": "Kod",
       "tests": "Testler",
@@ -5385,8 +5414,6 @@
     },
     "resizeColumn": "Boyutu değiştirmek için sürükleyin, otomatik genişlik için çift tıklayın",
     "railPin": "Araç çubuğunu açık tut",
-    "dockPin": "Bu sohbetde açık tut",
-    "dockUnpin": "Açık tutmayı durdur",
     "railUnpin": "Araç çubuğunu otomatik gizle",
     "railShow": "Araç çubuğunu göster",
     "showExplorer": "Dosya Gezgini'ni göster",
@@ -6547,6 +6574,7 @@
       "panes_other": "{{count}} panel",
       "workspaces": "Çalışma alanları",
       "newTab": "Yeni sekme",
+      "newWorkspaceOn": "{{name}} üzerinde yeni çalışma alanı",
       "today": "Bugün",
       "yesterday": "Dün",
       "earlier": "Daha önce",
@@ -6607,6 +6635,7 @@
       "asksFirst": "{{name}} başlamadan önce bir şey sorar. Yukarıda yanıtlayın, ardından mesajınızı gönderin.",
       "agentFailed": "{{agent}} başlatılamadı",
       "elsewhere": "Başka bir çalışma alanında",
+      "otherComputer": "Başka bir bilgisayarda",
       "title": "Yeni sohbet",
       "hintStart": "başlat",
       "hintWorkspace": "çalışma alanı",
@@ -6825,6 +6854,8 @@
         "unsupported": "Bu bilgisayar henüz desteklenmiyor",
         "needs": "Yükleyiciye ihtiyaç duyan bir şey eksik",
         "needsHint": "Ne olduğunu görmek için Detayları açın, veya rapor edin ve yardımcı olacağız.",
+        "admin": "Herdr Core yönetici olarak çalışıyor",
+        "adminHint": "Yönetici olarak bir terminal açın, “hc server stop” komutunu çalıştırın, sonra tekrar deneyin.",
         "failed": "Bir şeyler ters gitti",
         "failedHint": "Tekrar deneyin, veya detaylarıyla rapor edin ve yardımcı olacağız."
       }
@@ -6974,6 +7005,11 @@
       "connect": "Bağlan",
       "fullScreen": "Tam Ekran",
       "exitFullScreen": "Tam Ekrandan Çık",
+      "pip": "Resim İçinde Resim",
+      "newWindow": "Yeni pencerede aç",
+      "bringBack": "Geri Getir",
+      "inWindow": "Kendi penceresinde açık",
+      "inPip": "Resim İçinde Resim olarak gösteriliyor",
       "filesCount": "{{count}} dosya",
       "filesUpdate": "Dosya kopyalamak için o bilgisayardaki Alma'yı güncelleyin.",
       "filesReady": "{{name}} o bilgisayarda yapıştırılmaya hazır.",
@@ -7183,6 +7219,19 @@
       "restartNote": "Değişiklik {{name}}'ı yeniden başlatır ve bu oturumu açık tutar.",
       "sleepNote": "Bu sohbet uyandığında uygulanır."
     },
+    "codexHooks": {
+      "more": "Diğer olayları göster",
+      "trustAll": "Tümüne güven",
+      "trust": "Bu kancaya güven",
+      "skip": "Güvenme",
+      "next": "Sonrakini göster"
+    },
+    "ompAsk": {
+      "progress": "{{answered}} / {{total}} yanıtlandı",
+      "review": "Bu yanıtlar gönderilsin mi?",
+      "noAnswer": "Yanıtlanmadı",
+      "more": "Diğer seçenekleri göster"
+    },
     "prompt": {
       "waiting": "Sizin bekleniyor",
       "typeSomething": "Bir şey yazın",
@@ -7374,6 +7423,10 @@
     "lead": "Alma kendi sekme grubunda çalışır ve sekmenize dokunmaz.",
     "yourTab": "Sekmeniz",
     "browser": "tarayıcınız",
+    "addTo": "{{browser}} tarayıcısına ekle",
+    "storeHint": "Açılan sayfada Alma Browser'ı ekleyin",
+    "byHand": "Elle ekle",
+    "store": "Web Mağazası",
     "step1": "Uzantılar sayfası açın",
     "step1Paste": "{{address}}'yı adres çubuğuna yapıştırın",
     "step2": "Geliştirici modunu etkinleştirin, sağ üstte",
@@ -7761,6 +7814,8 @@
     "handoff": {
       "menu": "Devret…",
       "title": "Devret",
+      "to": "Nereye",
+      "newChat": "Yeni sohbet",
       "agent": "Ajan",
       "computer": "Bilgisayar",
       "thisComputer": "Bu bilgisayar",
@@ -8142,6 +8197,11 @@
     }
   },
   "bots": {
+    "topics": {
+      "new": "Yeni konu",
+      "hide": "Konularını gizle",
+      "show": "Konularını göster"
+    },
     "responding": "{{name}} yanıt veriyor…",
     "thinking": "{{name}} düşünüyor",
     "thinkingTwo": "{{a}} ve {{b}} düşünüyor",
@@ -8177,6 +8237,9 @@
       "pause": "Duraklat",
       "pausedByUser": "Kullanıcı tarafından duraklatıldı",
       "pausedReason": "Duraklatıldı: {{reason}}",
+      "rename": "Odayı yeniden adlandır",
+      "delete": "Odayı sil",
+      "deleteDesc": "Botlar bu odada çalışmayı bırakır. Sohbet ve mesajları sohbet listenizde kalır.",
       "hideGoal": "Hedefi gizle",
       "showGoal": "Hedefi göster"
     },

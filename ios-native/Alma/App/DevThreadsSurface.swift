@@ -57,6 +57,14 @@ struct DevThreadsSurface: View {
                     }
                 }
             }
+            // ALMA_DEV_THREADS_TOPICS=1: two topics open with Designer (with
+            // ALMA_DEV_THREADS_BOTS).
+            if ProcessInfo.processInfo.environment["ALMA_DEV_THREADS_TOPICS"] == "1" {
+                for (i, title) in ["Icon for the spring release", "Colours of the charts"].enumerated() {
+                    threads.append(["id": .string("topic\(i)"), "title": .string(title), "metadata": ["botDm": ["botId": "designer", "slug": "designer"]],
+                                    "updatedAt": Self.iso(Double(3 + i * 20)), "createdAt": Self.iso(Double(60 + i))])
+                }
+            }
             app.devSeedThreads(threads.compactMap(ChatThread.init), workspaces: workspaces.compactMap(Workspace.init),
                                labels: Self.labels.compactMap(ThreadLabel.init))
             if longMeta {
@@ -341,10 +349,13 @@ struct DevThreadsSurface: View {
                let g = ["c2": "Release 1.70", "c6": "Release 1.70", "c4": "Travel", "c9": "Travel"][id] {
                 meta["threadGroup"] = ["id": .string(g), "name": .string(g)]
             }
-            // ALMA_DEV_THREADS_LED="c2,c6": chats that c1 leads.
+            // ALMA_DEV_THREADS_LED="c2,c6:c2": chats that c1 leads, and one
+            // that c2 does.
             // ALMA_DEV_THREADS_WORKING="c4": more chats at work.
             let env = ProcessInfo.processInfo.environment
-            if (env["ALMA_DEV_THREADS_LED"] ?? "").split(separator: ",").contains(Substring(id)) { meta["leadParentId"] = "c1" }
+            for led in (env["ALMA_DEV_THREADS_LED"] ?? "").split(separator: ",").map({ $0.split(separator: ":") }) where led.first.map(String.init) == id {
+                meta["leadParentId"] = .string(led.count > 1 ? String(led[1]) : "c1")
+            }
             if (env["ALMA_DEV_THREADS_WORKING"] ?? "").split(separator: ",").contains(Substring(id)) { o["isGenerating"] = true }
             if !meta.isEmpty { o["metadata"] = .object(meta) }
             return .object(o)

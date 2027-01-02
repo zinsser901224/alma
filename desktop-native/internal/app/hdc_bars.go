@@ -42,7 +42,8 @@ type hdcPromptSt struct {
 	pendingChecks map[string]bool    // optimistic checkbox overrides while toggle RPC is in flight
 	cmdOpen       string             // the command shown whole ("Show all"); another one folds again
 	submitting    bool
-	editing       string // the "Type something" row being written in
+	editing       string               // the "Type something" row being written in
+	editingFor    *herdr.PendingPrompt // the question those words are for
 	draft         string
 	editFocus     bool
 	ghost         bool      // a handed-over banner fading out: reads nothing
@@ -51,6 +52,17 @@ type hdcPromptSt struct {
 	// cursor. kbScroll brings that row into the list's view once.
 	kb       int
 	kbScroll bool
+}
+
+// take shows next; words typed for another question don't go to it.
+func (pr *hdcPromptSt) take(next *herdr.PendingPrompt) {
+	if was := pr.editingFor; pr.editing != "" && was != nil && next != nil {
+		command := func(p *herdr.PendingPrompt) bool { return p.Context != nil && p.Context.Command != nil }
+		if derefStr(was.Question) != derefStr(next.Question) || (command(was) || command(next)) && !herdr.IsSameSubject(was, next) {
+			pr.editing = ""
+		}
+	}
+	pr.prompt = next
 }
 
 // hdcPromptKbRow is the row the keyboard is on: the one ↑/↓ moved to, else
@@ -399,7 +411,7 @@ func (ps *hdcPaneSt) stopEffect(name string) {
 func (ps *hdcPaneSt) readPrompt(screen string) *herdr.PendingPrompt {
 	calls := ps.calls()
 	plain := herdr.PromptStripAnsi(screen)
-	if p := herdr.AlignPrompt(herdr.ParsePrompt(plain), calls); p != nil {
+	if p := herdr.AlignPrompt(hdcPromptOn(ps.slashAgent(), screen), calls); p != nil {
 		ps.scrollMu.Lock()
 		defer ps.scrollMu.Unlock()
 		p = herdr.MergeScrolled(ps.scrolled, p)
@@ -409,6 +421,14 @@ func (ps *hdcPaneSt) readPrompt(screen string) *herdr.PendingPrompt {
 	// No question on screen that makes sense: the transcript's, if it
 	// waits on one.
 	return herdr.PromptFromCall(calls, plain)
+}
+
+// slashAgent is whose agent the pane's is ("codex"), however herdr names it.
+func (ps *hdcPaneSt) slashAgent() string {
+	if ps.sel == nil {
+		return ""
+	}
+	return herdr.SlashAgent(ps.sel.Pane.Agent, ps.sel.Pane.SessionAgent)
 }
 
 func (ps *hdcPaneSt) calls() []herdr.ToolCall {
@@ -448,7 +468,7 @@ func (a *App) hdcPendingCalls(ps *hdcPaneSt, calls []herdr.ToolCall, subagents [
 		ps.pendingCalls.Store(&calls)
 		if pr := &ps.prompt; pr.screen != "" && !pr.ghost {
 			if next := ps.readPrompt(pr.screen); !herdr.SamePrompt(pr.prompt, next) {
-				pr.prompt = next
+				pr.take(next)
 			}
 		}
 	}
@@ -526,7 +546,7 @@ func (a *App) hdcPromptRereadPrompt(ctx context.Context, ps *hdcPaneSt, gen int)
 				// been chosen yet.
 				pr.kb, pr.chosen, pr.pendingChecks, pr.answering = 0, "", nil, hdcPromptAnswering{}
 			}
-			pr.prompt = next
+			pr.take(next)
 		}
 	})
 	return next, true
@@ -578,7 +598,7 @@ func (a *App) hdcPromptConfirm(ctx context.Context, ps *hdcPaneSt, gen int, seen
 		pr.screen = text
 		if !same {
 			if pr.prompt == nil || !herdr.SamePrompt(pr.prompt, now) {
-				pr.prompt = now
+				pr.take(now)
 				pr.kb, pr.pendingChecks = 0, nil
 			}
 			if pr.answering.seq == 0 || herdr.IsSameAsk(pr.answering.prompt, seen) {
@@ -586,7 +606,7 @@ func (a *App) hdcPromptConfirm(ctx context.Context, ps *hdcPaneSt, gen int, seen
 			}
 			a.showToast(i18n.T("herdr.prompt.changed", "The question changed on the computer. Nothing was sent."))
 		} else if !herdr.SamePrompt(pr.prompt, now) {
-			pr.prompt = now
+			pr.take(now)
 		}
 	})
 	if !same {
@@ -676,7 +696,7 @@ func (a *App) hdcPromptChoose(ps *hdcPaneSt, index int, seen *herdr.PendingPromp
 		if option.NoWordsYet() {
 			pr.draft = ""
 		}
-		pr.editing, pr.editFocus = option.Number, false
+		pr.editing, pr.editingFor, pr.editFocus = option.Number, seen, false
 	case option.Checked != nil:
 		// A box toggles optimistically and rolls back if the computer can't be reached.
 		if pr.pendingChecks == nil {
@@ -730,7 +750,7 @@ func (a *App) hdcPromptChoose(ps *hdcPaneSt, index int, seen *herdr.PendingPromp
 		pr.answerSeq++
 		seq := pr.answerSeq
 		pr.answering = hdcPromptAnswering{seq: seq, prompt: seen, at: time.Now()}
-		pr.chosen = option.Number
+		pr.chosen, pr.editing = option.Number, ""
 		a.uxCommitHaptic()
 		dispatch := func() {
 			go func() {
@@ -827,7 +847,9 @@ func hdcPromptOpenWriteIn(ctx context.Context, sel *hdcSel, index int, p *herdr.
 
 // hdcPromptType is type: the user's own words on the "Type something" row,
 // or in the field agy's "Write-in..." opens.
-func (a *App) hdcPromptType(ps *hdcPaneSt, text string, index int, seen *herdr.PendingPrompt) {
+// submit: the card's button was pressed with the words still in the field, so
+// the question is submitted once they are in it.
+func (a *App) hdcPromptType(ps *hdcPaneSt, text string, index int, seen *herdr.PendingPrompt, submit bool) {
 	pr := &ps.prompt
 	words := strings.TrimSpace(text)
 	pr.editing = ""
@@ -901,6 +923,13 @@ func (a *App) hdcPromptType(ps *hdcPaneSt, text string, index int, seen *herdr.P
 		}
 		hdcSleep(ctx, 300*time.Millisecond)
 		a.hdcPromptReread(ctx, ps, gen)
+		if sent := now.Options[index].Write; submit && (own && len(sent.Done) == 0 || !own && now.Submit != nil) {
+			a.update(func() {
+				if p := ps.prompt.prompt; ps.prompt.gen == gen && p != nil && len(p.Options) == len(now.Options) && derefStr(p.Question) == derefStr(now.Question) {
+					a.hdcPromptSubmit(ps, p)
+				}
+			})
+		}
 	}()
 }
 
@@ -1043,9 +1072,9 @@ func (a *App) hdcPromptBanner(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, on
 			hdcPromptContext(c.Key("ctx"), p, pr, prompt.Context, maxH)
 		}
 		if prompt != nil {
-			ready := false
+			ready := prompt.SubmitEmpty
 			for _, o := range prompt.Options {
-				if o.Checked != nil && pr.effectiveChecked(o) {
+				if o.Checked != nil && pr.effectiveChecked(o) || o.Number == pr.editing && strings.TrimSpace(pr.draft) != "" {
 					ready = true
 				}
 			}
@@ -1070,7 +1099,7 @@ func (a *App) hdcPromptBanner(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, on
 						a.hdcPromptMore(c.Key("more-below"), p, ps, prompt, prompt.MoreBelow)
 					}
 				})
-				if (prompt.Submit != nil && prompt.Cursor >= 0) || prompt.SubmitsByEnter() {
+				if (prompt.Submit != nil && (prompt.Cursor >= 0 || len(prompt.SubmitKeys) > 0)) || prompt.SubmitsByEnter() {
 					label := i18n.T("herdr.prompt.submit", "Submit")
 					if prompt.Submit != nil && len(prompt.SubmitKeys) == 0 {
 						label = prompt.Submit.Label
@@ -1080,7 +1109,11 @@ func (a *App) hdcPromptBanner(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, on
 					b := hdcPrimaryBtn(c.Key("submit"), p, label, pr.submitting, !ready || pr.submitting)
 					b.Margin(4.875, 4.875, 1.625, 4.875)
 					if b.Clicked() && ready && !pr.submitting {
-						a.hdcPromptSubmit(ps, prompt)
+						if i := hdcPromptEditing(pr); i >= 0 {
+							a.hdcPromptType(ps, pr.draft, i, prompt, true)
+						} else {
+							a.hdcPromptSubmit(ps, prompt)
+						}
 					}
 				}
 			})
@@ -1142,10 +1175,10 @@ func (a *App) hdcPromptOption(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, pr
 			focused := in.Focused()
 			switch {
 			case in.Submitted():
-				a.hdcPromptType(ps, pr.draft, index, prompt)
+				a.hdcPromptType(ps, pr.draft, index, prompt, false)
 			case in.Shortcut(0, ui.KeyEscape):
 				pr.editing = ""
-			case pr.editFocus && !focused: // onBlur
+			case pr.editFocus && !focused && hdcPromptEditing(pr) < 0: // onBlur
 				pr.editing = ""
 			}
 			pr.editFocus = focused
@@ -1167,6 +1200,22 @@ func (a *App) hdcPromptOption(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, pr
 	if row.Clicked() && !editing {
 		a.hdcPromptChoose(ps, index, prompt, onChat)
 	}
+}
+
+// hdcPromptEditing is the row whose field holds words that aren't sent yet, -1
+// without any. They stay when the field loses the focus, and go with the
+// card's button: it used to submit the question without them.
+func hdcPromptEditing(pr *hdcPromptSt) int {
+	words := strings.TrimSpace(pr.draft)
+	if pr.prompt == nil || pr.editing == "" || words == "" {
+		return -1
+	}
+	for i, o := range pr.prompt.Options {
+		if o.Number == pr.editing && (o.NoWordsYet() || words != o.Label) {
+			return i
+		}
+	}
+	return -1
 }
 
 // hdcPromptNumW is the width of the choices' numbers, as wide as the
@@ -1241,7 +1290,7 @@ func hdcCmdRows(cmd string) int {
 func hdcPromptContext(c *ui.Context, p *theme.Palette, pr *hdcPromptSt, ctx *herdr.PromptContext, maxH float32) {
 	ui.Column(c).FillWidth().Gap(4.875).Padding(0, 9.75).Children(func() {
 		title := ctx.Title
-		if title == "" && ctx.Command != nil {
+		if title == "" && ctx.Command != nil && !ctx.Untitled {
 			title = i18n.T("herdr.prompt.command", "Command")
 		}
 		if title != "" {

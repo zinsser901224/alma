@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.yetone.alma.inbox.InboxDot
 import me.yetone.alma.inbox.InboxL
+import me.yetone.alma.agents.UndoToast
 import me.yetone.alma.app.AppModel
 import me.yetone.alma.app.LocalApp
 import me.yetone.alma.app.topChromeHeader
@@ -77,8 +78,17 @@ enum class PersonalTab {
 /** Which thread is "the" conversation, per paired computer. */
 object PersonalThread {
     private fun key(pairingId: String?) = "personal.thread.${pairingId ?: "none"}"
-    fun stored(pairingId: String?): String? = Defaults.string(key(pairingId))
-    fun store(id: String, pairingId: String?) = Defaults.set(key(pairingId), id)
+    /** Bumped on [store]: the chat list reads the id where it draws, and a
+     *  list drawn before the change took the old one for hers, so a tap on it
+     *  opened the new one (GitHub: alma-releases#1160). */
+    private var changes by me.yetone.alma.support.sharedIntStateOf(0)
+
+    fun stored(pairingId: String?): String? = changes.let { Defaults.string(key(pairingId)) }
+    fun store(id: String, pairingId: String?) {
+        if (Defaults.string(key(pairingId)) == id) return
+        Defaults.set(key(pairingId), id)
+        changes++
+    }
 
     /**
      * The conversation was on the list and is not any more (deleted on the
@@ -381,6 +391,20 @@ fun PersonalHomeView(
             val onTop = nav == null || nav.ids.isEmpty() || nav.ids.lastOrNull() == PersonalRoute.HOME
             Box(Modifier.fillMaxWidth().statusBarsPadding().topChromeHeader(onTop)) {
                 PersonalHeader(app, tab, threadId, onSearch, onMemory, runs = runs, onRuns = { showRuns = true }, onBots = { showBots = true }, setTab = setTab, columnButton = columnButton, onInbox = onInbox)
+            }
+            AlmaMain.movedFrom?.let { from ->
+                LaunchedEffect(from) {
+                    kotlinx.coroutines.delay(6_000)
+                    if (AlmaMain.movedFrom == from) AlmaMain.movedFrom = null
+                }
+                if (chatVisible) UndoToast(
+                    "New topic, new chat",
+                    Modifier.align(Alignment.TopCenter).padding(top = statusTop + headerHeight + 8.dp).padding(horizontal = 16.dp),
+                    label = "Earlier chat",
+                ) {
+                    AlmaMain.movedFrom = null
+                    app.open(from, push = true)
+                }
             }
             if (showRuns) PersonalRunsSheet(app, runs) { showRuns = false }
             if (showBots) BotsDirectorySheet(app) { showBots = false }

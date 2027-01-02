@@ -178,8 +178,8 @@ func (s *Service) chatPage(w http.ResponseWriter, r *http.Request, _ []byte, _ b
 		asked = s.Runtime.agyQueue.askedOf(q["pane"])
 	}
 	markEditable(queued, asked)
-	if t.Format == herdrtranscript.Agy && s.Runtime != nil {
-		if waiting, ok := s.Runtime.agyQueued(q["pane"], agyQueueLook); ok {
+	if s.Runtime != nil && (t.Format == herdrtranscript.Agy || (t.Format == herdrtranscript.Codex && s.Runtime.rewindStatus(q["pane"]) != "idle")) {
+		if waiting, ok := s.Runtime.screenQueued(q["pane"], t.Format, agyQueueLook); ok {
 			queued = waiting
 		}
 	}

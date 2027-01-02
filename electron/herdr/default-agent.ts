@@ -99,6 +99,7 @@ export function agentInstalled(agent: TaskAgent): boolean {
         '/opt/homebrew/bin',
         path.join(home, '.bun', 'bin'),
         path.join(home, '.npm-global', 'bin'),
+        path.join(home, '.opencode', 'bin'),
         path.join(home, '.cargo', 'bin'),
         path.join(home, '.volta', 'bin'),
         ...versionBins(path.join(home, '.nvm', 'versions', 'node')),

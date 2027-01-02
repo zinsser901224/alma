@@ -115,8 +115,25 @@ const ALIASES: Record<string, string> = {
     dimcode: 'dim',
 };
 /** The command that starts a kind, where it isn't the kind's own name: Dim Alpha is run as `dima`. */
+/**
+ * How long a typed agent has to come up when the caller names no time. On a
+ * loaded computer Claude Code alone took past the 30 s it was (postmortem/883).
+ */
+export const AGENT_START_WAIT_MS = 45_000;
+/**
+ * How much longer one has whose command still runs when that is over: it is
+ * starting, and closing its tab would only begin the same slow start again.
+ */
+export const AGENT_START_GRACE_MS = 30_000;
+/**
+ * The time for the whole agent.start call: the shell's prompt (2 s), the
+ * handoff to a fresh shell (12 s) and its prompt (8 s), then the wait above,
+ * and some to spare.
+ */
+export const AGENT_START_CALL_MS = 2_000 + 12_000 + 8_000 + AGENT_START_WAIT_MS + AGENT_START_GRACE_MS + 13_000;
+
 export const agentProgram = (kind: string): string => (kind === 'dim' ? 'dima' : kind);
-const agentNamed = (name: string): string | null => {
+export const agentNamed = (name: string): string | null => {
     const n = ALIASES[name] ?? name;
     return AGENTS.has(n) ? n : null;
 };

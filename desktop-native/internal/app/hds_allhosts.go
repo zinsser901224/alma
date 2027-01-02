@@ -212,6 +212,7 @@ func (a *App) hdsAllHost(c *ui.Context, p *theme.Palette, hs hdsSel, rows hdsAll
 		if look := hdsLookOf(hs.Host); look != nil && look.text != "" {
 			ui.Text(c, look.text).FontSize(hdsSubFs()).TextColor(p.MutedForeground.Alpha(0.8)).MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0)
 		}
+		a.hdsAllHostNew(c, p, hs) // hds_newtab_host.go
 	})
 	note := func(text string) {
 		ui.Text(c.Key("note"), text).FillWidth().Padding(2, 8, 4, 8).FontSize(hdsSubFs()).LineHeight(1.5).

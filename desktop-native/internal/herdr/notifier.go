@@ -382,9 +382,9 @@ func (n *Notifier) countBadge() {
 	}
 	n.mu.Unlock()
 	total := 0
-	for id, s := range stores {
-		a := n.reg.Activity(id).State()
-		total += AttentionCount(s.State().Snapshot, &a)
+	for _, s := range stores {
+		st := s.State()
+		total += AttentionCount(&st)
 	}
 	n.mu.Lock()
 	changed := total != n.last

@@ -68,19 +68,6 @@ struct TitleCapsule<Meta: View>: View {
             })
     }
 
-    /// The glass's own colour. Untinted, it takes the brightness of what
-    /// scrolls under it while the words keep theirs: over a white picture in
-    /// dark the line under the name went (1.1:1, now 3.5:1). Dark is close to
-    /// how the bare glass reads on the page, so at rest it still matches the
-    /// circles beside it; light takes only a little white, for more of it
-    /// washes the rim out on a white page. A fill drawn over the glass
-    /// doesn't do: the glass lifts it along with the rest. Nil before 26.1,
-    /// where the material is dense enough and a tint would replace it.
-    private static var glassTint: Color? {
-        guard #available(iOS 26.1, *) else { return nil }
-        return Theme.dynA(0xffffff, 0.2, 0x35353b, 0.85)
-    }
-
     /// The content on its glass, still glass either way; a title that acts
     /// is a button over it.
     @ViewBuilder private var glass: some View {
@@ -96,10 +83,10 @@ struct TitleCapsule<Meta: View>: View {
             // capsule dims under the finger, as it did when it was first a
             // title that acted. Interactive glass flashed bright and swelled
             // at once instead, and the capsule read stiff.
-            Button(action: action) { content.floatingChrome(Capsule(), tint: Self.glassTint, interactive: false) }
+            Button(action: action) { content.floatingChrome(Capsule(), interactive: false) }
                 .buttonStyle(.pressableRow)
         } else {
-            content.floatingChrome(Capsule(), tint: Self.glassTint, interactive: false)
+            content.floatingChrome(Capsule(), interactive: false)
         }
     }
 
@@ -120,7 +107,10 @@ struct TitleCapsule<Meta: View>: View {
                 words
             }
         }
-        .foregroundStyle(Theme.Text.primary)
+        // The system's own label colour, as the circles' symbols wear: the
+        // glass is the bar's standard one, untinted, and white (black in
+        // light) is what reads on it over a picture (`topVeil`).
+        .foregroundStyle(.primary)
         .padding(.leading, leadingInset)
         .padding(.trailing, Self.inset)
         // As tall as the bar's circle buttons either side, so the three
@@ -161,7 +151,7 @@ struct TitleCapsule<Meta: View>: View {
         VStack(spacing: gap) {
             HStack(spacing: 3) {
                 if marquee {
-                    MarqueeText(text: title, style: titleStyle)
+                    MarqueeText(text: title, style: titleStyle, color: .primary)
                 } else {
                     Text(title)
                         .font(Font.system(titleStyle).weight(.semibold))
@@ -170,20 +160,21 @@ struct TitleCapsule<Meta: View>: View {
                 if chevron {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(Theme.Text.secondary)
+                        .foregroundStyle(.primary.opacity(Self.metaInk))
                 }
             }
             if showsMeta && !marquee {
                 HStack(spacing: 8) { meta }
                     .font(.caption2.weight(.medium))
-                    // A step stronger than secondary text on a page: small
-                    // type on glass, over whatever is under it.
-                    .foregroundStyle(Theme.Palette.control)
+                    // Near the title's ink: a grey went first over a
+                    // picture, and the size already sets it second.
+                    .foregroundStyle(.primary.opacity(Self.metaInk))
                     .lineLimit(1)
             }
         }
     }
 
+    static var metaInk: Double { 0.8 }
     static var inset: CGFloat { 14 }
     static var face: CGFloat { 26 }
     /// The bar's glass circle buttons (iOS 26 toolbar items).

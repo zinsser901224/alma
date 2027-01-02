@@ -135,6 +135,8 @@ internal object SymIcons {
     val RotateCw: ImageVector by lazy { icon("rotate-cw") { s("M21 12A9 9 0 1 1 12 3C14.52 3 16.93 4 18.74 5.74L21 8M21 3L21 8L16 8") } }
     val Trash: ImageVector by lazy { icon("trash") { s("M10 11L10 17M14 11L14 17M19 6L19 20A2 2 0 0 1 17 22L7 22A2 2 0 0 1 5 20L5 6M3 6L21 6M8 6L8 4A2 2 0 0 1 10 2L14 2A2 2 0 0 1 16 4L16 6") } }
     val Share: ImageVector by lazy { icon("share") { s("M12 2L12 15M16 6L12 2L8 6M4 12L4 20A2 2 0 0 0 6 22L18 22A2 2 0 0 0 20 20L20 12") } }
+    val Download: ImageVector by lazy { icon("download") { s("M12 15L12 3M7 10L12 15L17 10M21 15L21 19A2 2 0 0 1 19 21L5 21A2 2 0 0 1 3 19L3 15") } }
+    val ExternalLink: ImageVector by lazy { icon("external-link") { s("M15 3L21 3L21 9M10 14L21 3M18 13L18 19A2 2 0 0 1 16 21L5 21A2 2 0 0 1 3 19L3 8A2 2 0 0 1 5 6L11 6") } }
     /** SF `sparkle`: one solid four-point star, its sides drawn in. */
     val Sparkle: ImageVector by lazy { icon("sparkle") { f("M12 1.8Q13.3 10.7 22.2 12Q13.3 13.3 12 22.2Q10.7 13.3 1.8 12Q10.7 10.7 12 1.8Z") } }
     /** SF `square.stack`: a rounded square, two shorter edges stacked behind it. */
@@ -260,6 +262,16 @@ internal object SymIcons {
     val MacWindow: ImageVector by lazy { icon("macwindow") {
         s("M5 4L19 4A2.5 2.5 0 0 1 21.5 6.5L21.5 17.5A2.5 2.5 0 0 1 19 20L5 20A2.5 2.5 0 0 1 2.5 17.5L2.5 6.5A2.5 2.5 0 0 1 5 4ZM2.5 8.6L21.5 8.6")
         f("M4.6 6.3A0.75 0.75 0 1 0 6.1 6.3A0.75 0.75 0 1 0 4.6 6.3ZM7.1 6.3A0.75 0.75 0 1 0 8.6 6.3A0.75 0.75 0 1 0 7.1 6.3ZM9.6 6.3A0.75 0.75 0 1 0 11.1 6.3A0.75 0.75 0 1 0 9.6 6.3Z")
+    } }
+    /** The small window filled in its corner (SF `pip`), and the arrow into it (`pip.enter`). */
+    val Pip: ImageVector by lazy { icon("pip") {
+        s("M5 4L19 4A2.5 2.5 0 0 1 21.5 6.5L21.5 17.5A2.5 2.5 0 0 1 19 20L5 20A2.5 2.5 0 0 1 2.5 17.5L2.5 6.5A2.5 2.5 0 0 1 5 4Z")
+        f("M13 11.5L17.8 11.5A1.2 1.2 0 0 1 19 12.7L19 16.3A1.2 1.2 0 0 1 17.8 17.5L13 17.5A1.2 1.2 0 0 1 11.8 16.3L11.8 12.7A1.2 1.2 0 0 1 13 11.5Z")
+    } }
+    val PipEnter: ImageVector by lazy { icon("pip.enter") {
+        s("M5 4L19 4A2.5 2.5 0 0 1 21.5 6.5L21.5 17.5A2.5 2.5 0 0 1 19 20L5 20A2.5 2.5 0 0 1 2.5 17.5L2.5 6.5A2.5 2.5 0 0 1 5 4Z")
+        s("M6 7.5L9.6 11.1M9.8 7.9L9.8 11.3L6.4 11.3")
+        f("M13.6 12.6L17.8 12.6A1.2 1.2 0 0 1 19 13.8L19 16.3A1.2 1.2 0 0 1 17.8 17.5L13.6 17.5A1.2 1.2 0 0 1 12.4 16.3L12.4 13.8A1.2 1.2 0 0 1 13.6 12.6Z")
     } }
     val Monitor: ImageVector by lazy { icon("monitor") { s("M4 3L20 3A2 2 0 0 1 22 5L22 15A2 2 0 0 1 20 17L4 17A2 2 0 0 1 2 15L2 5A2 2 0 0 1 4 3ZM8 21L16 21M12 17L12 21") } }
     /**

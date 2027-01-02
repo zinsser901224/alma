@@ -707,6 +707,9 @@ func (a *App) a1SbTip(label string) (aria, tip string) {
 		return i18n.T("common.search", "Search"), i18n.T("common.searchThreads", "Search threads")
 	case "New Chat":
 		l := i18n.T("chat.newChat", "New Chat")
+		if on := a.rcRoot().rcNewOn(); on != "" {
+			return l, l + " · " + on
+		}
 		return l, l
 	}
 	return label, label

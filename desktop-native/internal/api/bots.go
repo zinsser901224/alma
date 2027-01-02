@@ -365,6 +365,23 @@ func (c *Client) NewBotDM(ctx context.Context, id string) (string, error) {
 	return out.ThreadID, nil
 }
 
+// OpenBotChat opens another chat with the bot beside its main one, or, with
+// replace, in the place of that other chat, which goes to Archived (POST
+// /api/bots/:id/chats). One that is still empty comes back instead.
+func (c *Client) OpenBotChat(ctx context.Context, id, replace string) (string, error) {
+	var out struct {
+		ThreadID string `json:"threadId"`
+	}
+	body := map[string]any{}
+	if replace != "" {
+		body["replace"] = replace
+	}
+	if err := c.do(ctx, "POST", "/api/bots/"+url.PathEscape(id)+"/chats", body, &out); err != nil {
+		return "", err
+	}
+	return out.ThreadID, nil
+}
+
 func (c *Client) DecideBotProposal(ctx context.Context, id, decision string) error {
 	return c.do(ctx, "POST", "/api/bots/proposals/"+url.PathEscape(id), map[string]any{"decision": decision}, nil)
 }

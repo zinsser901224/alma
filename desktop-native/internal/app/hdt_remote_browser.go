@@ -315,7 +315,7 @@ func (a *App) hdtRemoteBrowser(c *ui.Context, p *theme.Palette, pane *hdtPane, t
 			a.hdtRemoteBrowserTabs(c, p, st, ls)
 		}
 		area := ui.Box(c).Grow(1).FillWidth().MinHeight(0).Padding(6.5, 18, 18, 18).Justify(ui.Center).AlignItems(ui.Center)
-		ab := area.Bounds()
+		ab := a.hdtRoom(area)
 		ab.W, ab.H = max(ab.W-36, 0), max(ab.H-24.5, 0)
 		area.Children(func() {
 			hasPicture := st.img != nil

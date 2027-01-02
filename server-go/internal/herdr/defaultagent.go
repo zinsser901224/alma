@@ -207,6 +207,7 @@ func agentOnPath(agent string) bool {
 		dirs = append(dirs,
 			filepath.Join(home, ".bun", "bin"),
 			filepath.Join(home, ".npm-global", "bin"),
+			filepath.Join(home, ".opencode", "bin"),
 			filepath.Join(home, ".cargo", "bin"),
 			filepath.Join(home, ".volta", "bin"))
 		dirs = append(dirs, versionBins(filepath.Join(home, ".nvm", "versions", "node"))...)

@@ -1,0 +1,82 @@
+{
+  "hooks-list": {
+    "question": "5 hooks need review before they can run.",
+    "detail": [],
+    "options": [
+      { "label": "PreToolUse (2)", "keys": [["enter"]] },
+      { "label": "SessionStart", "keys": [["down", "down", "down", "down", "down", "enter"]] },
+      { "label": "UserPromptSubmit", "keys": [["down", "down", "down", "down", "down", "down", "down", "enter"]] },
+      { "label": "Show more events", "keys": [["up"]] },
+      { "label": "Trust all", "keys": [["t"]] }
+    ]
+  },
+  "hooks-list-narrow": {
+    "question": "5 hooks need review before they can run.",
+    "detail": [],
+    "options": [
+      { "label": "PreToolUse", "keys": [["enter"]] },
+      { "label": "SessionStart", "keys": [["down", "down", "down", "down", "down", "enter"]] },
+      { "label": "UserPromptSubmit", "keys": [["down", "down", "down", "down", "down", "down", "down", "enter"]] },
+      { "label": "Show more events", "keys": [["up"]] },
+      { "label": "Trust all", "keys": [["t"]] }
+    ]
+  },
+  "hooks-list-middle": {
+    "question": "2 hooks need review before they can run.",
+    "detail": [],
+    "options": [
+      { "label": "SessionStart", "keys": [["up", "up", "up", "up", "up", "up", "enter"]] },
+      { "label": "Stop", "keys": [["up", "enter"]] },
+      { "label": "Trust all", "keys": [["t"]] }
+    ]
+  },
+  "hooks-list-end": {
+    "question": "5 hooks need review before they can run.",
+    "detail": [],
+    "options": [
+      { "label": "UserPromptSubmit", "keys": [["up", "up", "up", "up", "up", "up", "enter"]] },
+      { "label": "Stop", "keys": [["up", "up", "up", "enter"]] },
+      { "label": "Show more events", "keys": [["down"]] },
+      { "label": "Trust all", "keys": [["t"]] }
+    ]
+  },
+  "hooks-two": {
+    "header": "PreToolUse hooks",
+    "question": "2 hooks need review before they can run.",
+    "detail": ["Matcher: Bash", "Source: Project config - /private/tmp/ux-hk/Example Outer Disk/shop-service/.codex/hooks.json"],
+    "command": "python3 .codex/hooks/guard.py",
+    "options": [
+      { "label": "Trust this hook", "keys": [["t"], ["down"]] },
+      { "label": "Don't trust", "keys": [["down"]] }
+    ]
+  },
+  "hooks-one-trusted": {
+    "header": "PreToolUse hooks",
+    "question": "1 hook needs review before it can run.",
+    "detail": ["Matcher: Bash", "Source: Project config - /private/tmp/ux-hk/Example Outer Disk/shop-service/.codex/hooks.json"],
+    "command": "python3 .codex/hooks/guard.py",
+    "options": [
+      { "label": "Show the next one", "keys": [["down"]] }
+    ]
+  },
+  "hooks-long": {
+    "header": "UserPromptSubmit hooks",
+    "question": "1 hook needs review before it can run.",
+    "detail": ["Source: Project config - /private/tmp/ux-hk/Example Outer Disk/shop-service/.codex/hooks.json"],
+    "command": "node \"$CODEX_PROJECT_DIR/.codex/hooks/inject-workflow-state.js\" --event UserPromptSubmit --workspace example-service --policy strict --log-file /tmp/example-hooks/user-prompt-submit.log --timeout 20",
+    "options": [
+      { "label": "Trust this hook", "keys": [["t"], ["esc"]] },
+      { "label": "Don't trust", "keys": [["esc"]] }
+    ]
+  },
+  "hooks-long-narrow": {
+    "header": "UserPromptSubmit hooks",
+    "question": "1 hook needs review before it can run.",
+    "detail": ["Source: Project config - /private/tmp/ux-hk/Example Outer Disk/shop-service/.codex/hooks.json"],
+    "command": "node \"$CODEX_PROJECT_DIR/.codex/hooks/inject-workflow-state.js\" --event UserPromptSubmit…",
+    "options": [
+      { "label": "Trust this hook", "keys": [["t"], ["esc"]] },
+      { "label": "Don't trust", "keys": [["esc"]] }
+    ]
+  }
+}

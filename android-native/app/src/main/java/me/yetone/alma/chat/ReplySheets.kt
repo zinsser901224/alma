@@ -1,8 +1,8 @@
 // A file in a reply shows itself: its own first page as a small sheet of
-// paper, as large beside another as the two are on a desk. One file has its
-// name and what it was said to be at its side; several stand on a shelf,
-// their bottom edges level, each over its name. The computer that has the
-// file draws the page (GET /api/files-abs-face, server-go/internal/fileface);
+// paper, as large beside another as the two are on a desk. They stand on a
+// shelf, their bottom edges level, each over its name and what was said of
+// it; one file alone stands the same way. The computer that has the file
+// draws the page (GET /api/files-abs-face, server-go/internal/fileface);
 // a note's page is set here from its first lines. A file without a face (an
 // archive, a kind that computer can't draw) is a quiet line after the others
 // (ReplyRows.kt). Port of Chat/ReplySheets.swift.
@@ -27,10 +27,8 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,6 +53,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -74,7 +73,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -450,7 +448,9 @@ internal class FileFaces(
     }
 }
 
-/** A note's first lines, printed on a page. */
+/** A note's first lines, printed on a page: the ink alone, on nothing, so that
+ *  one picture takes the paper and the ink of a light page and a dark one
+ *  ([SheetPaper]). */
 internal object NotePage {
     data class Line(
         val text: String,
@@ -469,7 +469,6 @@ internal object NotePage {
     fun draw(text: String, kind: String): Bitmap {
         val bitmap = Bitmap.createBitmap((WIDE * SCALE).roundToInt(), (TALL * SCALE).roundToInt(), Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(bitmap)
-        canvas.drawColor(android.graphics.Color.WHITE)
         canvas.clipRect(0f, 0f, bitmap.width - PAD * SCALE, bitmap.height.toFloat())
         var y = PAD
         for (line in lines(text, kind)) {
@@ -478,7 +477,7 @@ internal object NotePage {
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
                 textSize = line.size * SCALE
                 typeface = if (line.mono) Typeface.MONOSPACE else Typeface.create(Typeface.DEFAULT, if (line.bold) 600 else 400, false)
-                color = android.graphics.Color.argb(if (line.bold) 255 else 209, 28, 28, 30)
+                color = android.graphics.Color.argb(if (line.bold) 255 else 209, 0, 0, 0)
             }
             val high = line.size * (if (line.bold) 1.25f else 1.5f) * SCALE
             val room = ((WIDE - PAD * 2 - line.indent) * SCALE).toInt()
@@ -583,8 +582,7 @@ internal fun ReplyFiles(files: List<ReplyFile>, above: Dp = 0.dp) {
     if (here.isEmpty()) return
     val sheets = here.filter { faces.isSheet(it, scope) }.take(MOST)
     val lines = here.filter { file -> sheets.none { it.route == file.route } }
-    // What was said of a file, and large words, need a side of their own.
-    val beside = sheets.size == 1 || tallType || sheets.any { it.caption.isNotEmpty() }
+    val words = SheetShape.words(sheets.size, said = sheets.any { it.caption.isNotEmpty() }, large = tallType)
     // A sheet that takes its page's shape moves the reply's end.
     val shape = here.map { ratio(it, scope) } to sheets.size
     val keeps = LocalKeepsEnd.current
@@ -595,13 +593,7 @@ internal fun ReplyFiles(files: List<ReplyFile>, above: Dp = 0.dp) {
     }
     val room = if (sheets.isEmpty()) 0.dp else 6.dp
     Column(Modifier.fillMaxWidth().padding(top = above + room, bottom = room), Arrangement.spacedBy(10.dp)) {
-        if (sheets.isNotEmpty()) if (beside) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                for (file in sheets) key(file.route) { SheetBeside(file, scope) }
-            }
-        } else {
-            ReplyShelf(sheets, sheets.map { ratio(it, scope) }, scope)
-        }
+        if (sheets.isNotEmpty()) ReplyShelf(sheets, sheets.map { ratio(it, scope) }, words, scope)
         if (lines.isNotEmpty()) ReplyRows(lines, { it.route }) { file -> ReplyFileRow(file, scope) }
     }
 }
@@ -649,20 +641,26 @@ internal object SheetShape {
     /** Room for a name under a narrow sheet. */
     private const val NARROWEST = 76f
 
+    /** The room each file's words have at least: a sheet's own width is
+     *  enough for a name, not for what was said of it. One file, and large
+     *  words, have the whole shelf. */
+    fun words(count: Int, said: Boolean, large: Boolean): Float =
+        if (count == 1 || large) Float.POSITIVE_INFINITY else if (said) 160f else NARROWEST
+
     class Shelf(val tall: Float, val gap: Float, val rows: List<List<Int>>)
 
-    fun cell(ratio: Float, tall: Float): Float = max(fit(ratio, tall).width, NARROWEST)
+    fun cell(ratio: Float, tall: Float, words: Float = NARROWEST): Float = max(fit(ratio, tall).width, words)
 
     /** How tall a page stands on a shelf [width] wide, and the rows: as large
      *  as lets them all stand in one; past that they go on in another. */
-    fun shelf(ratios: List<Float>, width: Float): Shelf {
+    fun shelf(ratios: List<Float>, width: Float, words: Float = NARROWEST): Shelf {
         var best: Shelf? = null
         for (tall in TALLEST downTo LOWEST step 4) {
             val gap = if (tall > 124) 20f else 16f
             val rows = arrayListOf(arrayListOf<Int>())
             var x = 0f
             ratios.forEachIndexed { i, ratio ->
-                val w = cell(ratio, tall.toFloat())
+                val w = min(cell(ratio, tall.toFloat(), words), width)
                 if (x > 0 && x + gap + w > width + 0.5f) {
                     rows += arrayListOf<Int>()
                     x = 0f
@@ -677,12 +675,13 @@ internal object SheetShape {
     }
 }
 
-/** Sheets side by side over their names, bottom edges level. */
+/** Sheets side by side over their names, bottom edges level. [room]: what
+ *  each file's words have at least. */
 @Composable
-private fun ReplyShelf(files: List<ReplyFile>, ratios: List<Float>, scope: String?) {
+private fun ReplyShelf(files: List<ReplyFile>, ratios: List<Float>, room: Float, scope: String?) {
     Layout({ for (file in files) key(file.route) { ShelfFile(file, scope) } }) { all, limits ->
         val width = if (limits.hasBoundedWidth) limits.maxWidth else 361.dp.roundToPx()
-        val shelf = SheetShape.shelf(ratios, width.toDp().value)
+        val shelf = SheetShape.shelf(ratios, width.toDp().value, room)
         val gap = shelf.gap.dp.roundToPx()
         val under = 8.dp.roundToPx()
         val between = 20.dp.roundToPx()
@@ -697,11 +696,13 @@ private fun ReplyShelf(files: List<ReplyFile>, ratios: List<Float>, scope: Strin
             var low = 0
             row.forEachIndexed { at, i ->
                 val sheet = sizes[at]
-                val w = min(SheetShape.cell(ratios[i], shelf.tall).dp.roundToPx(), width)
+                val w = min(SheetShape.cell(ratios[i], shelf.tall, room), width.toDp().value).dp.roundToPx()
                 // Three to a file: the paper, the words, what hears the finger.
                 val paper = all[i * 3].measure(Constraints.fixed(sheet.width, sheet.height))
                 val words = all[i * 3 + 1].measure(Constraints(maxWidth = w))
-                val touch = all[i * 3 + 2].measure(Constraints.fixed(w, sheet.height + under + words.height))
+                // No wider than the two are: a finger on the empty page next
+                // to them opens nothing.
+                val touch = all[i * 3 + 2].measure(Constraints.fixed(max(sheet.width, words.width), sheet.height + under + words.height))
                 spots[i] = ShelfSpot(x, top + stand - sheet.height, paper, words, touch, sheet.height + under)
                 low = max(low, stand + under + words.height)
                 x += w + gap
@@ -733,27 +734,11 @@ private fun ShelfFile(file: ReplyFile, scope: String?) {
     val source = remember { MutableInteractionSource() }
     SheetPaper(face, file.kind, tap.busy, source)
     Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(1.dp)) {
-        SheetName(file, IosFont.footnote.medium, 3)
+        T(file.shown, IosFont.footnote.medium, Theme.Text.primary, maxLines = 3, overflow = TextOverflow.Ellipsis)
         SheetMeta(file, face, tap.note)
+        if (file.caption.isNotEmpty()) T(file.caption, IosFont.footnote, Theme.Text.secondary, Modifier.padding(top = 4.dp))
     }
     Box(Modifier.sheetTap(file, face, source, tap.tap))
-}
-
-/** One file with its name and what was said of it at its side. */
-@Composable
-private fun SheetBeside(file: ReplyFile, scope: String?) {
-    val face = file.path?.let { FileFaces.shared.face(it, scope) }
-    val tap = rememberFileTap(file)
-    val source = remember { MutableInteractionSource() }
-    val sheet = SheetShape.fit(ratio(file, scope), 124f)
-    Row(Modifier.fillMaxWidth().sheetTap(file, face, source, tap.tap), Arrangement.spacedBy(14.dp)) {
-        SheetPaper(face, file.kind, tap.busy, source, Modifier.size(sheet.width.dp, sheet.height.dp))
-        Column(Modifier.weight(1f).heightIn(min = sheet.height.dp).clearAndSetSemantics {}, Arrangement.spacedBy(3.dp, Alignment.Bottom)) {
-            SheetName(file, IosFont.subheadline.medium, 3)
-            SheetMeta(file, face, tap.note)
-            if (file.caption.isNotEmpty()) T(file.caption, IosFont.footnote, Theme.Text.secondary, Modifier.padding(top = 3.dp))
-        }
-    }
 }
 
 /** A file without a face. */
@@ -782,10 +767,6 @@ private fun Modifier.sheetTap(file: ReplyFile, face: FileFace?, source: MutableI
     return testTag("chat.sheet").semantics { contentDescription = said }.clickable(source, null, role = Role.Button, onClick = tap)
 }
 
-@Composable
-private fun SheetName(file: ReplyFile, font: TextStyle, lines: Int) =
-    T(file.shown, font, Theme.Text.primary, maxLines = lines, overflow = TextOverflow.Ellipsis)
-
 /** How far the file has come, in place of its kind and size. */
 @Composable
 private fun SheetMeta(file: ReplyFile, face: FileFace?, note: String?) =
@@ -795,7 +776,9 @@ private fun SheetMeta(file: ReplyFile, face: FileFace?, note: String?) =
 internal fun sheetMeta(kind: String, bytes: Long): String =
     listOf(kind.uppercase(), if (bytes > 0) byteSize(bytes) else "").filter { it.isNotEmpty() }.joinToString(" · ")
 
-/** The sheet itself: paper, in the light the page has. */
+/** The sheet itself: paper, in the light the page has. A note is set in the
+ *  page's own paper and ink, dark on a dark page; a PDF, a document and a
+ *  picture look the way they were made, a little dimmed there. */
 @Composable
 internal fun SheetPaper(face: FileFace?, kind: String, loading: Boolean, press: InteractionSource, modifier: Modifier = Modifier) {
     val video = ChatFileParts.isVideo("x.$kind", null)
@@ -806,17 +789,19 @@ internal fun SheetPaper(face: FileFace?, kind: String, loading: Boolean, press: 
     val there by animateFloatAsState(if (image != null) 1f else 0f, tween(220, easing = Motion.enter), label = "sheet")
     val busy by animateFloatAsState(if (loading) 1f else 0f, tween(180, easing = Motion.enter), label = "sheet-load")
     val ground = Theme.Text.primary
+    val note = kind in FileFaces.notes
+    val stock = if (note) Theme.Surface.paper else Color.White
     Box(
-        modifier.sheetPress(press).drawBehind { paper(image, there, ground, if (video) 6.dp.toPx() else 3.dp.toPx(), dark) }.clearAndSetSemantics {},
+        modifier.sheetPress(press).drawBehind { paper(image, there, ground, stock, ground.takeIf { note }, if (video) 6.dp.toPx() else 3.dp.toPx(), dark) }.clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         // Until the page is here: what will lie in this place.
         if (image == null) Sym(if (video) "film" else FileKind.of("x.$kind", false).symbol, 18.dp, Theme.Text.tertiary, Modifier.graphicsLayer { alpha = (1 - there) * (1 - busy) })
         if (video && image != null) PlayMark(Modifier.graphicsLayer { alpha = there * (1 - busy) })
         if (busy > 0f) Box(
-            Modifier.fillMaxSize().alpha(busy).background(if (image == null) Color.Transparent else Color.White.copy(alpha = 0.6f)),
+            Modifier.fillMaxSize().alpha(busy).background(if (image == null) Color.Transparent else stock.copy(alpha = 0.6f)),
             contentAlignment = Alignment.Center,
-        ) { Spinner(SpinnerSize.small, if (image == null) Theme.Text.secondary else Color.Black.copy(alpha = 0.55f)) }
+        ) { Spinner(SpinnerSize.small, if (image == null || note) Theme.Text.secondary else Color.Black.copy(alpha = 0.55f)) }
     }
 }
 
@@ -829,19 +814,24 @@ internal fun HoldFace(face: FileFace?) {
     }
 }
 
-private fun DrawScope.paper(image: ImageBitmap?, there: Float, ground: Color, corner: Float, dark: Boolean) {
+/** [ink]: the picture is a note's words alone, printed in it on the [stock]. */
+private fun DrawScope.paper(image: ImageBitmap?, there: Float, ground: Color, stock: Color, ink: Color?, corner: Float, dark: Boolean) {
     val round = CornerRadius(corner)
     // Two shadows, a sheet's own edge and the desk's: only paper that is
     // there throws them.
     if (image != null && there > 0f) {
-        shadow(corner, 1.5f, 1f, (if (dark) 0.35f else 0.06f) * there)
-        shadow(corner, 6f, 3f, (if (dark) 0.30f else 0.08f) * there)
+        shadow(stock, corner, 1.5f, 1f, (if (dark) 0.35f else 0.06f) * there)
+        shadow(stock, corner, 6f, 3f, (if (dark) 0.30f else 0.08f) * there)
     }
     val shape = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), round)) }
     if (image == null || there < 1f) drawPath(shape, ground.copy(alpha = 0.05f))
     if (image != null) clipPath(shape) {
-        drawImage(image, dstSize = IntSize(ceil(size.width).toInt(), ceil(size.height).toInt()), alpha = there, filterQuality = FilterQuality.Medium)
-        if (dark) drawRect(Color.Black, alpha = 0.1f * there)
+        if (ink != null) drawRect(stock, alpha = there)
+        drawImage(
+            image, dstSize = IntSize(ceil(size.width).toInt(), ceil(size.height).toInt()), alpha = there,
+            colorFilter = ink?.let { ColorFilter.tint(it) }, filterQuality = FilterQuality.Medium,
+        )
+        if (dark && ink == null) drawRect(Color.Black, alpha = 0.1f * there)
     }
     val line = 0.5.dp.toPx().coerceAtLeast(1f)
     drawRoundRect(
@@ -851,9 +841,9 @@ private fun DrawScope.paper(image: ImageBitmap?, there: Float, ground: Color, co
 }
 
 /** A shadow as iOS throws it: [radius] is the blur's sigma, [down] how far under. */
-private fun DrawScope.shadow(corner: Float, radius: Float, down: Float, alpha: Float) = drawIntoCanvas {
+private fun DrawScope.shadow(stock: Color, corner: Float, radius: Float, down: Float, alpha: Float) = drawIntoCanvas {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
+        color = stock.toArgb()
         setShadowLayer((radius.dp.toPx() - 0.5f).coerceAtLeast(0.5f) / 0.577f, 0f, down.dp.toPx(), Color.Black.copy(alpha = alpha).toArgb())
     }
     it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, corner, corner, paint)

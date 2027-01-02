@@ -11,7 +11,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/yetone/alma/desktop-native/internal/i18n"
-	"github.com/yetone/alma/desktop-native/internal/theme"
 )
 
 // leadNestMax is how deep leads/legion trees and forks nest.
@@ -26,6 +25,7 @@ type leadNest struct {
 	depth  map[string]int        // a row's depth
 	kids   map[string]int        // a lead's threads in the list (shown or folded)
 	lgLeaf map[string]lgLeafInfo // Legion Level-2+ leaf sub-sessions (Discord: 毛丁)
+	line   map[string]sbNestLine // its lines to the chats it hangs on (sb_nest_line.go)
 
 	// fork_nest.go: the leads' threads and the forks, together.
 	allKey sbForkKey
@@ -216,16 +216,6 @@ func (a *App) leadNestDepth(id string) int { return a.leadHub().nest.depth[id] }
 
 // leadNestIndent is how far a row of depth d sits in from its lead's.
 func leadNestIndent(d int, gap float32) float32 { return float32(d) * (12 + gap) }
-
-// leadNestConnector draws a subtle curved L-connector (╰) in the indentation
-// gutter to the left of a nested sub-chat row, tying child/forked chats
-// visually to their parent (matching Herdr's hdsTreeLink).
-func leadNestConnector(c *ui.Context, p *theme.Palette, rowH float32) {
-	ink := p.Foreground.Alpha(0.16)
-	mid := rowH / 2
-	ui.Box(c.Key("nest-link")).Absolute().Left(-10).Top(-3).Height(mid + 3.5).Width(8.5).
-		BorderWidth(0, 0, 1, 1).BorderColor(ink).Radius(0, 0, 0, 5).PassThrough()
-}
 
 const (
 	sbFoldGap = 2  // from the title's last letter to the arrow's box

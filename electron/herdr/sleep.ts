@@ -21,6 +21,7 @@ import path from 'path';
 
 import { resumableAgentOf, type ArchivePane } from './archive';
 import { HerdrRpcError } from './client';
+import type { DisconnectedInfo } from './pane-health';
 import {
     applyPermissionMode,
     defaultPermissionModeForAgent,
@@ -621,6 +622,8 @@ interface SeenPane {
     cwd?: string | null;
     terminal_title_stripped?: string | null;
     sleeping?: boolean;
+    blocked_kind?: string | null;
+    disconnected?: DisconnectedInfo | null;
 }
 
 /** How long a pane's agent must stay gone before its chat counts as asleep: a restart starts it again sooner. */

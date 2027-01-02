@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/alma/desktop-native/internal/api"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
+	"github.com/yetone/alma/desktop-native/internal/mdline"
 	"github.com/yetone/alma/desktop-native/internal/theme"
 )
 
@@ -404,7 +405,7 @@ func (a *App) ibxAbout(it *api.InboxItem) string {
 	if it.Kind == "pr" && it.PR != nil { // what it needs, before a long title cuts it off
 		return ibxPRNeed(it.PR) + " · #" + itoa(it.PR.Number) + " " + it.PR.Title
 	}
-	if t := tkPlainMarkdownLine(it.Preview); t != "" {
+	if t := mdline.Kept(it.Preview); t != "" { // an older server's has its marks
 		return t
 	}
 	switch it.Kind {

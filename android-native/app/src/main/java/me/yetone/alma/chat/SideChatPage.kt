@@ -232,7 +232,7 @@ internal fun AppModel.sideChat(parent: String, agent: SideAgent?, beside: Thread
         openThreadModel(id)?.let { return it }
         if (!id.startsWith(SIDE_DRAFT_PREFIX)) return sideChat(id, side)
     }
-    val side = SideChat(SideRecord(parent), agent)
+    val side = SideChat(SideRecord(parent, run = settings.sideChatCanRun && agent?.away != true), agent)
     return lazyDraftModel(SIDE_DRAFT_PREFIX + UUID.randomUUID().toString().uppercase(), L10n.tr("Side Chat")) { it.beginSide(side, beside, asks) }
 }
 
@@ -496,7 +496,8 @@ private fun SideChatReading(
         onDispose { if (hasThinking) TextPace.stopAwaiting(awaitId) }
     }
     val hasStoppedSteers = model.stoppedUnprocessedSteerCount > 0 && !model.isGenerating
-    val hasFooter = hasThinking || model.lastError != null || hasStoppedSteers
+    val cut = CutReply.of(messages, model.isGenerating, model.lastError, room = false)
+    val hasFooter = hasThinking || model.lastError != null || cut != null || hasStoppedSteers
 
     val gapPx = with(density) { Theme.Spacing.messageGap.toPx() }
     val eightPx = with(density) { 8.dp.toPx() }
@@ -899,6 +900,7 @@ private fun SideChatReading(
                                 delete = if (unsent) ({ model.discardUnsent() }) else null,
                             ) { app.scope.launch { model.retryLast() } }
                         }
+                        cut?.let { CutReplyRow(it, model, app) }
                         if (hasStoppedSteers) StoppedSteersRow(
                             count = model.stoppedUnprocessedSteerCount,
                             send = { app.scope.launch { model.regenerateFromEnd() } },

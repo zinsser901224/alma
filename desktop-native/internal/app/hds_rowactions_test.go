@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -73,6 +74,67 @@ func TestHdsRowHoverActions(t *testing.T) {
 	old.State.CanArchive = false
 	if _, tt := run(old, cv, "row-hover-old"); tt.FindAll("Delete") != nil || tt.FindAll("Archive") != nil {
 		t.Fatal("a herdr that can't archive shows no buttons")
+	}
+}
+
+// A waiting chat offers Later and Done under the pointer, so one the user
+// has decided against needn't be answered to leave the list (GitHub #1230).
+// A chat under another keeps its mark, and a Done one goes back.
+func TestHdsWaitingRowHoverActions(t *testing.T) {
+	now := time.Now().UnixMilli()
+	tab := herdr.Tab{ID: "t1", WorkspaceID: "w", Number: 1, Label: "提交这个优化"}
+	pane := herdr.Pane{ID: "p1", TabID: "t1", Agent: "agy", SessionID: "s1", AgentStatus: herdr.StatusBlocked}
+	cv := herdr.Conversation{Tab: tab, Pane: pane, Title: tab.Label, Key: "t1", Time: now - 5*60*1000}
+	under := cv
+	under.Under = "t9"
+	for _, tc := range []struct {
+		name string
+		cv   herdr.Conversation
+		done bool // drawn in the Done section
+		want []string
+	}{
+		{"waiting", cv, false, []string{"Later", "Done"}},
+		{"under", under, false, nil},
+		{"put-away", cv, true, []string{"Back to list"}},
+	} {
+		for _, dark := range []bool{false, true} {
+			p, look := theme.Light(), "light"
+			if dark {
+				p, look = theme.Dark(), "dark"
+			}
+			sel := hdsSel{Host: &herdr.Host{ID: "h"}, State: herdr.State{CanArchive: true, DoneTabs: map[string]int64{}, Snapshot: herdr.Snapshot{Tabs: []herdr.Tab{tab}, Panes: []herdr.Pane{pane}}}}
+			if tc.done {
+				sel.State.DoneTabs["t1"] = now
+			}
+			a := &App{ctx: context.Background()}
+			tt := ui.NewTester(func(c *ui.Context) {
+				a.hds.doneRows = tc.done
+				ui.Column(c).FillWidth().FillHeight().Padding(8, 8).Background(p.Background).Children(func() {
+					a.hdsRow(c, p, sel, tc.cv, "", false, false, false, now)
+				})
+			}, 280, 60)
+			tt.SetDark(dark)
+			tt.Frame()
+			tt.Move(120, 24)
+			for i := 0; i < 20; i++ {
+				tt.Frame()
+				tt.Advance(16 * time.Millisecond)
+			}
+			if dir := os.Getenv("HDS_SHOTS"); dir != "" {
+				var buf bytes.Buffer
+				_ = png.Encode(&buf, tt.Image())
+				_ = os.WriteFile(dir+"/waiting-row-"+tc.name+"-"+look+".png", buf.Bytes(), 0o644)
+			}
+			var got []string
+			for _, l := range []string{"Later", "Done", "Back to list", "Archive", "Delete"} {
+				if _, ok := tt.Find(l); ok {
+					got = append(got, l)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("%s: buttons %v, want %v", tc.name, got, tc.want)
+			}
+		}
 	}
 }
 

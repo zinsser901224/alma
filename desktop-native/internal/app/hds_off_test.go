@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -206,6 +207,66 @@ func TestHdsHerdrOnlyRoutes(t *testing.T) {
 	tt.Frame()
 	if a.cvRoute() != "" {
 		t.Errorf("Alma and Herdr: the new chat went to %q", a.cvRoute())
+	}
+}
+
+// #1565: Remote Desktop hidden in Settings → General → Features to show takes
+// its tab out of the switcher, and ⌘⇧A no longer goes there; the tab stays
+// while that side is the one shown.
+func TestHdsRemoteDesktopHidden(t *testing.T) {
+	t.Setenv("ALMA_NATIVE_PREFS", t.TempDir()+"/ui-prefs.json")
+	a := New()
+	defer a.Close()
+	remote := herdr.NewRemoteHosts(herdr.RemoteHostsConfig{Hosts: func() (bool, []herdr.RemoteHost, error) {
+		return true, []herdr.RemoteHost{{ID: "mac2", Label: "Studio"}}, nil
+	}})
+	t.Cleanup(remote.Close)
+	a.hds.reg = herdr.NewRegistry("http://127.0.0.1:1", remote, hdsPrefs{})
+	a.hds.watched = map[string]bool{}
+	a.hds.reg.Refresh()
+	general := map[string]any{"hiddenFeatures": []any{featInbox}}
+	a.settingsTree = map[string]any{"general": general}
+	tt := ui.NewTester(func(c *ui.Context) {
+		pl := a.palette(c)
+		a.hdsShortcuts(c)
+		ui.Column(c).Fill().Background(pl.Background).Children(func() { a.hdsToggle(c, pl, 8) })
+	}, 280, 60)
+	tabs := func(want ...string) {
+		t.Helper()
+		for range 4 {
+			tt.Frame()
+		}
+		for _, s := range []string{"Alma", "Herdr", "Desktop"} {
+			if _, ok := tt.Find(s); ok != slices.Contains(want, s) {
+				t.Errorf("tab %s: %v, want the tabs %v; texts %v", s, ok, want, tt.Texts())
+			}
+		}
+	}
+	a.navigate("/agents")
+	tabs("Alma", "Herdr", "Desktop")
+	general["hiddenFeatures"] = []any{featInbox, featDesktop}
+	tabs("Alma", "Herdr")
+	scr := herdr.ScreenRoute("mac2")
+	a.navigate(scr) // a computer's own menu, or its shortcut
+	tabs("Alma", "Herdr", "Desktop")
+	if a.cvRoute() != scr {
+		t.Fatalf("Remote Desktop went to %q", a.cvRoute())
+	}
+
+	general["almaEnabled"] = false
+	a.navigate("/agents")
+	tabs() // Herdr alone: nothing to switch between
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyA)
+	tt.Frame()
+	if r := a.cvRoute(); r != "/agents" {
+		t.Errorf("⌘⇧A went to the hidden side, %q", r)
+	}
+	general["hiddenFeatures"] = []any{featInbox}
+	tabs("Herdr", "Desktop")
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyA)
+	tt.Frame()
+	if r := a.cvRoute(); hdsSideOf(r) != hdsSideScreen {
+		t.Errorf("⌘⇧A went to %q, not Remote Desktop", r)
 	}
 }
 

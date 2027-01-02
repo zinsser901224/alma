@@ -261,6 +261,10 @@ func resumeArgs(agent string, flags []string, session string) []string {
 		return append(out, "--session", session)
 	case "amp":
 		return append(out, "threads", "continue", session)
+	case "dim":
+		// A session goes on with its own model, which may have been changed
+		// since it was started with these.
+		_, out = cutArg(out, dimModelFlags...)
 	}
 	return append(out, "--resume", session)
 }
@@ -592,7 +596,7 @@ func (h *hubSession) restartAgentWithOptions(paneID, thenPrompt, fallbackAgent, 
 	start.Set("kind", agent)
 	start.Set("pane_id", paneID)
 	if session != "" {
-		start.Set("args", strs(resumeArgs(agent, flags, session)))
+		start.Set("args", strs(append(resumeArgs(agent, flags, session), h.opensWith...)))
 	} else if len(flags) > 0 {
 		start.Set("args", strs(flags))
 	}
@@ -619,6 +623,13 @@ func (h *hubSession) restartAgentWithOptions(paneID, thenPrompt, fallbackAgent, 
 		if attempt < 4 && notAvailableShell.MatchString(e.message) {
 			h.s.pause(1000)
 			continue
+		}
+		if len(h.opensWith) > 0 {
+			// Not on those: the chat comes back as it was.
+			start.Set("args", strs(resumeArgs(agent, flags, session)))
+			if _, _, err := h.call("agent.start", start, startTimeoutMS+10_000); err != nil {
+				log.Printf("[herdr] restart %s: %s isn't back either: %v", paneID, agent, err)
+			}
 		}
 		return "", rpcErr("start_failed", e.message)
 	}

@@ -17,14 +17,15 @@ import (
 )
 
 // hdsRowActsShown: the buttons stand in for a settled row's time (or its
-// done dot) while it is hovered; a working or waiting row keeps its status,
-// as Alma's running thread keeps its spinner.
+// done dot) while it is hovered, and for a waiting chat's mark where they
+// are Later and Done; a working row keeps its status, as Alma's running
+// thread keeps its spinner.
 func (a *App) hdsRowActsShown(sel hdsSel, cv herdr.Conversation, hov, inSplit bool, acc string) bool {
 	if !hov || inSplit || a.hds.pick.on || a.hds.drag != nil || sel.Host == nil || cv.Pane.ID == "" || a.hds.deleting[cv.Pane.ID] ||
 		!sel.State.CanArchive && !hdsRowSettles(sel, cv) {
 		return false
 	}
-	return acc == "time" || acc == string(herdr.StatusDone)
+	return acc == "time" || acc == string(herdr.StatusDone) || acc == string(herdr.StatusBlocked) && hdsRowSettles(sel, cv)
 }
 
 // hdsRowSettles: cv's buttons are Later and Done.

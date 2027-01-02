@@ -519,6 +519,9 @@ func parsePrompt(screen string) *pendingPrompt {
 	if p := dimPrompt(whole); p != nil {
 		return p
 	}
+	if ompAskShows(whole) {
+		return ompAsk(whole)
+	}
 	off := max(0, len(whole)-40)
 	raw := whole[off:]
 	if d := dividerColumn(raw); d >= 0 {

@@ -1,0 +1,24 @@
+  >_ OpenAI Codex (v0.180.0)
+     /private/tmp/ux-hk/Example Outer Disk/shop-service
+  permissions: YOLO mode
+
+
+  PreToolUse hooks
+  Turn hooks on or off. Your changes are saved
+  automatically.
+
+  [x]  1  Unnamed hook
+› [x]  2  Unnamed hook
+
+  Event     PreToolUse
+  Matcher   Edit
+  Source    Project config - /private/tmp/ux-hk/Example
+            Outer Disk/shop-service/.codex/hooks.json
+  Command   python3 .codex/hooks/format-check.py --all
+            --verbose
+  Mode      Sync
+  Timeout   600s
+  Trust     Trusted
+
+
+  space/enter toggle · esc back

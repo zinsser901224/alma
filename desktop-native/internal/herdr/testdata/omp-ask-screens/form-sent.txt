@@ -1,0 +1,40 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Update Available
+ New version 19.9.2 is available. Run: omp update
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+ Fix the cart
+
+
+╭─── ? Ask ────────────────────────────────────────────────────────────────────────────────────────╮
+│  Where should the cart be kept?                                                                  │
+│  ✓ SQLite file                                                                                   │
+│  Which checks should run before each release?                                                    │
+│  ✓ Unit tests                                                                                    │
+│  Name of the release branch                                                                      │
+│    (no answer)                                                                                   │
+│  Region                                                                                          │
+│  ✓ United States                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ Thanks, noted.
+ ⏱️ 7.2s · 14 tok this turn
+
+                                                                                       Thanks, noted
+ π > ⬢ Mock > 🗑️ ux-omp/shop-service ▶─0.0%─────────────────────────────────────╎─────┃────────200K─
+╰─
+
+
+
+
+
+
+
+
+
+
+
+
+
+

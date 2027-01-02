@@ -10,6 +10,13 @@ final class SideChatTests: XCTestCase {
 
     // MARK: what one is
 
+    /// Settings → Chat "Side chats can run commands" on the computer, off
+    /// unless set (GitHub: #1387).
+    func testSideChatsMayRunBySetting() {
+        XCTAssertTrue(AppSettings(JSONValue.parse(#"{"chat":{"sideChatCanRun":true}}"#)).sideChatCanRun)
+        XCTAssertFalse(AppSettings(JSONValue.parse("{}")).sideChatCanRun)
+    }
+
     func testWhatAThreadIsBeside() throws {
         XCTAssertNil(SideChat(metadata: ["labelIds": ["l1"]]))
         XCTAssertNil(SideChat(metadata: nil))

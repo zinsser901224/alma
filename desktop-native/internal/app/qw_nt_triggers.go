@@ -10,6 +10,7 @@ import (
 	"github.com/yetone/alma/desktop-native/internal/api"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
 	"github.com/yetone/alma/desktop-native/internal/lazyre"
+	"github.com/yetone/alma/desktop-native/internal/mdline"
 )
 
 // The notifications Electron's main process raises, which the headless
@@ -142,7 +143,6 @@ func qwNtDeref(s *string) string {
 }
 
 var (
-	qwNtBlankLine = lazyre.New(`\n\s*\n`)
 	qwNtSpaces    = lazyre.New(`\s+`)
 	qwNtThinkTags = [][2]string{{"<thinking>", "</thinking>"}, {"<think>", "</think>"}, {"<thought>", "</thought>"}}
 )
@@ -320,7 +320,7 @@ func qwNtAttemptCompletionResult(p api.Part) string {
 }
 
 // qwNtReplyPreview is the first paragraph of the final reply phase (after the
-// last tool call, or the tool-AttemptCompletion result), whitespace collapsed,
+// last tool call, or the tool-AttemptCompletion result), in plain words,
 // clamped to 110 characters. A turn that ends on a tool call (a card drawn, a
 // file sent) gives the last text before it; one without text gives "".
 func qwNtReplyPreview(parts []api.Part) string {
@@ -356,8 +356,7 @@ func qwNtReplyPreview(parts []api.Part) string {
 	if text == "" {
 		return ""
 	}
-	first := qwNtBlankLine.Split(text, 2)[0]
-	return qwNtClamp(strings.TrimSpace(qwNtSpaces.ReplaceAllString(first, " ")))
+	return qwNtClamp(mdline.Opening(text))
 }
 
 // qwNtClamp is fireBackgroundReplyNotification's clamp: 110 characters.
@@ -378,7 +377,7 @@ func qwNtReplyBody(msg *api.Message, overview string) string {
 	if msg != nil && n4IsSilentReply(msg, false) {
 		return ""
 	}
-	preview := qwNtClamp(strings.TrimSpace(qwNtSpaces.ReplaceAllString(overview, " ")))
+	preview := qwNtClamp(mdline.All(overview))
 	if preview == "" && msg != nil {
 		preview = qwNtReplyPreview(msg.Message.Parts)
 	}

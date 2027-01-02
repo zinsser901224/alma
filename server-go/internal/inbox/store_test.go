@@ -166,3 +166,55 @@ func TestPasts(t *testing.T) {
 		t.Fatalf("got\n%s", got)
 	}
 }
+
+// The replies kept with their Markdown are plain words after an update. An
+// error's words stay, and nothing is looked at twice.
+func TestKeptRepliesArePlain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.db")
+	s, db := openStore(t, path)
+	ctx := context.Background()
+	must(t, s.Open(ctx))
+	texts := func(s *Store) string {
+		t.Helper()
+		out := ""
+		rows, err := s.DB().Query(`SELECT preview || '|' || held_preview FROM attention_events
+			UNION ALL SELECT preview FROM attention_past ORDER BY 1`)
+		must(t, err)
+		defer rows.Close()
+		for rows.Next() {
+			var text string
+			must(t, rows.Scan(&text))
+			out += text + "\n"
+		}
+		return out
+	}
+	fill := func(db *sql.DB) {
+		t.Helper()
+		_, err := db.Exec(`INSERT OR REPLACE INTO attention_events (key, state, at, preview, held_preview) VALUES
+			('alma:1', 'finished', 1, '1 **Done**: - **one** and **tw…', '**held**'),
+			('alma:2', 'failed', 1, '2 **kwargs** is no name', '')`)
+		must(t, err)
+		_, err = db.Exec(`INSERT OR REPLACE INTO attention_past (key, kind, at, preview, left_at) VALUES
+			('alma:3', 'reply', 1, '3 in ` + "`" + `a_b` + "`" + `', 1), ('alma:4', 'question', 1, '4 ` + "`" + `x` + "`" + `?', 1)`)
+		must(t, err)
+	}
+	fill(db)
+	_, err := db.Exec(`DELETE FROM attention_meta`) // as an older Alma left it
+	must(t, err)
+	db.Close()
+
+	s, db = openStore(t, path)
+	must(t, s.Open(ctx))
+	want := "1 Done: one and tw…|held\n2 **kwargs** is no name|\n3 in a_b\n4 `x`?\n"
+	if got := texts(s); got != want {
+		t.Fatalf("got\n%swant\n%s", got, want)
+	}
+	fill(db)
+	raw := texts(s)
+	db.Close()
+	s, _ = openStore(t, path)
+	must(t, s.Open(ctx))
+	if got := texts(s); got != raw {
+		t.Fatalf("a second time: got\n%swant\n%s", got, raw)
+	}
+}

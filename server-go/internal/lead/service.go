@@ -82,9 +82,10 @@ var herdrAgentEfforts = map[string]herdrEffortSpec{
 	"agy":       {[]string{"low", "medium", "high", "xhigh", "max"}, func(e string) []string { return []string{"--effort", e} }},
 	"grok":      {[]string{"low", "medium", "high", "xhigh"}, func(e string) []string { return []string{"--reasoning-effort", e} }},
 	"codebuddy": {[]string{"minimal", "low", "medium", "high", "xhigh", "max"}, func(e string) []string { return []string{"--effort", e} }},
+	"dim":       {[]string{"none", "low", "medium", "high", "xhigh", "max"}, func(e string) []string { return []string{"--effort", e} }},
 }
 
-const herdrEffortSupportedList = "alma, claude, codex, pi, omp, agy, grok, codebuddy"
+const herdrEffortSupportedList = "alma, claude, codex, pi, omp, agy, grok, codebuddy, dim"
 
 func resolveLeadEffort(agent, effort string) ([]string, error) {
 	if effort == "" {
@@ -2116,13 +2117,31 @@ func (s *Service) send(ctx context.Context, b *jsonx.Object, asked bool) (*jsonx
 		}
 		return out, nil
 	}
+	if err := s.sendHerdr(ctx, p, text); err != nil {
+		return nil, err
+	}
+	s.lock()
+	defer s.mu.Unlock()
+	s.freshAt[c.Ref] = s.now()
+	working()
+	l.Updated = s.now()
+	s.save()
+	s.changed(l.Ref, c.Ref)
+	out := jsonx.NewObject()
+	out.Set("ok", true)
+	return out, nil
+}
+
+// sendHerdr is a message to a herdr chat, here or on another computer; an
+// error for one that is closed or mid-turn. s.mu must not be held.
+func (s *Service) sendHerdr(ctx context.Context, p *Ref, text string) error {
 	if p.ComputerID != "" {
 		rb := jsonx.NewObject()
 		rb.Set("text", text)
 		rb.Set("pane", p.Pane)
 		status, body, err := s.host().Remote(ctx, p.ComputerID, "POST", "task", rb)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		o, _ := body.(*jsonx.Object)
 		var e any
@@ -2138,37 +2157,28 @@ func (s *Service) send(ctx context.Context, b *jsonx.Object, asked bool) (*jsonx
 			if code < 400 {
 				code = 409
 			}
-			return nil, errf(code, "%s", orHTTP(msg, status))
+			return errf(code, "%s", orHTTP(msg, status))
 		}
 	} else {
 		h := s.host().Herdr()
 		if h == nil || !h.EnsureOnline(ctx) {
-			return nil, errf(503, "herdr is not running")
+			return errf(503, "herdr is not running")
 		}
 		panes := s.snapPanes()
 		if panes != nil && panes[p.Pane] == nil {
-			return nil, errf(404, "that chat is closed")
+			return errf(404, "that chat is closed")
 		}
 		if pn := panes[p.Pane]; pn != nil && pn.AgentStatus == "working" {
-			return nil, errf(409, "that chat is mid-turn; wait for it (alma lead wait) and send again")
+			return errf(409, "that chat is mid-turn; wait for it (alma lead wait) and send again")
 		}
 		sb := jsonx.NewObject()
 		sb.Set("text", text)
 		sb.Set("pane", p.Pane)
 		if _, err := h.Start(ctx, sb); err != nil {
-			return nil, errf(502, "%s", err.Error())
+			return errf(502, "%s", err.Error())
 		}
 	}
-	s.lock()
-	defer s.mu.Unlock()
-	s.freshAt[c.Ref] = s.now()
-	working()
-	l.Updated = s.now()
-	s.save()
-	s.changed(l.Ref, c.Ref)
-	out := jsonx.NewObject()
-	out.Set("ok", true)
-	return out, nil
+	return nil
 }
 
 // hasAncestor walks from the proposed child to the proposed lead. Include

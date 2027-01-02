@@ -135,10 +135,19 @@ type dimWords struct {
 // whole contexts) are not read.
 const dimWanted = `'input/message','input/applied','input/deleted','input/withdraw','model/call','model/usage','step/text','step/thinking','step/tool-call','step/tool-completed','step/tool-result','turn/end','context/compaction'`
 
+// dimConfigured is what a chat needs of a session's settings, in the shape of
+// the event it comes from: the model. The rest of the event (the whole
+// system prompt) is not read.
+const dimConfigured = `CASE WHEN json_valid(body) THEN json_object('record', json_object('event', json_object(
+'id', json_extract(body, '$.record.event.id'), 'create_at', json_extract(body, '$.record.event.create_at'),
+'data', json_object('settings', json_object('providerId', json_extract(body, '$.record.event.data.settings.providerId'),
+'modelId', json_extract(body, '$.record.event.data.settings.modelId'),
+'config', json_object('reasoning', json_object('effort', json_extract(body, '$.record.event.data.settings.config.reasoning.effort')))))))) END`
+
 // dimLines reads a session's timeline on from r.next and gives the lines it
 // finds, oldest first; r is moved on to the first row that can still change.
 func dimLines(c *ocConn, id string, r *dimRead) ([]CopyLine, error) {
-	rows, err := c.all("SELECT sequence, kind, CASE WHEN kind IN ("+dimWanted+") THEN body END FROM timeline_events WHERE session_id = ? AND branch_id = ? AND sequence >= ? ORDER BY sequence", id, r.branch, r.next)
+	rows, err := c.all("SELECT sequence, kind, CASE WHEN kind IN ("+dimWanted+") THEN body WHEN kind = 'context/configured' THEN "+dimConfigured+" END FROM timeline_events WHERE session_id = ? AND branch_id = ? AND sequence >= ? ORDER BY sequence", id, r.branch, r.next)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
@@ -147,6 +156,15 @@ func dimLines(c *ocConn, id string, r *dimRead) ([]CopyLine, error) {
 		cwd = ocString(at[0][0])
 	}
 	e := &ocEmit{session: id, cwd: cwd, out: []CopyLine{}}
+	var providers map[string]dimProvider
+	modelOf := func(o *jsonx.Object) ocModel {
+		if providers == nil {
+			if providers = dimProviders(c); providers == nil {
+				providers = map[string]dimProvider{}
+			}
+		}
+		return ocModel{id: orUndef(grokStr(get(o, "modelId"))), provider: dimHandleOf(providers, grokStr(get(o, "providerId"))), variant: dimEffort(o)}
+	}
 	var words *dimWords
 	say := func(key string, at any, block *jsonx.Object) {
 		e.assistant(key, at, r.model, block)
@@ -222,8 +240,15 @@ func dimLines(c *ocConn, id string, r *dimRead) ([]CopyLine, error) {
 			case "model/call":
 				flush()
 				r.usage = nil
-				req := grokObj(get(d, "request"))
-				r.model = ocModel{id: orUndef(grokStr(get(req, "modelId"))), provider: grokStr(get(req, "providerId")), variant: dimEffort(req)}
+				r.model = modelOf(grokObj(get(d, "request")))
+			case "context/configured":
+				// Written at the start and by every window the session is
+				// opened in again: news only when the model is another one.
+				flush()
+				if m := modelOf(grokObj(get(d, "settings"))); m != r.model {
+					e.switched(key, at, m)
+					r.model = m
+				}
 			case "model/usage":
 				r.usage = dimUsage(grokObj(get(d, "usage")))
 				flush()
@@ -353,14 +378,9 @@ func dimUserText(d *jsonx.Object) string {
 	return strings.Join(parts, "\n")
 }
 
-func dimEffort(req *jsonx.Object) string {
-	cfg := grokObj(get(req, "config"))
-	for _, k := range []string{"effort", "reasoningEffort"} {
-		if s := grokStr(get(cfg, k)); s != "" {
-			return s
-		}
-	}
-	return ""
+// dimEffort is the thinking level of a request or of a session's settings.
+func dimEffort(o *jsonx.Object) string {
+	return grokStr(get(grokObj(get(grokObj(get(o, "config")), "reasoning")), "effort"))
 }
 
 // dimUsage is a request's tokens as Claude Code writes them: its input

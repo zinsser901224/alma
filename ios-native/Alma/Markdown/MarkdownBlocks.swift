@@ -672,12 +672,12 @@ struct MarkdownBlockRow: View, Equatable {
         switch block.kind {
         case .code:
             if !live, CodeBlockView.language(of: block.text) == "mermaid" {
-                MermaidBlockView(source: block.text)
+                MermaidBlockView(source: block.text).heldPlace(.whole, standing: true) { block.text }
             } else {
-                CodeBlockView(source: block.text, streaming: live)
+                CodeBlockView(source: block.text, streaming: live).heldPlace(.whole, standing: true) { block.text }
             }
         case .math:
-            MathBlockView(latex: block.text, streaming: live)
+            MathBlockView(latex: block.text, streaming: live).heldPlace(.whole, standing: true) { block.text }
         case .alert(let kind):
             AlertBlockView(kind: kind, text: block.text, streaming: live)
         case .details(let summary):
@@ -690,11 +690,13 @@ struct MarkdownBlockRow: View, Equatable {
             let linked = MarkdownCache.hasLink(block.text)
             LiveProse(text: block.text, live: live) {
                 if let prose {
-                    ProseBlockView(live: prose)
+                    ProseBlockView(live: prose).heldPlace(.markdown, standing: true) { block.text }
                 } else {
                     SwiftUI.Group {
                         if !live, tail == 0, let table = PlainTable.block(block.text, typeSize: typeSize) {
-                            MarkdownTableBlockView(content: table.content, block: table, rows: block.rows).transition(.identity)
+                            MarkdownTableBlockView(content: table.content, block: table, rows: block.rows)
+                                .heldPlace(.table, standing: true) { block.text }
+                                .transition(.identity)
                         } else if !live, tail == 0, let prose = PlainProse.read(block.text, typeSize: typeSize) {
                             if linked {
                                 PlainProseView(prose: prose).transition(.identity)
@@ -707,6 +709,7 @@ struct MarkdownBlockRow: View, Equatable {
                                 .markdownImageProvider(AlmaImageProvider(fontSize: typeSize.markdownBody))
                                 .markdownInlineImageProvider(AlmaInlineImageProvider(fontSize: typeSize.markdownBody))
                                 .modifier(StreamTail(tail: tail))
+                                .heldPlace(.markdown, standing: true) { block.text }
                                 .transition(.identity)
                         }
                     }

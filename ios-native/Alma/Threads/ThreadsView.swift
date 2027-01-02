@@ -593,7 +593,7 @@ struct ThreadsView: View {
         let keepsArchived = layout == .gtd
         // Rooms and bots' 1:1 chats are in the cards on top (Discord: yetone,
         // "为什么有两个 all").
-        let inCards = q.isEmpty && botsListed ? BotsSidebar.cardThreadIds(bots: app.bots.bots, rooms: app.bots.rooms) : []
+        let inCards = q.isEmpty && botsListed ? BotsSidebar.cardThreadIds(bots: app.bots.bots, rooms: app.bots.rooms, chatBot: app.bots.chatBot) : []
         let base = all.filter { t in
             !removed.contains(t.id) && !inCards.contains(t.id)
                 && (!q.isEmpty || calls.contains(t.id) || (later[t.id] == nil && (keepsArchived || !t.isArchived)))
@@ -668,6 +668,12 @@ struct ThreadsView: View {
         s.version = sectionsVersion.value
         let faces = Set(app.bots.bots.compactMap(\.dmThreadId) + app.bots.rooms.map(\.threadId))
         if !faces.isEmpty { for t in app.threads where faces.contains(t.id) { s.spoke[t.id] = t.updatedAt } }
+        // A bot spoke last where any of its chats did.
+        for bot in app.bots.bots {
+            let topics = Set(app.bots.topicIds(of: bot))
+            guard !topics.isEmpty, let dm = bot.dmThreadId else { continue }
+            for t in app.threads where topics.contains(t.id) { s.spoke[dm] = max(s.spoke[dm] ?? .distantPast, t.updatedAt) }
+        }
         let later = later
         if !later.isEmpty {
             s.laterShown = app.threads.filter { later[$0.id] != nil && !removed.contains($0.id) }.sorted { later[$0.id]! < later[$1.id]! }
@@ -877,6 +883,7 @@ struct ThreadsView: View {
     /// pushed over it by the container.
     private var usesSplit: Bool { split || Self.folds }
     @State private var duo = DuoState()
+    @State private var duoHomes = DuoHomes()
     /// The window's width, for the list column: an open iPhone Duo held
     /// upright is regular width at under 700 points, where a full-width
     /// list would leave the page half the screen.
@@ -893,7 +900,7 @@ struct ThreadsView: View {
         // Room for five, and all six are there: the computer's screen and
         // the agents. 340, an iPad's own width for the list, is in here, and
         // the Agents button was nowhere (Discord: Ian).
-        case .five: return !sidebarLike && !duoTabs && [app.hasScreen(), herdrShown, inboxShown].count { $0 } >= 2
+        case .five: return !sidebarLike && !duoTabs && [app.offersScreen(), herdrShown, inboxShown].count { $0 } >= 2
         case .all: return false
         }
     }
@@ -1015,6 +1022,7 @@ struct ThreadsView: View {
     /// The list's place is taken by something else's list, whose page is
     /// `path[1]`.
     private var inSide: Bool { inAgents || inInbox }
+    private var shownSide: SidebarSide { inInbox ? .inbox : inAgents ? .herdr : .alma }
     /// A paired computer keeps an inbox, and it isn't turned off in
     /// Settings → Features.
     private var inboxShown: Bool { app.inbox.available && app.settings.shows(.inbox) }
@@ -1033,7 +1041,7 @@ struct ThreadsView: View {
     }
 
     private var agentSelection: Binding<String?> {
-        Binding(get: { path.count > 1 ? path[1] : nil }, set: { id in
+        Binding(get: { inAgents && path.count > 1 ? path[1] : nil }, set: { id in
             if Self.folds, id == nil { return }
             steady { path = [AgentRoute.home] + (id.map { [$0] } ?? []) }
             if Self.folds { DuoHomeController.current?.bringPage() }
@@ -1049,17 +1057,18 @@ struct ThreadsView: View {
         Group {
             if Self.folds {
                 // The tabs down the outer display's rail; opened out, the
-                // list's own Agents and Chats buttons, as an iPad's. The
-                // home is built in the tab on show only: one DuoHome, its
-                // side read off `path`.
-                // One DuoHome, under the side picked; the other tab holds an
-                // empty stack (an empty page would drop its tab).
-                SideTabs(side: duoSide, inbox: inboxShown, alma: !herdrOnly || !duoHerdrTab, herdr: herdrShown, desktop: app.hasScreen(), screen: openTabDesktop) {
-                    ZStack { if duoInboxTab { duoHome } }
+                // list's own Agents and Chats buttons, as an iPad's. Each
+                // tab has a home of its own, kept from its first visit on:
+                // one home moved between them was built again in every
+                // switch, the whole page with it. A tab not seen yet holds
+                // an empty stack (an empty page would drop its tab).
+                let homes = duoHomes.keep(shownSide, layout: duo.layout, tabs: duo.tabs)
+                SideTabs(side: duoSide, inbox: inboxShown, alma: !herdrOnly || !duoHerdrTab, herdr: herdrShown, desktop: app.offersScreen(), screen: openTabDesktop) {
+                    ZStack { if homes.contains(.inbox) { duoHome(.inbox) } }
                 } almaPage: {
-                    ZStack { if !duoHerdrTab, !duoInboxTab { duoHome } }
+                    ZStack { if homes.contains(.alma) { duoHome(duoTabs ? .alma : shownSide) } }
                 } herdrPage: {
-                    ZStack { if duoHerdrTab { duoHome } }
+                    ZStack { if homes.contains(.herdr) { duoHome(.herdr) } }
                 }
                 .computerCover(item: $tabDesktop) { desktop in
                     ComputerSheet(live: desktop) { tabDesktop = nil }
@@ -1119,8 +1128,8 @@ struct ThreadsView: View {
                 // A phone: Alma's stack and herdr's, each its own tab. The
                 // bar shows over the lists only: Alma's conversation and
                 // every page pushed over a list have their own foot.
-                let foot = path == (personalHomeShown ? [PersonalRoute.threads] : []) && (herdrShown || app.hasScreen() || inboxShown)
-                PhoneSideTabs(nav: phoneTabs, inbox: inboxShown, alma: !herdrOnly, herdr: herdrShown, herdrUnknown: shownLive == nil, desktop: app.hasScreen(), screen: openTabDesktop) {
+                let foot = path == (personalHomeShown ? [PersonalRoute.threads] : []) && (herdrShown || app.offersScreen() || inboxShown)
+                PhoneSideTabs(nav: phoneTabs, inbox: inboxShown, alma: !herdrOnly, herdr: herdrShown, herdrUnknown: shownLive == nil, desktop: app.offersScreen(), screen: openTabDesktop) {
                     inboxStack
                 } almaPage: {
                     NavigationStack(path: $path) {
@@ -1312,12 +1321,15 @@ struct ThreadsView: View {
     /// conversation is its first row, so it is never out of reach.
     private var personalEntryShown: Bool { personalHome && usesSplit }
 
-    /// A Duo's home, in whichever tab is on show.
-    private var duoHome: some View {
-        DuoHome(list: duoList, detail: detailColumn,
-                open: inSide ? path.count > 1 : !path.isEmpty,
-                deep: path.count > (inSide ? 2 : 1),
-                onPop: closePage, onState: { duo = $0 })
+    /// A Duo's home for one side. The one not on show is handed its list at
+    /// rest and no page: `path` is the other side's by then.
+    private func duoHome(_ side: SidebarSide) -> some View {
+        let live = side == shownSide
+        return DuoHome(list: live || side == .herdr ? duoList(side) : nil, detail: detailColumn(side, live: live),
+                open: live && (inSide ? path.count > 1 : !path.isEmpty),
+                deep: live && path.count > (inSide ? 2 : 1),
+                live: live,
+                onPop: closePage, onState: { if duo != $0 { duo = $0 } })
             .ignoresSafeArea()
             // The tab bar's own showing is DuoHomeController's: SwiftUI's
             // `.toolbar(_, for: .tabBar)` here never reached it (the bar
@@ -1352,6 +1364,10 @@ struct ThreadsView: View {
     /// the list it was tapped in for an empty page.
     private var duoHerdrTab: Bool { inAgents && duoTabs }
     private var duoInboxTab: Bool { inInbox && duoTabs }
+
+    /// herdr's list comes up beside the rail: held shut, where the window has
+    /// one (RailProbe). Opened out it is the left column, a plain sidebar.
+    private var duoRailAhead: Bool { Self.folds && !split && duo.layout == .compact && RailProbe.windowHasRail }
 
     /// A phone's herdr tab: herdr's list, laid out as the chats' (the
     /// computer's name on top), with its pages pushed over it.
@@ -1421,10 +1437,15 @@ struct ThreadsView: View {
     }
 
     /// The page column: the open page, and the pages stacked over it.
+    private var detailColumn: some View { detailColumn(shownSide, live: true) }
+
+    /// `live` false: that side's with nothing open, for a Duo's home whose tab
+    /// is away.
     @ViewBuilder
-    private var detailColumn: some View {
-        if inInbox {
-            NavigationStack(path: agentsDetailPath) {
+    private func detailColumn(_ side: SidebarSide, live: Bool) -> some View {
+        let path = live ? path : []
+        if side == .inbox {
+            NavigationStack(path: live ? agentsDetailPath : .constant([])) {
                 Group {
                     if path.count > 1 {
                         page(path[1]).id(path[1])
@@ -1436,8 +1457,8 @@ struct ThreadsView: View {
                 .toolbar { duoLeading }
                 .navigationDestination(for: String.self) { page($0) }
             }
-        } else if inAgents {
-            NavigationStack(path: agentsDetailPath) {
+        } else if side == .herdr {
+            NavigationStack(path: live ? agentsDetailPath : .constant([])) {
                 Group {
                     if path.count > 1 {
                         page(path[1]).id(path[1])
@@ -1461,7 +1482,7 @@ struct ThreadsView: View {
             // Here, not on the list: the sidebar may be put away.
             .modifier(HerdrNewTabAlerts(state: railNewTabs))
         } else {
-            NavigationStack(path: detailPath) {
+            NavigationStack(path: live ? detailPath : .constant([])) {
                 Group {
                     if let first = path.first {
                         page(first).id(first)
@@ -1479,11 +1500,12 @@ struct ThreadsView: View {
                 .toolbar { emptyPageTools }
                 .navigationDestination(for: String.self) { page($0).toolbar { railTools } }
             }
-            .computerCover(item: held($desktop, onPage: true)) { desktop in
+            // Away, it can't put a sheet up: that is the page on show's.
+            .computerCover(item: live ? held($desktop, onPage: true) : .constant(nil)) { desktop in
                 ComputerSheet(live: desktop) { self.desktop = nil }
             }
-            .addMacSheet(held($addingMac, onPage: true))
-            .apartSheet(isPresented: held($creatingProject, onPage: true)) { newProjectSheet }
+            .addMacSheet(live ? held($addingMac, onPage: true) : .constant(false))
+            .apartSheet(isPresented: live ? held($creatingProject, onPage: true) : .constant(false)) { newProjectSheet }
         }
     }
 
@@ -1492,15 +1514,19 @@ struct ThreadsView: View {
     /// other built the whole agents page on the tap that opened it, and the
     /// whole chat list (its avatars, its badges) on the tap back: a frozen
     /// beat each way, then a cut.
-    @ViewBuilder private var duoList: some View {
+    @ViewBuilder private func duoList(_ side: SidebarSide) -> some View {
         if duoTabs {
             // Under the rail's tabs each tab holds its own list alone: the
             // other one kept alive beside it stood its bar's buttons in
             // the rail too, herdr's More and New Tab over the chats.
-            if inInbox {
+            if side == .inbox {
                 inboxColumn
-            } else if inAgents {
-                agentsColumn(active: true)
+            } else if side == .herdr {
+                // Run again only for what the column shows, as in pagedDuoList.
+                Stable(key: [AnyHashable(inAgents), AnyHashable(agentSelection.wrappedValue), AnyHashable(listRaised), AnyHashable(duoRailAhead)]) {
+                    agentsColumn(active: inAgents)
+                }
+                .equatable()
             } else {
                 NavigationStack { threadList }
                     .background { ThreadCacheWarmer() }
@@ -1630,7 +1656,7 @@ struct ThreadsView: View {
             if #available(iOS 26.0, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 // Down the rail the computer is the tab bar's Remote Desktop.
-                if !duoTabs, app.hasScreen() {
+                if !duoTabs, app.offersScreen() {
                     Button {
                         Haptics.selection()
                         desktop = ScreenLiveModel(app: app)
@@ -1721,6 +1747,7 @@ struct ThreadsView: View {
             AgentsHomeView(isActive: active)
                 .environment(\.agentSidebarSelection, agentSelection)
                 .environment(\.herdrRailNewTab, listRaised ? railNewTabs : nil)
+                .environment(\.railAhead, duoRailAhead)
                 // No Alma | herdr | Remote Desktop tabs up here: the title
                 // already names the side, and the bar (down a Duo's rail)
                 // holds the way back to the chats. Tabs under the title said
@@ -1912,7 +1939,7 @@ struct ThreadsView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { showSettings = true } label: { SettingsBarLabel() }
                     // Down the rail the computer is the tab bar's Remote Desktop.
-                    if !duoTabs, app.hasScreen() {
+                    if !duoTabs, app.offersScreen() {
                         Button {
                             Haptics.selection()
                             desktop = ScreenLiveModel(app: app)
@@ -1929,7 +1956,7 @@ struct ThreadsView: View {
                         .accessibilityLabel("Settings")
                         .accessibilityIdentifier("threadsSettings")
                 }
-                if app.hasScreen() { ToolbarItem(placement: .topBarLeading) { desktopButton } }
+                if app.offersScreen() { ToolbarItem(placement: .topBarLeading) { desktopButton } }
             } else if !split, !sidebarLike {
                 // A phone: one circle a side of the title, so it sits in
                 // the middle. Settings and the computer in one capsule on
@@ -1941,7 +1968,7 @@ struct ThreadsView: View {
                         .accessibilityLabel("Settings")
                         .accessibilityIdentifier("threadsSettings")
                 }
-                if app.hasScreen() {
+                if app.offersScreen() {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             Haptics.selection()
@@ -2388,7 +2415,7 @@ struct ThreadsView: View {
             let nested = ThreadGrouping.gatherThreadGroups(foldLeads(sections.nestedShown, openId: openId, keep: waiting))
             for day in ChatDays.days(groupedRows(nested, shown: nil, openId: openId), groupDates: ChatDays.groupDates(nested)) {
                 out.append(.label(.day(day.start, today: today), first: out.isEmpty))
-                for r in day.rows { out.append(line(r, place: "r", tail: searching ? .project : .none)) }
+                out += chatLines(day.rows, place: "r", tail: searching ? .project : .none)
             }
         }
         if !searching {
@@ -2414,16 +2441,19 @@ struct ThreadsView: View {
     private func appendChats(_ nested: [ThreadGrouping.NestedThread], key: String, limit: Int, waiting: Set<String>, openId: String?, to out: inout [ThreadListLine]) {
         let nested = ThreadGrouping.gatherThreadGroups(foldLeads(nested, openId: openId, keep: waiting))
         let folded = ThreadGrouping.folded(nested.map(\.thread), revealed: searching || revealed.contains(key), openId: openId, keep: waiting, limit: limit)
-        for r in groupedRows(nested, shown: folded.shown, openId: openId) { out.append(line(r, place: key, tail: searching ? .project : .time)) }
+        out += chatLines(groupedRows(nested, shown: folded.shown, openId: openId), place: key, tail: searching ? .project : .time)
         if let hidden = folded.hidden, !searching {
             out.append(.more(key, hidden: hidden, revealed: revealed.contains(key)))
         }
     }
 
-    private func line(_ r: ThreadGrouping.GroupedRow, place: String, tail: ChatLine.Tail) -> ThreadListLine {
-        switch r {
-        case let .header(g, count, isCollapsed): .group(g, count: count, collapsed: isCollapsed, place: place)
-        case let .thread(n, indent): .chat(ChatLine(thread: n.thread, place: place, tail: tail, unread: isUnread(n.thread), depth: n.depth + indent, kids: n.kids, isLead: n.isLead))
+    /// Rows as they stand in the list, one right after another.
+    private func chatLines(_ rows: [ThreadGrouping.GroupedRow], place: String, tail: ChatLine.Tail) -> [ThreadListLine] {
+        zip(rows, ChatNest.of(rows)).map { r, nest -> ThreadListLine in
+            switch r {
+            case let .header(g, count, isCollapsed): .group(g, count: count, collapsed: isCollapsed, place: place)
+            case let .thread(n, indent): .chat(ChatLine(thread: n.thread, place: place, tail: tail, unread: isUnread(n.thread), nest: nest, grouped: indent > 0, kids: n.kids, isLead: n.isLead))
+            }
         }
     }
 
@@ -2469,6 +2499,13 @@ struct ThreadsView: View {
         .environment(\.faceRing, inSidebar ? Theme.Personal.sidebarRing : Theme.Personal.hairline)
     }
 
+    /// A bot's: its main chat's mark, else what one of its topics has.
+    private func faceMark(of bot: BotProfile) -> FaceMark? {
+        let topics = app.bots.topicIds(of: bot).compactMap(faceMark)
+        let own = faceMark(bot.dmThreadId)
+        return own == .waiting || topics.contains(.waiting) ? .waiting : own ?? topics.first
+    }
+
     private func faceMark(_ threadId: String?) -> FaceMark? {
         guard let threadId else { return nil }
         if app.waitingKind(for: threadId) != nil { return .waiting }
@@ -2500,16 +2537,18 @@ struct ThreadsView: View {
     /// on the Mac the first time.
     private func botFace(_ bot: BotProfile) -> some View {
         let dm = bot.dmThreadId
-        let target: String? = bot.isDefault && personalEntryShown ? PersonalRoute.home : bot.isDefault && personalHomeShown ? nil : dm
+        let target: String? = bot.isDefault && personalEntryShown ? PersonalRoute.home : bot.isDefault && personalHomeShown ? nil : app.chatBehindFace(of: bot)
+        let open = split ? path.first.flatMap { app.bots.dmBot(for: $0)?.id } : nil
         // The dot at the corner says there is something new; the face says
         // what it is doing.
         let mood = app.botMood(bot)
-        return FaceButton(name: bot.name, mark: faceMark(dm), picked: split && target != nil && path.first == target,
+        return FaceButton(name: bot.name, mark: faceMark(of: bot), picked: split && target != nil && (path.first == target || open == bot.id),
                           ready: { if let target { app.readyThread(target) } },
                           action: { if let target { openFromCard(target) } else { openBotChat(bot) } }) {
             BotAvatarCircle(avatar: bot.avatar, fallback: bot.slug, colorHex: bot.color, size: ChatHome.face, mood: mood == .notify ? .idle : mood)
         } menu: {
             if app.status.isOnline {
+                BotTopicsMenu(bot: bot) { botsError = $0 }
                 BotChatsMenu(bot: bot, almaPast: bot.isDefault ? personalPast : []) { botsError = $0 }
                 Button { newRoom = NewRoomRequest(botId: bot.id) } label: {
                     Label(String(format: String(localized: "New Room with @%@"), bot.slug), systemImage: "number")
@@ -2560,7 +2599,7 @@ struct ThreadsView: View {
         let page = Kept(self)
         return ThreadListCell(line: line, look: look) { page.it.lineContent(line, look, page) }
             .equatable()
-            .listRowInsets(EdgeInsets(top: 0, leading: listMargin + CGFloat(min(chat?.depth ?? 0, 3)) * 16, bottom: 0, trailing: listMargin))
+            .listRowInsets(EdgeInsets(top: 0, leading: listMargin, bottom: 0, trailing: listMargin))
             .listRowSeparator(.hidden)
             // Only a chat has something to swipe to.
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -2616,7 +2655,7 @@ struct ThreadsView: View {
     @ViewBuilder
     private func lineContent(_ line: ThreadListLine, _ look: LineLook, _ page: Kept<ThreadsView>) -> some View {
         switch line {
-        case let .chat(c): chatRow(c, look, page)
+        case let .chat(c): chatRow(c, look, page).chatNest(c.nest, grouped: c.grouped, picking: look.picking != nil)
         case let .group(g, count, isCollapsed, _): threadGroupRow(g, count: count, collapsed: isCollapsed, page)
         case let .label(l, first): labelRow(l, first: first, page)
         case let .more(key, hidden, open):
@@ -3335,7 +3374,7 @@ extension ThreadsView {
         let items: [ThreadGrouping.NestedThread]
         if let shown {
             let ids = Set(shown.map(\.id))
-            items = nested.filter { ids.contains($0.id) }
+            items = ThreadGrouping.releveled(nested.filter { ids.contains($0.id) }, in: nested)
         } else {
             items = nested
         }
@@ -3746,8 +3785,10 @@ struct ListSearch: ViewModifier {
     /// melt cleanly instead of colliding sharply through its glass.
     var fadeColor: Color? = nil
     @FocusState private var focused: Bool
-    /// The window's bottom safe-area inset: the home indicator's band.
-    @State private var bottomSafe: CGFloat = 0
+    /// The window's bottom safe-area inset: the home indicator's band. It
+    /// starts as last seen: from 0 the field came up 18pt too high and slid
+    /// down on every page that was made new (a Duo's tabs).
+    @State private var bottomSafe: CGFloat = WindowBottomInset.last
     @State private var keyboard = false
 
     /// Under the field: BottomLine's, which the composer beside it keeps too.
@@ -3792,7 +3833,9 @@ struct ListSearch: ViewModifier {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, max(0, gap))
-                .animation(Motion.snappy, value: gap)
+                // With the keyboard, not with the band: that is measured,
+                // and a field that moves as it is known moves for nothing.
+                .animation(Motion.snappy, value: keyboard)
                 .background(alignment: .top) {
                     if let fadeColor {
                         ListSearchBottomFade(color: fadeColor)
@@ -3915,7 +3958,7 @@ enum BottomLine {
 
     /// The key window's bottom safe area: the home indicator, never the keyboard.
     static var homeInset: CGFloat {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scenes = AppScenes.mains
         let window = scenes.lazy.compactMap(\.keyWindow).first ?? scenes.first?.windows.first
         return window?.safeAreaInsets.bottom ?? 0
     }
@@ -4038,6 +4081,8 @@ final class KeyboardGuideTracker: UIView {
 /// The window's bottom safe-area inset (the home indicator's band).
 private struct WindowBottomInset: UIViewRepresentable {
     @Binding var inset: CGFloat
+    /// As a page last had it.
+    @MainActor static var last: CGFloat = 0
 
     func makeUIView(context: Context) -> Probe {
         let probe = Probe()
@@ -4057,6 +4102,7 @@ private struct WindowBottomInset: UIViewRepresentable {
         override func layoutSubviews() { super.layoutSubviews(); send() }
         private func send() {
             guard let value = window?.safeAreaInsets.bottom else { return }
+            WindowBottomInset.last = value
             DispatchQueue.main.async { [weak self] in self?.report?(value) }
         }
     }
@@ -4345,6 +4391,30 @@ final class ListPlaces {
 @MainActor
 final class SideDrag {
     var progress: CGFloat?
+}
+
+/// Which of a Duo's tabs have their home built: every side seen since the
+/// Duo was last folded, opened or turned. Another shape starts over with the
+/// side on show: a home laid out for the old one would be seen changing.
+/// Without the tabs (opened out upright) there is one home, in Alma's tab.
+/// Asked in ThreadsView's body, which a change here need not run again: a
+/// plain object, not state.
+@MainActor
+final class DuoHomes {
+    private var kept: Set<SidebarSide> = []
+    private var layout: DuoLayout?
+
+    func keep(_ side: SidebarSide, layout: DuoLayout, tabs: Bool) -> Set<SidebarSide> {
+        guard tabs else {
+            kept = []
+            self.layout = nil
+            return [.alma]
+        }
+        if layout != self.layout { kept = [] }
+        self.layout = layout
+        kept.insert(side)
+        return kept
+    }
 }
 
 /// A Duo's list column: the chats and the agents in a SidePager, slid by

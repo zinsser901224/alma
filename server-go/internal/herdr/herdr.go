@@ -147,6 +147,7 @@ type Service struct {
 	chatStreams   map[*ChatStream]struct{}
 
 	farImages farImages
+	fileLists fileLists // filesearch.go
 
 	mutes  muteState
 	pins   pinState
@@ -217,6 +218,7 @@ func (s *Service) Register(r *router.Registry) {
 		r.Handle(http.MethodGet, "/api/herdr/files", Group, false, s.paneFiles)
 		r.Handle(http.MethodGet, "/api/herdr/files/content", Group, false, s.paneFileContent)
 		r.Handle(http.MethodGet, "/api/herdr/files/binary", Group, false, s.paneFileBinary)
+		r.Handle(http.MethodGet, "/api/herdr/files/search", Group, false, s.searchFiles) // filesearch.go
 	}
 	if s.SysInfo != nil {
 		r.Handle(http.MethodGet, "/api/herdr/sysinfo", Group, false, s.sysInfo)

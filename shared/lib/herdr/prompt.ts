@@ -568,8 +568,11 @@ export function ompApproval(lines: string[]): PendingPrompt | null {
     return parseOmpApproval(lines)?.prompt ?? null;
 }
 
-/** agy's footer when it gives no keys: "? for shortcuts", or "Press up to edit queued messages" while a message waits. */
-const AGY_FOOTER = /^(\? for shortcuts|Press up to edit queued messages)\b/;
+/**
+ * agy's footer when it gives no keys: "? for shortcuts", "Press up to edit queued messages" while a message waits, or what
+ * waits for a look and the command that opens it, "1 artifact · /artifact to review".
+ */
+const AGY_FOOTER = /^(\? for shortcuts|[Pp]ress \S+ to edit queued messages|[0-9]+ \S+ · \/[a-z]+)\b/;
 
 /**
  * Whether the screen ends in the agent's input box, its footer under it ("esc to cancel" while agy works,

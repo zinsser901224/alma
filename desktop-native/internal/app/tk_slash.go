@@ -172,9 +172,13 @@ func (a *App) tkSlashLabel(c *ui.Context, p *theme.Palette, it cmpSlashItem) {
 		label()
 		return
 	}
+	hint := it.hint
+	if !strings.ContainsAny(hint[:1], "<[") {
+		hint = "<" + hint + ">"
+	}
 	ui.Row(c).Gap(6.5).AlignItems(ui.Center).MinWidth(0).Children(func() {
 		label()
-		ui.Text(c, "<"+it.hint+">").FontSize(textXs).LineHeight(lhXs).Italic().TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0)
+		ui.Text(c, hint).FontSize(textXs).LineHeight(lhXs).Italic().TextColor(p.MutedForeground).MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0)
 	})
 }
 

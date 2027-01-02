@@ -102,6 +102,7 @@ var agentLaunches = map[string]agentLaunchSpec{
 	"agy":       {[]string{"low", "medium", "high", "xhigh", "max"}, []string{"--model", "{model}"}, []string{"--effort", "{effort}"}},
 	"grok":      {[]string{"low", "medium", "high", "xhigh"}, []string{"-m", "{model}"}, []string{"--reasoning-effort", "{effort}"}},
 	"codebuddy": {[]string{"low", "medium", "high", "xhigh", "max"}, []string{"--model", "{model}"}, []string{"--effort", "{effort}"}},
+	"dim":       {[]string{"none", "low", "medium", "high", "xhigh", "max"}, []string{"--model", "{model}"}, []string{"--effort", "{effort}"}}, // CallRouter.dimStart names the provider
 }
 
 // effortOrder is EFFORT_ORDER: thinking levels from least to most.
@@ -1047,6 +1048,8 @@ func (s *Service) agentModels(agent string, roots AgentConfigRoots, fast bool) (
 		return s.listedModels(roots.Wsl, OpencodeListedModels, fast, "opencode", opencodeListArgs(roots)...)
 	case "codebuddy": // no list of its own but the one in its help
 		return s.listedModels(roots.Wsl, CodeBuddyListedModels, fast, "codebuddy", "--help")
+	case "dim":
+		return dimModelsOf(roots), false
 	case "grok":
 		catPath := grokCatalogPath(roots)
 		cfgPath := grokConfigPath(roots)
@@ -1123,6 +1126,8 @@ func (s *Service) effortModels(agent string, roots AgentConfigRoots) []AgentMode
 		return s.cachedListedModels(roots.Wsl, "opencode", opencodeListArgs(roots)...)
 	case "codebuddy":
 		return s.cachedListedModels(roots.Wsl, "codebuddy", "--help")
+	case "dim":
+		return dimModelsOf(roots)
 	case "grok":
 		catPath := grokCatalogPath(roots)
 		cfgPath := grokConfigPath(roots)
@@ -1302,6 +1307,9 @@ func (s *Service) agentLaunchJS(agent, cwd, account string, fast bool) *jsonx.Ob
 	out := obj("models", models, "efforts", anyStrings(l.efforts), "launch", launch)
 	if agent == "opencode" && roots.Wsl == "" && opencodeSwitches(list) {
 		out.Set("switch", true) // a running chat's can be changed too; older servers can't, nor can one inside WSL
+	}
+	if agent == "dim" && len(list) > 0 {
+		out.Set("switch", true) // dimPrompt
 	}
 	if cur != nil {
 		out.Set("current", cur)

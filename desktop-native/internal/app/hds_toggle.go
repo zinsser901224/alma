@@ -133,8 +133,7 @@ func (a *App) hdsToggle(c *ui.Context, p *theme.Palette, top float32) {
 	waiting := 0
 	if side != hdsSideHerdr {
 		if sel := r.hdsSelected(); sel.Store != nil {
-			act := sel.Activity.State()
-			waiting = herdr.AttentionCount(sel.State.Snapshot, &act)
+			waiting = herdr.AttentionCount(&sel.State)
 		}
 	}
 	almaUnread := 0
@@ -181,6 +180,14 @@ func (a *App) hdsToggle(c *ui.Context, p *theme.Palette, top float32) {
 	})
 }
 
+// hdsDesktopTab is whether the switcher offers the Remote Desktop side: there
+// is a screen to show, and the side is not hidden in Settings → General →
+// Features to show (GitHub: #1565). Its shortcut and the computers' own menus
+// open it either way.
+func (a *App) hdsDesktopTab() bool {
+	return a.hdsHasOtherComputer() && a.featOn(featDesktop)
+}
+
 // hdsTabsOn is whether there is more than one side to switch between.
 func (a *App) hdsTabsOn() bool {
 	r := a.rcRoot()
@@ -189,7 +196,7 @@ func (a *App) hdsTabsOn() bool {
 	}
 	almaOn, herdrOn := a.hdsShownUse()
 	n := 0
-	for _, on := range []bool{r.ibxOn(), almaOn, herdrOn, r.hdsShownSide() == hdsSideScreen || r.hdsHasOtherComputer()} {
+	for _, on := range []bool{r.ibxOn(), almaOn, herdrOn, r.hdsShownSide() == hdsSideScreen || r.hdsDesktopTab()} {
 		if on {
 			n++
 		}
@@ -220,7 +227,7 @@ func (a *App) hdsTabs(c *ui.Context, p *theme.Palette, r *App, side, waiting, al
 	// Only this computer: Remote Desktop would show the screen in front of
 	// you, so its tab waits for a second computer (Discord: Kayphoon). Kept
 	// while it is the side shown.
-	screenOn := side == hdsSideScreen || r.hdsHasOtherComputer()
+	screenOn := side == hdsSideScreen || r.hdsDesktopTab()
 	// hds_off.go: Use Alma only drops Herdr's tab, Herdr only Alma's.
 	almaOn, herdrOn := a.hdsShownUse()
 	shows := [hdsSides]bool{hdsSideInbox: r.ibxOn(), hdsSideAlma: almaOn, hdsSideHerdr: herdrOn, hdsSideScreen: screenOn}

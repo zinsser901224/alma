@@ -125,7 +125,7 @@ type Item = {
   source: 'alma' | 'bot' | 'herdr' | 'board';
   kind: 'question' | 'approval' | 'screen' | 'expired' | 'legion' | 'run' | 'reply' | 'failed' | 'card' | 'pr';
   title: string; project: string; agent: string;
-  preview: string;                 // the ask, or how the reply begins
+  preview: string;                 // plain words, one line: the ask, or how the reply begins
   at: number;                      // since when it waits
   later?: number;                  // put off until then
   lead?: true;                     // it leads threads

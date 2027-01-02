@@ -444,6 +444,9 @@ func hdsOnboardFailure(code, name string) (string, string) {
 	case "needs":
 		return i18n.T("herdr.onboard.err.needs", "Something the installer needs is missing"),
 			i18n.T("herdr.onboard.err.needsHint", "Open Details to see what, or report it and we'll help.")
+	case "admin":
+		return i18n.T("herdr.onboard.err.admin", "Herdr Core is running as administrator"),
+			i18n.T("herdr.onboard.err.adminHint", "Open a terminal as administrator, run “hc server stop”, then try again.")
 	}
 	return i18n.T("herdr.onboard.err.failed", "Something went wrong"),
 		i18n.T("herdr.onboard.err.failedHint", "Try again, or report it with the details and we'll help.")

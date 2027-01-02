@@ -83,6 +83,25 @@ Response creativity level (0-2).
 ### Tools
 Configure which tools are available.
 
+## The Personal Agent: a Fresh Chat for a New Topic {#bot-topics}
+
+One long chat with your personal agent piles up old topics. Turn on **Settings → Personal agent → Start a new chat when the topic changes**, and when you bring up something clearly unrelated, it starts a new chat by itself:
+
+- When its answer is done, your message and that answer move to the new chat, and you go on from there.
+- The earlier chat goes to Past chats, where you can read it any time.
+- Its personality, memory and background tasks stay as they are. While something is unfinished or waits for your reply, it stays where it is.
+
+The desktop app and the phones follow to the new chat and take along what you typed but did not send. **Earlier chat** in the notice takes you straight back. The switch is off by default and covers only the personal agent's main chat.
+
+## Several Chats with One Bot {#bot-chats}
+
+Besides its main chat, each bot you made can have several topics open at once, one for each thing it is on, each with its own context and title:
+
+- **Desktop**: point at the bot's row in the sidebar and click the plus, or right-click it and choose **New topic**. The topics stand under it, and the arrow after its name folds them away.
+- **Phones**: hold the bot's face, or the title in one of its chats, and choose **New Topic**. Its open topics are in both menus too.
+
+When something is done, archive its topic: it moves to the bot's Past chats, and the others stay as they are. Topics don't appear in the main chat list. `/new` in a topic starts over that topic alone. Messages from channels and scheduled tasks still go to the main chat, and changing the bot's model in Settings changes it in all its open chats.
+
 ## Auto-Titling
 
 Threads are automatically titled based on the first message. You can:

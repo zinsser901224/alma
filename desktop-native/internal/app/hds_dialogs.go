@@ -4,6 +4,7 @@ package app
 // workspace. Adding and managing computers are in hdm_dialogs.go.
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -23,10 +24,10 @@ func (a *App) hdsAsk(pd *hdsPending) {
 	}
 	s.pending = pd
 	s.renameErr, s.renameBusy, s.renameSelected, s.closeSkip, s.deleteRecord = "", false, false, false, false
+	s.renameSeeded, s.renameWas = false, ""
 	switch pd.kind {
 	case "renameTab":
-		// origin prefills the raw label: an unnamed tab opens empty.
-		s.renameText = pd.tab.Label
+		s.renameText = pd.tab.Label // hdsRenameSeed puts the name it shows
 	case "renameWorkspace":
 		s.renameText = pd.ws.Label
 	case "newGroup":
@@ -45,7 +46,10 @@ func (a *App) hdsOpenNewWorkspace(sel hdsSel) {
 	if sel.Store == nil {
 		return
 	}
-	s.newWs, s.newWsStore = true, sel.Store
+	s.newWs, s.newWsStore, s.newWsHost = true, sel.Store, ""
+	if sel.Host != nil {
+		s.newWsHost = sel.Host.ID
+	}
 	s.newWsFolder, s.newWsName = "", ""
 	s.newWsAgent = a.hdsFallbackAgent(sel.State.Installed)
 	sel.Store.RefreshAgents()
@@ -139,6 +143,11 @@ func (a *App) hdsRenameDialog(c *ui.Context, p *theme.Palette, sel hdsSel, pd hd
 		title = i18n.T("sidebar.smart.renameCategoryTitle", "Rename category")
 		placeholder = i18n.T("sidebar.smart.namePlaceholder", "Category name")
 	}
+	if open && pd.kind == "renameTab" && !s.renameSeeded {
+		s.renameSeeded = true
+		s.renameWas = hdsShownTitle(sel.State.Snapshot, pd.tab)
+		s.renameText = s.renameWas
+	}
 	cancel := func() {
 		if !s.renameBusy {
 			s.pending = nil
@@ -149,6 +158,10 @@ func (a *App) hdsRenameDialog(c *ui.Context, p *theme.Palette, sel hdsSel, pd hd
 			return
 		}
 		label := strings.TrimSpace(s.renameText)
+		if pd.kind == "renameTab" && label != "" && (label == strings.TrimSpace(pd.tab.Label) || label == herdr.TabDisplayName(pd.tab)) {
+			s.pending = nil // it is called that already
+			return
+		}
 		if pd.kind == "renameSmartCat" {
 			if label == "" {
 				s.renameErr = i18n.T("sidebar.smart.emptyName", "Enter a category name")
@@ -209,19 +222,25 @@ func (a *App) hdsRenameDialog(c *ui.Context, p *theme.Palette, sel hdsSel, pd hd
 			in := g3Input(c.Key("rename-in"), p, &s.renameText, placeholder)
 			if s.renamePres.entering {
 				in.Focus()
-				if !s.renameSelected {
-					// HerdrDialogs' onFocus select(): typing replaces the name.
-					s.renameSelected = true
-					in.SetTextSelection(0, len([]rune(s.renameText)))
-				}
+			}
+			if !s.renameSelected && open {
+				// Typing replaces the name, and ⌘C copies it.
+				s.renameSelected = true
+				in.Focus()
+				in.SetTextSelection(0, len([]rune(s.renameText)))
 			}
 			if in.Submitted() {
 				submit()
 			}
 			if pd.kind == "renameTab" {
-				a.hdsSessionTitles(c, p, herdr.SessionTitles(sel.State.Snapshot, pd.tab), func(t string) {
-					s.renameText = t
-					submit()
+				// Into the field, to change or copy; Rename takes it
+				// (GitHub: #1531, alma-releases#1109).
+				titles := slices.DeleteFunc(herdr.SessionTitles(sel.State.Snapshot, pd.tab), func(t string) bool {
+					return t == s.renameWas // in the field since it opened
+				})
+				a.hdsSessionTitles(c, p, titles, func(t string) {
+					s.renameText, s.renameSelected = t, false // selected once the field has it
+					c.Invalidate()
 				})
 			}
 			if s.renameErr != "" {
@@ -246,6 +265,15 @@ func (a *App) hdsRenameDialog(c *ui.Context, p *theme.Palette, sel hdsSel, pd hd
 			}
 		})
 	})
+}
+
+// hdsShownTitle is the name a tab goes by in the list: the one someone gave
+// it, else its agent's.
+func hdsShownTitle(s herdr.Snapshot, t herdr.Tab) string {
+	if lead := herdr.PrimaryPane(s, t); lead != nil {
+		return herdr.ConversationTitle(s, *lead)
+	}
+	return herdr.TabDisplayName(t)
 }
 
 // hdsCloseDialog is CloseConfirm. Closing what the main area shows goes
@@ -447,6 +475,7 @@ func (a *App) hdsNewWorkspaceDialog(c *ui.Context, p *theme.Palette, sel hdsSel)
 	if st == nil {
 		return
 	}
+	sel = a.hdsOnHost(sel, s.newWsHost) // All computers: not the one picked, maybe
 	cancel := func() {
 		switch {
 		case s.browse.naming:
@@ -522,7 +551,11 @@ func (a *App) hdsNewWorkspaceDialog(c *ui.Context, p *theme.Palette, sel hdsSel)
 			})
 			return
 		}
-		g4DlgHeader(c, p, i18n.T("herdr.newWorkspace.title", "New workspace"), "")
+		title := i18n.T("herdr.newWorkspace.title", "New workspace")
+		if a.hdsAllHostsOn(sel) {
+			title = i18n.T("herdr.sidebar.newWorkspaceOn", "New workspace on {{name}}", "name", hdsHostName(sel.Host))
+		}
+		g4DlgHeader(c, p, title, "")
 		ui.Column(c).Gap(11.375).Padding(sgStep6, sgStep16).Children(func() {
 			a.hdsNewWsMachines(c, p, st, sel.Host) // hds_machines.go
 			ui.Column(c).Gap(4.875).Children(func() {

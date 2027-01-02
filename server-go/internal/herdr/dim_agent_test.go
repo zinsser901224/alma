@@ -114,7 +114,9 @@ func TestDimKeptFlags(t *testing.T) {
 			t.Errorf("%s: %q", argv, got)
 		}
 	}
-	if got := strings.Join(resumeArgs("dim", []string{"--model", "m"}, "s-1"), " "); got != "--model m --resume s-1" {
+	// The session goes on with its own model: another one may have been
+	// chosen since it was started on this.
+	if got := strings.Join(resumeArgs("dim", []string{"--permission", "ask", "--model", "m", "--provider=p", "--effort", "low"}, "s-1"), " "); got != "--permission ask --resume s-1" {
 		t.Errorf("resume: %q", got)
 	}
 	if !canRestart("dim") || isResumable("dim") {

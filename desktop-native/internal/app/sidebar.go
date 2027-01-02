@@ -218,26 +218,6 @@ func (a *App) threadListView(c *ui.Context, p *theme.Palette, collapsed bool) {
 		expand(rows)
 		if len(work) > 0 {
 			workFlat = a.sbExpandTree(work, true, false)
-			// Record depth, kids & Legion leaf placement for rows inside Working without wiping mainFlat's marks.
-			n := &a.leadHub().nest
-			for _, fr := range workFlat {
-				if fr.kind == lgFlatThread {
-					if t := a.sbThread(fr.rowIdx); t != nil {
-						if fr.depth > 0 {
-							n.depth[t.ID] = fr.depth
-						}
-						if fr.kids > 0 {
-							n.kids[t.ID] = fr.kids
-						}
-						if fr.isLeaf {
-							if n.lgLeaf == nil {
-								n.lgLeaf = map[string]lgLeafInfo{}
-							}
-							n.lgLeaf[t.ID] = fr.leaf
-						}
-					}
-				}
-			}
 		}
 		shown()
 	}
@@ -283,6 +263,8 @@ func (a *App) threadListView(c *ui.Context, p *theme.Palette, collapsed bool) {
 				})
 			}
 		}
+		a.sbSimpleLink(items)
+		a.sbFlatLink(workFlat) // Working's rows, beside the list's
 		a.sb.simpleItems = items
 		a.ux20RevealCurrent()
 		count := len(rows)
@@ -315,20 +297,19 @@ func (a *App) threadListView(c *ui.Context, p *theme.Palette, collapsed bool) {
 								a.sb.rowUnder = true
 								defer func() { a.sb.rowUnder = false }()
 								for _, fr := range workFlat {
+									at := sbNestAt{line: fr.line, depth: fr.depth, gap: denGap}
 									switch fr.kind {
 									case lgFlatCmd:
 										a.lgCmdRow(c, p, fr.tree, leadNestIndent(fr.depth, denGap))
 									case lgFlatAgent:
-										a.lgAgentRow(c, p, fr.agent, leadNestIndent(fr.depth, denGap))
+										a.lgAgentRow(c, p, fr.agent, at)
 									case lgFlatHerdr:
-										ind := lgLeafIndent(fr.leaf.baseDepth, fr.leaf.sessDepth, denGap)
-										guideX := lgLeafGuideX(fr.leaf.baseDepth, denGap)
-										a.lgHerdrSessionRow(c, p, fr.session, ind, guideX, fr.leaf.last)
+										a.lgHerdrSessionRow(c, p, fr.session, at, fr.leaf)
 									default:
 										if t := a.sbThread(fr.rowIdx); t != nil {
 											if fr.isLeaf {
 												ui.Box(c.Key("lgw:" + t.ID)).Children(func() {
-													lgLeafGuide(c, p, lgLeafGuideX(fr.leaf.baseDepth, denGap), fr.leaf.last)
+													sbLeafGuide(c, p, at, fr.leaf, 0)
 													a.threadRow(c, p, t, false)
 												})
 											} else {
@@ -356,16 +337,14 @@ func (a *App) threadListView(c *ui.Context, p *theme.Palette, collapsed bool) {
 					}
 					if it.lgKind != lgFlatThread {
 						_, _, _, denGap := p1DenRow()
-						ind := leadNestIndent(it.lgDepth, denGap)
+						at := sbNestAt{line: it.line, depth: it.lgDepth, gap: denGap}
 						switch it.lgKind {
 						case lgFlatCmd:
-							a.lgCmdRow(c, p, it.lgTree, ind)
+							a.lgCmdRow(c, p, it.lgTree, leadNestIndent(it.lgDepth, denGap))
 						case lgFlatAgent:
-							a.lgAgentRow(c, p, it.lgAgent, ind)
+							a.lgAgentRow(c, p, it.lgAgent, at)
 						case lgFlatHerdr:
-							ind = lgLeafIndent(it.lgLeafInfo.baseDepth, it.lgLeafInfo.sessDepth, denGap)
-							guideX := lgLeafGuideX(it.lgLeafInfo.baseDepth, denGap)
-							a.lgHerdrSessionRow(c, p, it.lgSess, ind, guideX, it.lgLeafInfo.last)
+							a.lgHerdrSessionRow(c, p, it.lgSess, at, it.lgLeafInfo)
 						}
 						return
 					}
@@ -378,7 +357,7 @@ func (a *App) threadListView(c *ui.Context, p *theme.Palette, collapsed bool) {
 							if !it.inGroup && !collapsed {
 								if leaf, ok := a.lgLeafOf(t.ID); ok {
 									_, _, _, denGap := p1DenRow()
-									lgLeafGuide(c, p, lgLeafGuideX(leaf.baseDepth, denGap), leaf.last)
+									sbLeafGuide(c, p, sbNestAt{line: it.line, depth: it.lgDepth, gap: denGap}, leaf, 0)
 								}
 							}
 							if g := a.sbGhostAt(it.rowIdx); g != nil {
@@ -491,13 +470,13 @@ func (a *App) threadRow(c *ui.Context, p *theme.Palette, t *api.Thread, collapse
 	} else {
 		row.Height(denH)
 	}
-	nestedChild := false
+	nested := 0 // the chats over it
 	if !collapsed {
 		if leaf, ok := a.lgLeafOf(id); ok {
 			row.MarginStart(lgLeafIndent(leaf.baseDepth, leaf.sessDepth, denGap)) // legion_nest.go
 		} else if d := a.leadNestDepth(id); d > 0 {
 			row.MarginStart(leadNestIndent(d, denGap)) // lead_nest.go
-			nestedChild = true
+			nested = d
 		}
 	}
 	if a.f6.sideReq == id { // F6 (ux19_focus.go)
@@ -530,7 +509,7 @@ func (a *App) threadRow(c *ui.Context, p *theme.Palette, t *api.Thread, collapse
 		fg = p.SidebarAccFg
 	}
 	fg = w3SideRow(c, row, active, fg) // w3_retro.go
-	// pageP is for what opens beside the row, on its own paper.
+	// pageP is for what opens beside the row, on its own paper, and the lines.
 	pageP := p
 	if active && w3On() {
 		p = w3SelPalette(p, fg)
@@ -543,8 +522,12 @@ func (a *App) threadRow(c *ui.Context, p *theme.Palette, t *api.Thread, collapse
 	}
 	delClicked, foldClicked, starClicked := false, false, false
 	row.Children(func() {
-		if nestedChild {
-			leadNestConnector(c, p, denH)
+		if nested > 0 {
+			h, mid := denH, denH/2
+			if x.any() {
+				h, mid = x.simpleRowH(), denPY+16.25/2
+			}
+			sbNestLines(c, pageP, a.leadHub().nest.line[id], nested, leadNestIndent(nested, denGap), denGap, float32(math.Round(float64(h+3.25)))-h, mid, w3SideEdge(active))
 		}
 		show := hovered || menuOpen || a.armedDelete == id || a.sb.sz.rowMenu == id // ThreadDeleteButton: group-hover only, renaming or not
 		titleLine := func() {

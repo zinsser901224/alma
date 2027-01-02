@@ -16,6 +16,10 @@ import (
 const (
 	newChatModelPath  = "chat.newChatModel"
 	newChatEffortPath = "chat.newChatReasoningEffort"
+	// sideChatRunPath: a new side chat starts with its "Can run commands"
+	// switch on. Those there already keep theirs, and one about a session
+	// whose files are on another computer never runs any (GitHub: #1387).
+	sideChatRunPath = "chat.sideChatCanRun"
 )
 
 // newChatPref is chat.<key> from the settings, trimmed.
@@ -97,5 +101,8 @@ func (a *App) chatNewChats(c *ui.Context, p *theme.Palette) {
 					s.set(newChatEffortPath, v)
 				}
 			}}))
+		chatSwitch(c, p, s, "settings-chat-side-chat-run", sideChatRunPath,
+			T("settings.chat.newChats.sideChatRun", "Side chats can run commands"),
+			T("settings.chat.newChats.sideChatRunDesc", "And change files. Each side chat has its own switch"), false, nil)
 	})
 }

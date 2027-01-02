@@ -198,7 +198,7 @@ func (a *App) hdtRemoteMenuButton(c *ui.Context, p *theme.Palette, pane *hdtPane
 				if m.Item(label).Radio(q.id == st.quality).Chosen() {
 					artPrefSet(hdtRemoteQualityPref, q.id)
 					st.quality = q.id
-					st.live.SetQuality(q.q)
+					st.ask(a.hdtRemoteWant(pane.HostID, q.id))
 				}
 			}
 		})

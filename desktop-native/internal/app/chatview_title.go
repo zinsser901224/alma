@@ -457,20 +457,24 @@ func (a *App) cvShowWorkspaceFolderButton(ws *api.CVWorkspace) bool {
 	return ws != nil && ws.Name != "" && ws.Name != "Default" && !a.cvWorkspaceIsRemote(ws)
 }
 
+// cvThreadWorkspaceID is the id of the folder t works in: its artifacts
+// folder while artifacts are on, else the one it was started in.
+func cvThreadWorkspaceID(t *api.Thread) string {
+	switch {
+	case t == nil:
+	case t.EnableArtifacts && t.ArtifactWorkspaceID != nil:
+		return *t.ArtifactWorkspaceID
+	case t.WorkspaceID != nil:
+		return *t.WorkspaceID
+	}
+	return ""
+}
+
 // cvThreadWorkspace is ChatLayout's workspace fetch for the open thread:
 // its artifact workspace when artifacts are on, else its workspace,
 // fetched once per id.
 func (a *App) cvThreadWorkspace() *api.CVWorkspace {
-	t := a.threadByID(a.current)
-	if t == nil {
-		return nil
-	}
-	id := ""
-	if t.EnableArtifacts && t.ArtifactWorkspaceID != nil {
-		id = *t.ArtifactWorkspaceID
-	} else if t.WorkspaceID != nil {
-		id = *t.WorkspaceID
-	}
+	id := cvThreadWorkspaceID(a.threadByID(a.current))
 	if id == "" {
 		return nil
 	}

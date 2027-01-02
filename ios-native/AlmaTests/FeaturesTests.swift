@@ -27,6 +27,12 @@ final class FeaturesTests: XCTestCase {
         XCTAssertEqual(Feature.setting(.ship, shown: true, in: s.hiddenFeatures), [])
     }
 
+    /// The computer's list hides Remote Desktop here too (GitHub: #1565).
+    func testRemoteDesktopHides() {
+        XCTAssertFalse(settings([.string("remoteDesktop")]).shows(.remoteDesktop))
+        XCTAssertTrue(settings([.string("computers")]).shows(.remoteDesktop))
+    }
+
     func testSettingKeepsTheOtherIds() {
         let hidden = Feature.setting(.terminal, shown: false, in: ["gallery", "fromTheFuture"])
         XCTAssertEqual(hidden, ["gallery", "fromTheFuture", "terminal"])

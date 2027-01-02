@@ -1,0 +1,40 @@
+
+  >_ OpenAI Codex (v0.180.0)
+     /private/tmp/ux-hk/…/shop-service
+  permissions: YOLO mode
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  UserPromptSubmit hooks
+  1 hook needs review before it can run.
+
+› [!]  1  Unnamed hook · new
+
+  Event     UserPromptSubmit
+  Source    Project config - /private/tmp/
+            ux-hk/Example Outer Disk/shop-
+            service/.codex/hooks.json
+  Command   node "$CODEX_PROJECT_DIR/.codex/
+            hooks/inject-workflow-state.js"
+            --event UserPromptSubmit…
+  Mode      Sync
+  Timeout   20s
+  Trust     New hook - review required
+
+
+  t trust · esc back

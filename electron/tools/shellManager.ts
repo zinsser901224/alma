@@ -22,6 +22,12 @@ export function getRunningCliDirectory(): string | null {
     const bundledSource = resources ? path.join(resources, 'cli', 'alma') : '';
     const bundledRuntime = resources ? path.join(resources, 'bun', process.platform === 'win32' ? 'bun.exe' : 'bun') : '';
     const packaged = Boolean(bundledSource && bundledRuntime && fs.existsSync(bundledSource) && fs.existsSync(bundledRuntime));
+    // On Windows a packaged app has alma.exe in a folder of its own: a batch file
+    // cuts a message at its first line break (GitHub: alma-releases#1171).
+    if (packaged && process.platform === 'win32' && fs.existsSync(path.join(resources, 'cli', 'bin', 'alma.exe'))) {
+        runningCliDirectory = path.join(resources, 'cli', 'bin');
+        return runningCliDirectory;
+    }
     const source = packaged ? bundledSource : devSource;
     if (!fs.existsSync(source)) return null;
     try {

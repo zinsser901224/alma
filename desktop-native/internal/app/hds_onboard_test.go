@@ -149,6 +149,25 @@ func TestHdsOnboardRetryInstallsTheList(t *testing.T) {
 	}
 }
 
+// obAdmin: the core an administrator started, which Alma can't reach.
+func obAdmin() herdr.State {
+	st := obMissing("codex")
+	st.Setup = herdr.Setup{Phase: herdr.SetupStopped, Code: "admin",
+		Error: "the Windows core exists but this process cannot access its pipe: Access is denied. (os error 5)"}
+	return st
+}
+
+// It says what helps: trying again alone never does (GitHub:
+// alma-releases#1187).
+func TestHdsOnboardCoreOfAnAdministrator(t *testing.T) {
+	r := newObRig(t, obAdmin())
+	for _, s := range []string{"Herdr Core is running as administrator", "hc server stop"} {
+		if !r.tt.HasText(s) {
+			t.Errorf("card lacks %q: %q", s, r.tt.Texts())
+		}
+	}
+}
+
 // TestHdsOnboardShot renders the card in every language into $HDS_SHOTS
 // (skipped without it).
 func TestHdsOnboardShot(t *testing.T) {
@@ -159,7 +178,7 @@ func TestHdsOnboardShot(t *testing.T) {
 	defer i18n.SetLanguage("en")
 	for _, l := range []string{"en", "zh", "zh-TW", "ja", "ko", "ru", "tr", "vi"} {
 		i18n.SetLanguage(l)
-		for name, st := range map[string]herdr.State{"none": obMissing(), "has": obMissing("codex")} {
+		for name, st := range map[string]herdr.State{"none": obMissing(), "has": obMissing("codex"), "admin": obAdmin()} {
 			r := newObRig(t, st)
 			r.tt.SetScale(2)
 			r.tt.Advance(time.Second)

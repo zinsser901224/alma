@@ -124,7 +124,7 @@ extension PendingPrompt {
     /// What the button that submits it says: the row's own words, or Alma's
     /// where the screen has none.
     var submitLabel: String? {
-        guard let submit, cursor != nil else { return nil }
+        guard let submit, cursor != nil || submitEmpty else { return nil }
         guard submitKeys != nil else { return submit.label }
         return submit.label == "Next" ? String(localized: "Next question") : String(localized: "Submit")
     }

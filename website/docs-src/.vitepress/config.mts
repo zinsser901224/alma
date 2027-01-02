@@ -179,6 +179,7 @@ export default defineConfig({
               items: [
                 { text: 'Overview', link: '/features/' },
                 { text: 'herdr GUI Client', link: '/features/herdr' },
+                { text: 'Lead', link: '/features/lead' },
                 { text: 'Boards & Legion', link: '/features/legion' },
                 { text: 'Memory System', link: '/features/memory' },
                 { text: 'Tool Use', link: '/features/tools' },
@@ -319,6 +320,7 @@ export default defineConfig({
               items: [
                 { text: '概览', link: '/zh/features/' },
                 { text: 'herdr 图形客户端', link: '/zh/features/herdr' },
+                { text: '统筹（Lead）', link: '/zh/features/lead' },
                 { text: '看板与军团', link: '/zh/features/legion' },
                 { text: '记忆系统', link: '/zh/features/memory' },
                 { text: '工具使用', link: '/zh/features/tools' },

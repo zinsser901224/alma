@@ -14,6 +14,8 @@
         "quit": "Thoát Alma"
     },
     "personal": {
+        "topicMoved": "Chủ đề mới, cuộc trò chuyện mới",
+        "topicBack": "Cuộc trò chuyện trước",
         "notice": {
             "approved": "Đã phê duyệt. Lần chạy đang tiếp tục.",
             "denied": "Đã từ chối.",
@@ -213,6 +215,7 @@
             "loopMeta": "Mỗi {{mins}} phút · lần chạy {{count}}"
         },
         "linkMenu": {
+            "unknownAlma": "Liên kết này không dẫn tới đâu trong Alma",
             "open": "Mở liên kết",
             "openInApp": "Mở trong trình duyệt tích hợp",
             "openExternal": "Mở trong trình duyệt hệ thống",
@@ -222,6 +225,11 @@
         "sendAfterUpload": "Sẽ gửi khi tải lên xong",
         "uploadFailedRetry": "Tải lên thất bại · Thử lại",
         "retryUpload": "Thử lại tải lên",
+        "attachFailedToast": "Không đính kèm được {{name}}. Vui lòng thử lại.",
+        "attachTooLarge": "{{name}} vượt quá giới hạn {{size}}.",
+        "attachUpdateOther": "{{name}} lớn hơn 50 MB. Hãy cập nhật Alma trên {{host}} để gửi tệp lớn hơn.",
+        "theOtherComputer": "máy tính kia",
+        "pasteImageUnreadable": "Không đọc được ảnh trong bộ nhớ tạm. Hãy lưu thành tệp rồi đính kèm.",
         "uploadFailedToast": "Không thể tải lên {{name}}. Bấm vào để thử lại.",
         "uploadFailedBlocks": "Có ảnh chưa tải lên được. Hãy thử lại hoặc gỡ nó rồi gửi.",
         "find": {
@@ -324,6 +332,7 @@
             "emptyHint": "Chưa cất gì. Nhấn {{key}} khi có tin nhắn trong ô nhập để cất nó."
         },
         "continueTurnMessage": "Tiếp tục",
+        "replyInterrupted": "Phản hồi bị gián đoạn",
         "responseInterrupted": "Phản hồi bị gián đoạn. Nội dung ở trên có thể chưa đầy đủ; hãy gửi tin nhắn khác để tiếp tục.",
         "enterToContinue": "Nhấn Enter để tiếp tục, hoặc gõ tin nhắn",
         "loadSlow": "Vẫn đang tải cuộc trò chuyện này…",
@@ -1067,6 +1076,8 @@
             "overBudget": "Tiến trình nền tạm dừng cho đến ngày mai.",
             "noLimit": "Không giới hạn",
             "report": "Báo kết quả về cuộc trò chuyện chính",
+            "newTopics": "Bắt đầu cuộc trò chuyện mới khi đổi chủ đề",
+            "newTopicsHint": "Cuộc trò chuyện cũ sẽ nằm trong Cuộc trò chuyện trước đây.",
             "routeEmail": "Email mới",
             "autoHandle": "Cho phép các tin nhắn này bắt đầu công việc",
             "autoHandleHint": "Khi tắt, chúng chỉ được ghi nhận",
@@ -1541,6 +1552,9 @@
             "unreadOpens": "Khi bấm vào tin nhắn chưa đọc",
             "unreadOpensChat": "Mở cuộc trò chuyện",
             "unreadOpensInbox": "Hiện trong hộp thư đến",
+            "openAtLaunch": "Mở khi khởi động",
+            "openAtLaunchNew": "Cuộc trò chuyện mới",
+            "openAtLaunchBot": "Trò chuyện với {{name}}",
             "inboxReminder": "Nhắc hộp thư đến hằng ngày"
         },
         "toolModel": {
@@ -1793,6 +1807,7 @@
             "infographicEnabled": "Bật trực quan hoá infographic",
             "companionEnabled": "Nhân vật đồng hành",
             "sidebarAlmaCard": "Thẻ Alma ở đầu thanh bên",
+            "sidebarAlmaSteady": "Giữ nguyên cỡ ảnh đại diện khi mở trò chuyện của Alma",
             "autoCollapseReasoning": "Tự động thu gọn quá trình suy luận",
             "autoSettle": {
                 "title": "Đánh dấu Hoàn tất cho luồng không hoạt động",
@@ -1848,7 +1863,9 @@
             "newChats": {
                 "lastUsed": "Dùng gần đây nhất",
                 "model": "Mô hình",
-                "effort": "Độ sâu suy nghĩ"
+                "effort": "Độ sâu suy nghĩ",
+                "sideChatRun": "Trò chuyện phụ được chạy lệnh",
+                "sideChatRunDesc": "Và sửa tệp. Mỗi trò chuyện phụ có công tắc riêng"
             },
             "incognitoByDefault": "Bắt đầu cuộc trò chuyện mới ở chế độ ẩn danh",
             "openLinksInApp": "Mở liên kết trong trình duyệt tích hợp",
@@ -1894,6 +1911,7 @@
             "codeFontFamily": "Phông chữ mã",
             "codeFontDefault": "Mặc định (Ioskeley Mono)",
             "fontSize": "Cỡ chữ",
+            "chatFontSize": "Cỡ chữ trò chuyện",
             "small": "Nhỏ",
             "medium": "Vừa",
             "large": "Lớn",
@@ -2091,6 +2109,7 @@
                 "connectedNow": "Đang kết nối",
                 "lastSeen": "Lần cuối {{when}}",
                 "justNow": "vừa xong",
+                "rename": "Đổi tên điện thoại",
                 "remove": "Gỡ điện thoại",
                 "removeTitle": "Gỡ “{{name}}”?",
                 "removeDescription": "Điện thoại này sẽ mất quyền truy cập máy tính và không còn nhận thông báo từ đó. Để dùng lại, hãy quét mã ghép đôi trên trang này.",
@@ -2350,6 +2369,10 @@
             "switchSidebar": {
                 "label": "Chuyển thanh bên",
                 "description": "Chuyển thanh bên giữa Alma và Herdr"
+            },
+            "openInbox": {
+                "label": "Mở Hộp thư đến",
+                "description": "Mở hộp thư đến; nhấn lần nữa để quay lại"
             },
             "toggleWhisper": {
                 "label": "Bật/tắt nhập bằng giọng nói",
@@ -3286,14 +3309,14 @@
         },
         "chromeRelay": {
             "title": "Tiện ích trình duyệt",
-            "regenerateConfirm": "Tạo token xác thực mới? Tiện ích sẽ tự đọc từ thư mục của nó; bản cài từ thư mục khác phải thêm lại.",
+            "regenerateConfirm": "Tạo token xác thực mới? Tiện ích sẽ tự nhận token mới từ Alma; bản cài từ thư mục khác phải thêm lại.",
             "connected": "Đã kết nối",
             "disconnected": "Chưa kết nối",
             "authToken": "Token xác thực",
             "copied": "Đã sao chép",
             "copy": "Sao chép",
             "regenerate": "Tạo lại",
-            "tokenDescription": "Tiện ích đọc token từ thư mục của nó. Hãy giữ bí mật.",
+            "tokenDescription": "Tiện ích tự nhận token từ Alma. Hãy giữ bí mật.",
             "launchChrome": "Khởi chạy",
             "launchDescription": "Hoạt động với Chromium và Chrome for Testing.",
             "launchUnsupported": "Google Chrome không cho phép điều này. Hãy thêm tiện ích theo các bước ở trên.",
@@ -3756,7 +3779,6 @@
             "msgJoinedGroup": "Bot đã tham gia trò chuyện nhóm",
             "msgLeftGroup": "Bot đã rời trò chuyện nhóm",
             "errPickMember": "Chọn ít nhất một bot thành viên",
-            "msgDeletedRoom": "Đã xoá phòng",
             "avatar": "Ảnh đại diện",
             "avatarFace": "Hình học",
             "avatarEmoji": "Emoji",
@@ -3879,6 +3901,7 @@
         "recordingElsewhere": "Đang ghi vào “{{title}}”. Nhấp để dừng",
         "processing": "Đang xử lý giọng nói...",
         "modelNotDownloaded": "Chưa tải mô hình giọng nói. Vào Cài đặt > Giọng nói để tải xuống.",
+        "needsCloudHere": "Máy tính này không có mô hình giọng nói riêng. Trên máy tính đã kết nối, hãy chọn nhà cung cấp đám mây trong Cài đặt > Giọng nói.",
         "noAudioData": "Không ghi được dữ liệu âm thanh",
         "noSound": "Micrô chỉ gửi tiếng im lặng. Hãy kiểm tra thiết bị đầu vào trong cài đặt âm thanh.",
         "noSpeech": "Không nhận dạng được giọng nói",
@@ -4773,15 +4796,20 @@
             "unreadable": "Không thể đọc đường dẫn: {{path}}",
             "failed": "Không thể mở trong Alma: {{error}}"
         },
-        "deleteConfirm": "Xoá dự án này? Các cuộc trò chuyện của dự án không bị xoá: chúng bị ẩn cùng dự án và trở lại nếu bạn thêm lại thư mục này làm dự án. Thư mục dự án không bị đụng tới.",
+        "deleteConfirm": "Xoá dự án này? Các cuộc trò chuyện của dự án không bị xoá: chúng bị ẩn cùng dự án cho đến khi bạn khôi phục nó trong Dự án đã lưu trữ. Thư mục dự án không bị đụng tới.",
         "deleteFailed": "Không thể xoá dự án",
         "deleteKeepThreads": {
             "menu": "Xoá dự án…",
             "title": "Xoá dự án “{{name}}”?",
             "description": "Thao tác này chỉ gỡ dự án khỏi Alma. Thư mục dự án không bị xoá.",
-            "descriptionWithThreads": "Thao tác này chỉ gỡ dự án khỏi Alma. {{count}} cuộc trò chuyện của dự án được giữ lại nhưng bị ẩn cùng dự án và trở lại nếu bạn thêm lại thư mục này làm dự án. Thư mục dự án không bị xoá.",
+            "descriptionWithThreads": "Thao tác này chỉ gỡ dự án khỏi Alma. {{count}} cuộc trò chuyện của dự án được giữ lại nhưng bị ẩn cùng dự án; để lấy lại, hãy khôi phục dự án trong Cài đặt → Dự án. Thư mục dự án không bị xoá.",
             "confirm": "Xoá dự án"
         },
+        "deleted": "Đã xoá dự án",
+        "archivedProjects": "Dự án đã lưu trữ",
+        "archivedChats": "{{count}} cuộc trò chuyện",
+        "restore": "Khôi phục",
+        "alreadyAdded": "“{{name}}” đã là một dự án",
         "deleteDefaultForbidden": "Không thể xoá dự án mặc định.",
         "noWorkspaces": "Chưa có dự án nào",
         "searchProjects": "Tìm dự án…",
@@ -5367,7 +5395,8 @@
         "dockRestore": "Khôi phục",
         "hdUnavailable": "Không thể mở thư mục của cuộc trò chuyện này từ đây.",
         "hdMachineGone": "Mục này không còn trên máy đó nữa.",
-        "hdMachineFilesOnly": "Với cuộc trò chuyện trên {{machine}}, chỉ tệp của máy đó mới hiển thị được ở đây.",
+        "hdMachineFilesOnly": "Với cuộc trò chuyện trên {{machine}}, ở đây chỉ hiển thị được tệp và thay đổi.",
+        "hdMachineGitOld": "Hãy cập nhật Alma trên máy tính kết nối với {{machine}} để xem các commit ở đây.",
         "changeKind": {
             "code": "Mã",
             "tests": "Kiểm thử",
@@ -5384,8 +5413,6 @@
         },
         "resizeColumn": "Kéo để đổi kích thước, nhấp đúp để vừa khít",
         "railPin": "Giữ thanh công cụ mở",
-        "dockPin": "Giữ mở trong cuộc trò chuyện này",
-        "dockUnpin": "Ngừng giữ mở",
         "railUnpin": "Tự động ẩn thanh công cụ",
         "railShow": "Hiện thanh công cụ",
         "showExplorer": "Hiện trình khám phá",
@@ -6546,6 +6573,7 @@
             "panes_other": "{{count}} khung",
             "workspaces": "Không gian làm việc",
             "newTab": "Thẻ mới",
+            "newWorkspaceOn": "Không gian làm việc mới trên {{name}}",
             "today": "Hôm nay",
             "yesterday": "Hôm qua",
             "earlier": "Trước đó",
@@ -6605,6 +6633,7 @@
             "asksFirst": "{{name}} hỏi điều gì đó trước khi bắt đầu. Trả lời ở trên rồi gửi tin nhắn.",
             "agentFailed": "{{agent}} không khởi động",
             "elsewhere": "Ở không gian làm việc khác",
+            "otherComputer": "Trên máy tính khác",
             "title": "Cuộc trò chuyện mới",
             "hintStart": "bắt đầu",
             "hintWorkspace": "không gian làm việc",
@@ -6803,6 +6832,8 @@
                 "unsupported": "Máy tính này chưa được hỗ trợ",
                 "needs": "Thiếu thứ gì đó mà trình cài đặt cần",
                 "needsHint": "Mở Chi tiết để xem là gì, hoặc báo lỗi và chúng tôi sẽ hỗ trợ.",
+                "admin": "Herdr Core đang chạy với quyền quản trị viên",
+                "adminHint": "Mở terminal với quyền quản trị viên, chạy “hc server stop”, rồi thử lại.",
                 "failed": "Đã xảy ra lỗi",
                 "failedHint": "Hãy thử lại, hoặc báo lỗi kèm chi tiết và chúng tôi sẽ hỗ trợ."
             }
@@ -6943,6 +6974,11 @@
             "connect": "Kết nối",
             "fullScreen": "Toàn màn hình",
             "exitFullScreen": "Thoát toàn màn hình",
+            "pip": "Hình trong hình",
+            "newWindow": "Mở trong cửa sổ mới",
+            "bringBack": "Đưa về đây",
+            "inWindow": "Đang mở trong cửa sổ riêng",
+            "inPip": "Đang hiển thị ở chế độ Hình trong hình",
             "filesCount": "{{count}} tệp",
             "filesUpdate": "Hãy cập nhật Alma trên máy tính đó để sao chép tệp.",
             "filesReady": "{{name}} đã sẵn sàng để dán trên máy tính đó.",
@@ -7151,6 +7187,19 @@
             "restartNote": "Chuyển đổi sẽ khởi động lại {{name}} và giữ phiên này.",
             "sleepNote": "Áp dụng khi cuộc trò chuyện này thức dậy."
         },
+        "codexHooks": {
+            "more": "Hiện thêm sự kiện",
+            "trustAll": "Tin cậy tất cả",
+            "trust": "Tin cậy hook này",
+            "skip": "Không tin cậy",
+            "next": "Xem mục tiếp theo"
+        },
+        "ompAsk": {
+            "progress": "Đã trả lời {{answered}}/{{total}}",
+            "review": "Gửi các câu trả lời này?",
+            "noAnswer": "Chưa trả lời",
+            "more": "Hiện thêm lựa chọn"
+        },
         "prompt": {
             "waiting": "Đang chờ bạn",
             "typeSomething": "Nhập nội dung",
@@ -7342,6 +7391,10 @@
         "lead": "Alma làm việc trong nhóm thẻ riêng và không đụng đến các thẻ của bạn.",
         "yourTab": "Thẻ của bạn",
         "browser": "trình duyệt của bạn",
+        "addTo": "Thêm vào {{browser}}",
+        "storeHint": "Thêm Alma Browser trên trang vừa mở",
+        "byHand": "Thêm thủ công",
+        "store": "Cửa hàng",
         "step1": "Mở trang tiện ích",
         "step1Paste": "Dán {{address}} vào thanh địa chỉ",
         "step2": "Bật Chế độ nhà phát triển, góc trên bên phải",
@@ -7728,6 +7781,8 @@
         "handoff": {
             "menu": "Bàn giao…",
             "title": "Bàn giao",
+            "to": "Đến",
+            "newChat": "Cuộc trò chuyện mới",
             "agent": "Tác nhân",
             "computer": "Máy tính",
             "thisComputer": "Máy tính này",
@@ -8096,6 +8151,11 @@
         }
     },
     "bots": {
+        "topics": {
+            "new": "Chủ đề mới",
+            "hide": "Ẩn các chủ đề",
+            "show": "Hiện các chủ đề"
+        },
         "responding": "{{name}} đang trả lời…",
         "thinking": "{{name}} đang suy nghĩ",
         "thinkingTwo": "{{a}} và {{b}} đang suy nghĩ",
@@ -8131,6 +8191,9 @@
             "pause": "Tạm dừng",
             "pausedByUser": "Tạm dừng bởi người dùng",
             "pausedReason": "Tạm dừng: {{reason}}",
+            "rename": "Đổi tên phòng",
+            "delete": "Xoá phòng",
+            "deleteDesc": "Các bot ngừng làm việc trong phòng này. Cuộc trò chuyện và tin nhắn vẫn ở lại trong danh sách của bạn.",
             "hideGoal": "Ẩn mục tiêu",
             "showGoal": "Hiện mục tiêu"
         },

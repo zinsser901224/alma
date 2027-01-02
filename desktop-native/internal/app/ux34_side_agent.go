@@ -144,7 +144,7 @@ func (a *App) ux34SlashCommands(sel *hdcSel, cmds []herdr.SlashCommand) []herdr.
 	if len(cmds) == 0 || a.ux34ParentOf(sel) == "" {
 		return cmds
 	}
-	return append(slices.Clone(cmds), herdr.SlashCommand{Name: "side", Source: "builtin",
+	return append(slices.Clone(cmds), herdr.SlashCommand{Name: "side", Source: herdr.SourceAlma,
 		Description: i18n.T("chat.sideChat.commandDescription", "Ask a side question with this chat's context, apart from it")})
 }
 

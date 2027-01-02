@@ -79,7 +79,8 @@ func (a *App) hdsPage(c *ui.Context, p *theme.Palette) {
 		if spaceID != "" {
 			last = a.hds.lastIn[hdsLastKey(sel.Host.ID, spaceID)]
 		}
-		if id, _ := hdsPickInAt(list, "", last, c.Now().UnixMilli()); id != "" {
+		nowMs := c.Now().UnixMilli()
+		if id, _ := hdsPickInAt(list, "", last, nowMs, a.hdsPutAway(sel, nowMs)); id != "" {
 			topPane = id
 			hostID := sel.Host.ID
 			a.update(func() {

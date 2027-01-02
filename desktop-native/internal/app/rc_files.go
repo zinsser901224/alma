@@ -216,7 +216,9 @@ func (a *App) rcAttachFile(key, path, name, mediaType string, size int64) {
 		return
 	}
 	if size > rcUploadMax {
-		a.update(func() { a.showError(fmt.Sprintf("File %q exceeds 8GB limit", name)) })
+		a.update(func() {
+			a.showError(i18n.T("chat.attachTooLarge", "{{name}} is over the {{size}} limit.", "name", name, "size", "8 GB"))
+		})
 		return
 	}
 	at := &cmpAtt{name: name, mediaType: mediaType, size: size, uploading: true}
@@ -230,12 +232,12 @@ func (a *App) rcAttachFile(key, path, name, mediaType string, size int64) {
 				if errors.Is(err, api.ErrCmpNoChunks) {
 					host := a.rcHostName()
 					if host == "" {
-						host = "the other computer"
+						host = i18n.T("chat.theOtherComputer", "the other computer")
 					}
-					a.showError(fmt.Sprintf("File %q exceeds 50MB limit. Update Alma on %s to send bigger files.", name, host))
+					a.showError(i18n.T("chat.attachUpdateOther", "{{name}} is over 50 MB. Update Alma on {{host}} to send larger files.", "name", name, "host", host))
 					return
 				}
-				a.showError(fmt.Sprintf("Failed to attach %q. Please try again.", name))
+				a.cmpAttachFailed(name)
 				return
 			}
 			at.filePath, at.uploading = up.FilePath, false

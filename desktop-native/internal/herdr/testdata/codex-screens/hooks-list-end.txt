@@ -1,0 +1,24 @@
+
+  >_ OpenAI Codex (v0.180.0)
+     /private/tmp/ux-hk/Example Outer Disk/shop-service
+  permissions: YOLO mode
+
+
+  Hooks
+  Lifecycle hooks from config and enabled plugins.
+
+  ⚠ 5 hooks need review before they can run.
+
+  Event               Active/Installed
+↑
+  SessionEnd          0/0
+  UserPromptSubmit    0/1 !
+  SubagentStart       0/0
+  SubagentStop        0/0
+  Stop                0/1 !
+  Interrupt           0/0
+  PreModelRequest     0/0
+› PostModelRequest    0/0
+
+
+  t trust all · enter review · esc close

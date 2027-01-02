@@ -476,6 +476,7 @@ func (a *App) rcConnect(base string) {
 	sock.OnConnect = func() {
 		a.update(func() {
 			a.connected = true
+			a.msgPicsReconnected() // msg_pic_again.go
 			if a.rc.dock {
 				a.ux34DockConnected() // ux34_side_home.go
 				return

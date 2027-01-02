@@ -492,8 +492,8 @@ struct SentFileCard: View {
     enum Look {
         /// A line in a reply.
         case reply
-        /// Its first page, its name at its side or under it.
-        case sheet(beside: Bool)
+        /// Its first page, its name under it.
+        case sheet
         /// On the user's side of the chat, as wide as its name.
         case chip
         /// In a bot chat's bubble, which is its surface, in the colour of
@@ -571,8 +571,8 @@ struct SentFileCard: View {
                 FileWords(name: name, mediaType: "", loading: loading, note: item?.note, ink: ink, muted: ink.opacity(0.6))
                     .frame(minHeight: 28)
                     .contentShape(Rectangle())
-            case .sheet(let beside):
-                SheetLabel(file: ReplyFile(name: name, route: route, path: place, title: title, caption: caption ?? ""), beside: beside,
+            case .sheet:
+                SheetLabel(file: ReplyFile(name: name, route: route, path: place, title: title, caption: caption ?? ""),
                            loading: loading, note: item?.note, zoom: zoom)
             case .reply:
                 ReplyRowLabel(title: title ?? name, place: bytes > 0 && item?.note == nil ? SheetLabel.size(bytes) : "", caption: caption ?? "", end: .go, isFile: true) {

@@ -63,6 +63,8 @@ enum Theme {
         /// A code block: --card-2 inside a --line-2 hairline.
         static let codeBlock = dyn(0xf9f9fb, 0x1f1f23)
         static let codeEdge = Palette.line2
+        /// The sheet a note's first page is set on (SheetPaper).
+        static let paper = dyn(0xffffff, 0x2d2d33)
         /// An inline `code` span: a wash of the text colour, so it shows on
         /// the white thread and on the grey personal page alike.
         static let inlineCode = dynA(0x1c1c21, 0.07, 0xffffff, 0.1)

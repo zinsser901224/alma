@@ -695,7 +695,8 @@ const LeadSkill = "---\n" +
 	"| `alma lead status` | Every thread and its state. |\n" +
 	"| `alma lead archive <n>` | Hide a thread that is finished with. |\n" +
 	"| `alma lead attach <ref>` | An existing conversation (`alma:<id>`, `herdr:<pane>`) joins this lead. |\n" +
-	"| `alma lead handoff --to claude [--computer NAME] [--workspace WS] [--cwd DIR] [--new-workspace] [--model M] [--effort E] \"<what to do next>\"` | Continue this conversation in another agent: it starts with a summary of this one. |\n" +
+	"| `alma lead handoff --to claude [--computer NAME] [--workspace WS] [--cwd DIR] [--new-workspace] [--model M] [--effort E] \"<what to do next>\"` | Continue this conversation in another agent: it starts with the last messages of this one, word for word. |\n" +
+	"| `alma lead handoff --to back \"<what to do next>\"` | Hand the work back to the conversation it came from, with what was said here since. |\n" +
 	"| `alma herdr computers --workspaces` | Every computer, this one too: online or not, and its workspaces — for `--computer` (or `--computer auto`). |\n" +
 	"\n" +
 	"## How to lead\n" +
@@ -769,10 +770,16 @@ const LeadSkill = "---\n" +
 	"## Handing off\n" +
 	"\n" +
 	"`alma lead handoff --to <agent>` ends this conversation's work here and\n" +
-	"continues it elsewhere: the new conversation starts with a summary of this\n" +
-	"one and your note, and can read more with `alma lead read <ref>`. Use it when\n" +
-	"the user asks, or when the rest of the work belongs in another agent or on\n" +
-	"another computer. Tell the user where it continues.\n"
+	"continues it elsewhere: the new conversation starts with the last messages of\n" +
+	"this one word for word, a summary of what came before them, and your note, and\n" +
+	"can read more with `alma lead read <ref>`. Use it when the user asks, or when the\n" +
+	"rest of the work belongs in another agent or on another computer. Tell the\n" +
+	"user where it continues.\n" +
+	"\n" +
+	"A conversation that was handed off takes its work back the same way: in the\n" +
+	"one it went to, `alma lead handoff --to back \"<note>\"` tells the first one what was\n" +
+	"said since and goes on there. Use it when the user asks for the work back, or\n" +
+	"when your note asked for a part of it only.\n"
 
 // LegionSkill is electron/legion/skill.ts LEGION_SKILL.
 const LegionSkill = "---\n" +

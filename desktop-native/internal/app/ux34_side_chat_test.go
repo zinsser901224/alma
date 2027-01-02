@@ -495,6 +495,45 @@ func TestUx34CanRunLiftsReadOnly(t *testing.T) {
 	}
 }
 
+// Settings → Chat "Side chats can run commands" is where a new side chat's
+// switch starts: one turned off again stays off, one there already keeps its
+// own, and one about a session on another computer never runs any
+// (GitHub: #1387).
+func TestUx34CanRunByDefault(t *testing.T) {
+	oldLocal := cvLocalPath
+	local := filepath.Join(t.TempDir(), "local.json")
+	cvLocalPath = func() string { return local }
+	defer func() { cvLocalPath = oldLocal }()
+	ux34Sides = map[string]*ux34Side{"side": {Parent: "main", Base: 2}}
+	defer func() { ux34Sides = nil }()
+	a, _ := liveApp()
+	draft := ux34DraftKey("main")
+	if a.ux34CanRun(draft) {
+		t.Fatal("a new side chat can run commands with nothing set")
+	}
+	if a.settingsTree == nil {
+		a.settingsTree = map[string]any{}
+	}
+	a.settingsTree["chat"] = map[string]any{"sideChatCanRun": true}
+	if !a.ux34CanRun(draft) {
+		t.Fatal("the setting did not reach a new side chat")
+	}
+	if a.ux34CanRun("side") {
+		t.Fatal("the setting changed a side chat already there")
+	}
+	a.ux34SetCanRun(draft, false)
+	if a.ux34CanRun(draft) {
+		t.Fatal("a new side chat's switch can't be turned off")
+	}
+	if !a.ux34CanRun(ux34DraftKey("other")) {
+		t.Fatal("turning one off turned another off")
+	}
+	a.ux34DropDraft(draft)
+	if !a.ux34CanRun(draft) {
+		t.Fatal("the next side chat kept the last one's switch")
+	}
+}
+
 // The switch sits above the dock side chat's composer and flips the blank
 // side chat it belongs to.
 func TestUx34RunSwitchInDock(t *testing.T) {

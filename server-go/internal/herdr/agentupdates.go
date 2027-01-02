@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/alma/server-go/internal/lazyre"
+	"github.com/yetone/alma/server-go/internal/usershell"
 )
 
 // The coding agents on this computer, their versions, and updating them
@@ -538,10 +539,7 @@ func LoginEnv(goos, home string, base func() []string, more func() string, ttl t
 		if goos != "windows" {
 			shell := envValue(env, "SHELL")
 			if shell == "" {
-				shell = "/bin/bash"
-				if goos == "darwin" {
-					shell = "/bin/zsh"
-				}
+				shell = usershell.Login("")
 			}
 			sctx, cancel := context.WithTimeout(ctx, shellProbeTimeout)
 			out := runProbe(sctx, shell, []string{"-ilc", "echo " + loginEnvMark + "; /usr/bin/env -0"}, home, envWith(env, "TERM", "dumb"))

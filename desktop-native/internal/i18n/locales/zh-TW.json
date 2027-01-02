@@ -14,6 +14,8 @@
         "quit": "退出 Alma"
     },
     "personal": {
+        "topicMoved": "換了話題，已接著在新對話裡聊",
+        "topicBack": "之前的對話",
         "notice": {
             "approved": "已同意，執行繼續中。",
             "denied": "已拒絕。",
@@ -213,6 +215,7 @@
             "loopMeta": "每 {{mins}} 分鐘 · 第 {{count}} 次"
         },
         "linkMenu": {
+            "unknownAlma": "這個連結在 Alma 裡沒有對應的頁面",
             "open": "開啟連結",
             "openInApp": "在內建瀏覽器中開啟",
             "openExternal": "在系統瀏覽器中開啟",
@@ -222,6 +225,11 @@
         "sendAfterUpload": "上傳完成後傳送",
         "uploadFailedRetry": "上傳失敗 · 重試",
         "retryUpload": "重新上傳",
+        "attachFailedToast": "{{name}} 沒能加入，請再試一次。",
+        "attachTooLarge": "{{name}} 超過了 {{size}} 的上限。",
+        "attachUpdateOther": "{{name}} 超過了 50 MB。更新 {{host}} 上的 Alma 後，就能傳送更大的檔案。",
+        "theOtherComputer": "另一台電腦",
+        "pasteImageUnreadable": "讀不出剪貼簿裡的圖片。請先存成檔案再加入。",
         "uploadFailedToast": "{{name}} 上傳失敗，點選它重試。",
         "uploadFailedBlocks": "有一張圖片沒有上傳成功，請重試或移除後再傳送。",
         "find": {
@@ -324,6 +332,7 @@
             "emptyHint": "暫存是空的。輸入框裡有內容時按 {{key}} 即可暫存。"
         },
         "continueTurnMessage": "繼續",
+        "replyInterrupted": "回覆已中斷",
         "responseInterrupted": "回覆已中斷，以上內容可能不完整。可以繼續提問。",
         "enterToContinue": "按 Enter 繼續，或輸入新訊息",
         "loadSlow": "對話仍在載入…",
@@ -1070,6 +1079,8 @@
             "overBudget": "背景執行已暫停，明天恢復。",
             "noLimit": "不限",
             "report": "把結果彙報到主對話",
+            "newTopics": "換了話題就自動開始新對話",
+            "newTopicsHint": "之前的對話會放進「歷史對話」。",
             "routeEmail": "新郵件",
             "autoHandle": "允許這些訊息直接開工",
             "autoHandleHint": "關閉時只記錄",
@@ -1544,6 +1555,9 @@
             "unreadOpens": "點選未讀訊息時",
             "unreadOpensChat": "開啟對話",
             "unreadOpensInbox": "在收件匣裡看",
+            "openAtLaunch": "啟動時打開",
+            "openAtLaunchNew": "新對話",
+            "openAtLaunchBot": "和 {{name}} 的對話",
             "inboxReminder": "每日收件匣提醒"
         },
         "toolModel": {
@@ -1796,6 +1810,7 @@
             "infographicEnabled": "啟用資訊圖視覺化",
             "companionEnabled": "擬人陪伴",
             "sidebarAlmaCard": "側邊欄頂部的 Alma 卡片",
+            "sidebarAlmaSteady": "開啟主對話時頭像保持原大小",
             "autoCollapseReasoning": "預設摺疊思考過程",
             "autoSettle": {
                 "title": "閒置工作階段標為完成",
@@ -1851,7 +1866,9 @@
             "newChats": {
                 "lastUsed": "上次用的",
                 "model": "模型",
-                "effort": "思考深度"
+                "effort": "思考深度",
+                "sideChatRun": "旁聊可以執行命令",
+                "sideChatRunDesc": "也能修改檔案。每個旁聊裡還有自己的開關"
             },
             "incognitoByDefault": "新對話預設無痕",
             "openLinksInApp": "在內建瀏覽器開啟連結",
@@ -1897,6 +1914,7 @@
             "codeFontFamily": "程式碼字型",
             "codeFontDefault": "預設（Ioskeley Mono）",
             "fontSize": "字型大小",
+            "chatFontSize": "對話字型大小",
             "small": "小",
             "medium": "中",
             "large": "大",
@@ -2096,6 +2114,7 @@
                 "connectedNow": "已連線",
                 "lastSeen": "最近連線 {{when}}",
                 "justNow": "剛剛",
+                "rename": "重新命名手機",
                 "remove": "移除手機",
                 "removeTitle": "移除「{{name}}」？",
                 "removeDescription": "這台手機將無法再存取這台電腦，也不會再收到它的通知。如需再次使用，請重新掃描本頁的配對碼。",
@@ -2355,6 +2374,10 @@
             "switchSidebar": {
                 "label": "切換 Alma / Herdr 側邊欄",
                 "description": "在 Alma 和 Herdr 兩個側邊欄之間切換"
+            },
+            "openInbox": {
+                "label": "開啟收件匣",
+                "description": "開啟收件匣，再按一次回到原處"
             },
             "toggleWhisper": {
                 "label": "切換語音輸入",
@@ -3293,14 +3316,14 @@
         },
         "chromeRelay": {
             "title": "瀏覽器擴充功能",
-            "regenerateConfirm": "確定重新生成認證 token？擴充功能會從它的資料夾裡讀取新 token；從別的資料夾載入的擴充功能需要重新安裝。",
+            "regenerateConfirm": "確定重新生成認證 token？擴充功能會自動從 Alma 取得新 token；從別的資料夾載入的擴充功能需要重新安裝。",
             "connected": "已連線",
             "disconnected": "未連線",
             "authToken": "認證 Token",
             "copied": "已複製",
             "copy": "複製",
             "regenerate": "重新生成",
-            "tokenDescription": "擴充功能會從自己的資料夾裡讀取，請保密。",
+            "tokenDescription": "擴充功能會自動從 Alma 取得，請保密。",
             "launchChrome": "啟動",
             "launchDescription": "適用於 Chromium 和 Chrome for Testing。",
             "launchUnsupported": "Google Chrome 不允許這樣載入擴充功能，請按上面的步驟安裝。",
@@ -3763,7 +3786,6 @@
             "msgJoinedGroup": "機器人已加入群聊",
             "msgLeftGroup": "機器人已退出群聊",
             "errPickMember": "請至少選擇一個機器人成員",
-            "msgDeletedRoom": "已刪除房間",
             "avatar": "頭像",
             "avatarFace": "幾何",
             "avatarEmoji": "表情符號",
@@ -3886,6 +3908,7 @@
         "recordingElsewhere": "正在錄入「{{title}}」，點選停止",
         "processing": "正在處理語音…",
         "modelNotDownloaded": "語音模型未下載，請前往 設定 > 語音 下載。",
+        "needsCloudHere": "這台電腦沒有自己的語音模型。請在已連線的電腦上，到 設定 > 語音 選擇雲端供應商。",
         "noAudioData": "未捕獲到音訊資料",
         "noSound": "麥克風只錄到了靜音，請在聲音設定中檢查輸入裝置。",
         "noSpeech": "沒有辨識到語音",
@@ -4794,15 +4817,20 @@
             "unreadable": "無法讀取路徑：{{path}}",
             "failed": "無法在 Alma 中開啟：{{error}}"
         },
-        "deleteConfirm": "確定要刪除此專案嗎？專案裡的對話不會被刪除，會隨專案一起隱藏；以後再把這個資料夾新增為專案，對話會一起恢復。專案資料夾也不會動。",
+        "deleteConfirm": "確定要刪除此專案嗎？專案裡的對話不會被刪除，會隨專案一起隱藏，在「已封存專案」裡恢復專案就能找回。專案資料夾也不會動。",
         "deleteFailed": "刪除專案失敗",
         "deleteKeepThreads": {
             "menu": "刪除專案…",
             "title": "刪除專案「{{name}}」？",
             "description": "只會從 Alma 中移除這個專案，專案資料夾不會被刪除。",
-            "descriptionWithThreads": "只會從 Alma 中移除這個專案：其中 {{count}} 個對話會保留，但隨專案一起隱藏；以後再把這個資料夾新增為專案，對話會一起恢復。專案資料夾也不會被刪除。",
+            "descriptionWithThreads": "只會從 Alma 中移除這個專案：其中 {{count}} 個對話會保留，但隨專案一起隱藏；想找回來，在「設定 → 專案」裡恢復這個專案就行。專案資料夾也不會被刪除。",
             "confirm": "刪除專案"
         },
+        "deleted": "專案已刪除",
+        "archivedProjects": "已封存專案",
+        "archivedChats": "{{count}} 個對話",
+        "restore": "恢復",
+        "alreadyAdded": "「{{name}}」已經是專案了",
         "deleteDefaultForbidden": "預設專案無法刪除。",
         "noWorkspaces": "暫無專案",
         "searchProjects": "搜尋專案…",
@@ -5388,7 +5416,8 @@
         "dockRestore": "還原",
         "hdUnavailable": "無法從這裡開啟這條對話的資料夾。",
         "hdMachineGone": "那台機器上已經沒有它了。",
-        "hdMachineFilesOnly": "{{machine}} 上的工作階段，這裡只能檢視它的檔案。",
+        "hdMachineFilesOnly": "{{machine}} 上的工作階段，這裡只能檢視檔案、變更和提交。",
+        "hdMachineGitOld": "請更新連線到 {{machine}} 的那台電腦上的 Alma，才能在這裡檢視提交。",
         "changeKind": {
             "code": "程式碼",
             "tests": "測試",
@@ -5405,8 +5434,6 @@
         },
         "resizeColumn": "拖曳調整寬度，雙擊恢復自動寬度",
         "railPin": "固定工具列",
-        "dockPin": "固定在這個對話裡",
-        "dockUnpin": "取消固定",
         "railUnpin": "自動隱藏工具列",
         "railShow": "顯示工具列",
         "showExplorer": "顯示檔案樹",
@@ -6540,6 +6567,7 @@
             "panes_other": "{{count}} 個窗格",
             "workspaces": "工作區",
             "newTab": "新分頁",
+            "newWorkspaceOn": "在 {{name}} 上新增工作區",
             "today": "今天",
             "yesterday": "昨天",
             "earlier": "更早",
@@ -6598,6 +6626,7 @@
             "asksFirst": "{{name}} 開始前要先問你一個問題，先在上面回答，再傳送訊息",
             "agentFailed": "{{agent}} 沒有啟動",
             "elsewhere": "在其他工作區",
+            "otherComputer": "在其他電腦",
             "title": "新對話",
             "hintStart": "開始",
             "hintWorkspace": "工作區",
@@ -6796,6 +6825,8 @@
                 "unsupported": "暫不支援這台電腦",
                 "needs": "缺少安裝所需的元件",
                 "needsHint": "展開詳情檢視缺少什麼，或者報告給我們，我們來幫你。",
+                "admin": "Herdr Core 正以系統管理員身分執行",
+                "adminHint": "以系統管理員身分開啟終端機，執行「hc server stop」，然後重試。",
                 "failed": "出了點問題",
                 "failedHint": "請重試，或者帶上詳情報告給我們，我們來幫你。"
             }
@@ -6936,6 +6967,11 @@
             "connect": "連線",
             "fullScreen": "全螢幕",
             "exitFullScreen": "退出全螢幕",
+            "pip": "畫中畫",
+            "newWindow": "在新視窗中開啟",
+            "bringBack": "收回",
+            "inWindow": "正在獨立視窗中顯示",
+            "inPip": "正在畫中畫中顯示",
             "filesCount": "{{count}} 個檔案",
             "filesUpdate": "請先更新那台電腦上的 Alma，再拷貝檔案。",
             "filesReady": "{{name}} 已可在那台電腦上貼上。",
@@ -7144,6 +7180,19 @@
             "restartNote": "切換將重啟 {{name}} 並保留目前工作階段。",
             "sleepNote": "將在下次喚醒時生效。"
         },
+        "codexHooks": {
+            "more": "顯示更多事件",
+            "trustAll": "全部信任",
+            "trust": "信任此鉤子",
+            "skip": "不信任",
+            "next": "看下一個"
+        },
+        "ompAsk": {
+            "progress": "已答 {{answered}} / {{total}}",
+            "review": "提交這些回答？",
+            "noAnswer": "未回答",
+            "more": "顯示更多選項"
+        },
         "prompt": {
             "waiting": "等你回應",
             "typeSomething": "輸入內容",
@@ -7336,6 +7385,10 @@
         "lead": "Alma 只在自己的分頁群組裡操作，不會動你正在用的分頁。",
         "yourTab": "你的分頁",
         "browser": "你的瀏覽器",
+        "addTo": "新增到 {{browser}}",
+        "storeHint": "在開啟的頁面上新增 Alma Browser",
+        "byHand": "手動新增",
+        "store": "應用程式商店",
         "step1": "開啟擴充功能頁面",
         "step1Paste": "把 {{address}} 貼上到位址列",
         "step2": "開啟右上角的「開發者模式」",
@@ -7722,6 +7775,8 @@
         "handoff": {
             "menu": "交接…",
             "title": "交接",
+            "to": "交給",
+            "newChat": "新對話",
             "agent": "代理程式",
             "computer": "電腦",
             "thisComputer": "這台電腦",
@@ -8090,6 +8145,11 @@
         }
     },
     "bots": {
+        "topics": {
+            "new": "新話題",
+            "hide": "收起它的話題",
+            "show": "展開它的話題"
+        },
         "responding": "{{name}} 正在回覆…",
         "thinking": "{{name}} 正在思考",
         "thinkingTwo": "{{a}} 和 {{b}} 正在思考",
@@ -8125,6 +8185,9 @@
             "pause": "暫停",
             "pausedByUser": "已被使用者暫停",
             "pausedReason": "已暫停：{{reason}}",
+            "rename": "重新命名房間",
+            "delete": "刪除房間",
+            "deleteDesc": "機器人不再在裡面工作。這段對話和其中的訊息仍保留在你的對話清單裡。",
             "hideGoal": "隱藏目標",
             "showGoal": "顯示目標"
         },

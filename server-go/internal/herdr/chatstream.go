@@ -87,7 +87,7 @@ type ChatStream struct {
 	agyCopyTicks int
 	agyPending   []herdrtranscript.AgyPendingFull
 
-	// The look at agy's queue on its screen (agy_queue.go): when it was
+	// The look at the queue on the agent's screen (agy_queue.go): when it was
 	// last asked for, whether one is under way, and its end, for tests.
 	agyQueueAt     float64
 	agyQueueAsking bool
@@ -293,16 +293,17 @@ func (c *ChatStream) forgetAgent(id string) {
 
 // sendQueue replays Claude Code's queue when the file moved: messages
 // typed while the agent works wait there, and the file only changes when
-// one is added or taken. agy's stands on its screen instead.
+// one is added or taken. agy's and Codex's stand on their screens instead.
 func (c *ChatStream) sendQueue() {
-	if c.agy {
-		c.sendAgyQueue()
+	onScreen := queueOnScreen(c.t.Format) != nil
+	if onScreen {
+		c.sendScreenQueue()
 	}
 	if c.queueChecked == c.offset {
 		return
 	}
 	c.queueChecked = c.offset
-	if !c.agy {
+	if !onScreen {
 		q, err := c.t.PendingQueue()
 		if err != nil {
 			return

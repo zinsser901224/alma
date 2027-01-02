@@ -1,0 +1,40 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Update Available
+ New version 19.9.2 is available. Run: omp update
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+ Fix the cart
+
+╭─ Ask · 3 of 4 answered ──────────────────────────────────────────────────────────────────────────╮
+│ ✓ Where should the cart be kept?                                                                 │
+│    ✓ SQLite file   Redis                                                                         │
+│                                                                                                  │
+│ ✓ Which checks should run before each release?                                                   │
+│    ✓ Unit tests   Type check   End-to-end tests                                                  │
+│                                                                                                  │
+│ ○ Name of the release branch                                                                     │
+│   release/next                                                                                   │
+│                                                                                                  │
+│ ❯ Region                                                                                         │
+│   │ ‹ United States ›  2/3                                                                       │
+│                                                                                                  │
+│   Submit                                                                                         │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ Working…                                                                           Thanks, noted
+ ❓ 5s > ⬢ Mock > 🗑️ ux-omp/shop-service ▶─0.0%──────────────────────────────────╎─────┃───────200K─
+╰─
+
+
+
+
+
+
+
+
+
+

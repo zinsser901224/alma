@@ -1393,7 +1393,7 @@ final class AgyScreenTests: XCTestCase {
     /// X: @Orz_C, 2026-12-08: idle agy's answer ended in "1. … 2. …" and
     /// the phone showed the two items as choices to pick.
     func testIdleAgyNumberedListIsNoQuestion() throws {
-        for name in ["report-2026-12-08-idle-list.txt", "idle-list.txt"] {
+        for name in ["report-2026-12-08-idle-list.txt", "idle-list.txt", "idle-artifact.txt"] {
             let s = try fixture(name)
             XCTAssertNil(PendingPrompt.parse(s), name)
             XCTAssertTrue(PendingPrompt.inputBoxShows(s), name)

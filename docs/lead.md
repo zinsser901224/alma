@@ -15,7 +15,7 @@ self-hosted workers):
 |---|---|
 | Reasoning apart from execution | The lead keeps the plan and the conversation; it has no tools that touch files or run programs (its Bash runs only `alma` and text filters). The work runs in the threads, each with its own context window and working copy, on the machine that has the code. |
 | One owner of each conversation's state | Every thread's transcript stays where it lives (Alma's database, the agent's session file). The lead holds **references** (`alma:<id>`, `herdr:<pane>`, `herdr:<computer>/<pane>`), never copies. |
-| Context by reference | `alma lead read <thread>` reads any thread's latest messages on demand; a handoff brief names the source so the next agent can read more. |
+| Context by reference | `alma lead read <thread>` reads any thread's latest messages on demand; a handoff brief carries the source's last messages word for word (24,000 characters at most, 6,000 a message), a summary of what came before them, and names the source so the next agent can read more. |
 | Live cards | Every client shows a lead's threads as live cards (state, last reply), the chat a thread belongs to, and where a conversation was handed off. |
 | Report back | When a thread stops (done, needs the person, error) the lead is told, as a message, unless it was already waiting on it. |
 | Evidence | A thread's report says what it ran and what that showed; the lead sends back one that does not. |
@@ -107,7 +107,8 @@ type LinkRef = { ref: string; agent: Agent; kind: 'alma' | 'herdr'; computer: Co
 | POST | `/api/lead/attach` | `{lead, child}` | `Child` (an existing thread joins the lead) |
 | POST | `/api/lead/archive` | `{lead, child, archived?: bool=true}` | `Child` (hidden from the cards; nothing is stopped) |
 | POST | `/api/lead/handoff` | `{from, to: {agent, computer?, cwd?, workspace?, projectId?, model?}, note?}` | `{target: LinkRef, child: Child\|null}` — starts the target with a brief made from the source and the note, records the handoff (source ↔ target), and when the source belongs to a lead, the target joins that lead (origin `handoff`). |
-| GET | `/api/lead/targets` | `ref?`, `computer?` | `{agents: [{id: Agent, label, installed}], computers: [{id, label, state, agents?: [{id: Agent, label, installed}]}], computer: string\|null, cwd: string\|null, projectId: string\|null, defaultAgent: Agent}` — what the Hand off dialog offers, prefilled from the source (with per-computer installed coding agents when probed). |
+| POST | `/api/lead/handoff` | `{from, to: {ref}, note?}` | `{target: LinkRef, child: Child\|null}` — hands back: tells a conversation this one was handed off from or to what was said here since, word for word, and the note. 400 when the two aren't linked, or nothing new was said and there is no note; 404 when it is closed; 409 while it is mid-turn; 503 when herdr or its computer doesn't answer. |
+| GET | `/api/lead/targets` | `ref?`, `computer?` | `{agents: [{id: Agent, label, installed}], computers: [{id, label, state, agents?: [{id: Agent, label, installed}]}], computer: string\|null, cwd: string\|null, projectId: string\|null, defaultAgent: Agent, back: LinkRef[]}` — what the Hand off dialog offers, prefilled from the source (with per-computer installed coding agents when probed). `back` is the conversations this one can go back to, newest first, four at most; an older Alma leaves it out. |
 
 State mapping:
 
@@ -196,6 +197,7 @@ alma lead status [--json]
 alma lead read <thread> [--limit 20]
 alma lead attach <ref> | archive <thread>
 alma lead handoff [--to alma|claude|codex|pi|omp|amp|opencode|devin|hermes|agy|grok|codebuddy|dim] [--computer <name>] [--cwd <dir>] [--model <m>] [--effort <e>] [<note>]   # hand this conversation off
+alma lead handoff --to back|<ref> [<note>]   # hand the work back to a conversation it is linked with
 ```
 
 `<thread>` is a ref or `#n`. The lead is the calling conversation unless
@@ -272,7 +274,8 @@ All three clients (desktop `desktop-native`, iOS, Android) show the same:
    selected computer: Claude Code, Codex, pi, omp, Amp, OpenCode, Devin,
    Hermes, Antigravity, Grok Build, CodeBuddy Code, Dim), Computer (this one and the paired ones), Folder
    (prefilled; only for coding agents), and a note. Hand off opens the new
-   conversation.
+   conversation. When this one is linked with others (`back`), a field **To**
+   comes first: New chat, or one of them; a linked one needs only the note.
 5. **New lead**: in the new-chat menu (Alma chats), and **Lead mode** in
    the menu of an Alma chat and of a herdr chat on this computer. A chat in
    lead mode has the composer placeholder "Describe the goal — the lead

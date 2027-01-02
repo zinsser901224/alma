@@ -23,6 +23,12 @@ export const SUBMIT_TRIES = 3;
 /** How long each Enter is given to send the message. */
 const SUBMIT_WATCH_MS = 1_200;
 const POLL_MS = 150;
+/**
+ * How long the box of an agent at work must be seen without the message
+ * before it counts as sent, when it was never seen with it: it may not be
+ * drawn there yet.
+ */
+const GONE_MS = 600;
 
 // Claude's `[Pasted text #1 …]` and `[Image #1]`; Codex's
 // `[Pasted Content 1288 chars]`.
@@ -36,6 +42,11 @@ function compact(s: string): string {
     return s.replace(/<\/?pasted_content[^>]*>/g, '').replace(/\s+/g, '');
 }
 
+/** Whether `screen` shows an input box composerHolds can read. */
+function composerShown(screen: string): boolean {
+    return (claudeComposer(screen) ?? codexComposer(screen) ?? grokComposer(screen)) !== null;
+}
+
 /**
  * Whether the agent's input box (Claude's `❯` box at the bottom of its
  * screen, Codex's `›` row over its footer, or Grok Build's rounded `❯`
@@ -45,6 +56,9 @@ export function composerHolds(screen: string, text: string): boolean {
     const box = claudeComposer(screen) ?? codexComposer(screen) ?? grokComposer(screen);
     if (!box) return false;
     if (PASTE_PLACEHOLDER.test(box)) return true;
+    // The hint in an empty box is no message: "Codex" is in "Ask Codex to do
+    // anything".
+    if ([CLAUDE_PLACEHOLDER, CODEX_PLACEHOLDER].some(hint => hint.test(box) && !hint.test(text.trim()))) return false;
     const held = compact(box);
     const sent = compact(text);
     if (!held || !sent) return false;
@@ -58,6 +72,11 @@ export interface SubmitIo {
     /** Presses Enter in the agent's terminal. */
     enter(): Promise<void>;
     sleep(ms: number): Promise<void>;
+    /**
+     * Whether the agent was at work already: that it works says nothing of
+     * the message, only its input box does.
+     */
+    busy?: boolean;
 }
 
 /**
@@ -210,19 +229,30 @@ export function typedSlashCommand(text: string): boolean {
  * and the message went. Throws `not_submitted` when it never did. A
  * slash command is left alone: its Enter may have opened a menu, which
  * another Enter would answer.
+ *
+ * While the agent is at work, a read that shows no input box says nothing:
+ * it is read again, and only a screen that never shows one counts as one
+ * without the message.
  */
 export async function ensureSubmitted(io: SubmitIo, text: string, settleMs = 0): Promise<boolean> {
     // `/model`, `/compact keep the tests`; not a path like `/u/a.png`.
     if (!text.trim() || /^\/[\w:-]+(?:\s|$)/.test(text.trimStart())) return false;
-    const holds = async () => {
-        const screen = await io.read().catch(() => null);
-        return screen !== null && composerHolds(screen, text);
-    };
+    const sure = io.busy ? GONE_MS : 0;
+    let seen = false; // the box was seen with the message in it
     /** Whether the box let go of the message within ms. */
     const goes = async (ms: number) => {
+        let free = -1; // since when the box is without it
         for (let waited = 0; ; waited += POLL_MS) {
-            if (!(await holds())) return true;
-            if (waited >= ms) return false;
+            const screen = (await io.read().catch(() => null)) ?? '';
+            const holds = composerHolds(screen, text);
+            if (holds) {
+                seen = true;
+                free = -1;
+            } else if (!io.busy || composerShown(screen)) {
+                if (free < 0) free = waited;
+                if (seen || waited - free >= sure) return true;
+            }
+            if (waited >= Math.max(ms, GONE_MS) || (holds && waited >= ms)) return !holds;
             await io.sleep(POLL_MS);
         }
     };

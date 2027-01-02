@@ -29,6 +29,9 @@ type InboxPane struct {
 	// the panes of its chat that asked something when it was.
 	Later      int64
 	LaterAsked []string
+	// DoneAsked is the panes of its chat that asked something when it was
+	// marked Done: the user lets those questions be.
+	DoneAsked []string
 	// Asleep is one put to sleep: idle, whether it was read or not.
 	Asleep bool
 	// Cut is one whose agent is connecting again: blocked, though it asks
@@ -58,6 +61,7 @@ func (s *Service) InboxPanes() ([]InboxPane, bool) {
 		}
 	}
 	later, asked := s.laterAskedNow()
+	_, doneAsked := s.doneAskedNow()
 	tabs := tabNames(snap)
 	var out []InboxPane
 	for _, v := range list {
@@ -84,6 +88,7 @@ func (s *Service) InboxPanes() ([]InboxPane, bool) {
 		if x.Later > 0 {
 			x.LaterAsked = asked[x.Tab]
 		}
+		x.DoneAsked = doneAsked[x.Tab]
 		for _, w := range asAnyList(ccGet(snap, "workspaces")) {
 			if ccGet(w, "workspace_id") == p.Val("workspace_id") {
 				x.Project = strVal(objOf(w), "label")
@@ -105,6 +110,7 @@ func (s *Service) InboxMark() string {
 	}
 	var b strings.Builder
 	later, _ := s.laterAskedNow()
+	_, doneAsked := s.doneAskedNow()
 	tabs := tabNames(snap)
 	for _, v := range asAnyList(ccGet(snap, "panes")) {
 		p := objOf(v)
@@ -112,8 +118,8 @@ func (s *Service) InboxMark() string {
 			continue
 		}
 		status, tab, ws := strVal(p, "agent_status"), strVal(p, "tab_id"), strVal(p, "workspace_id")
-		fmt.Fprintf(&b, "%s %s %s %s %s %s %t %d", jsonx.ToString(p.Val("pane_id")), strVal(p, "machine_id"), status, tab, ws, strVal(p, "parent_pane_id"),
-			p.Val("usage_limit") != nil, later[tab])
+		fmt.Fprintf(&b, "%s %s %s %s %s %s %t %d %q", jsonx.ToString(p.Val("pane_id")), strVal(p, "machine_id"), status, tab, ws, strVal(p, "parent_pane_id"),
+			p.Val("usage_limit") != nil, later[tab], doneAsked[tab])
 		for _, name := range []string{tabs[tab], strVal(p, "label"), strVal(p, "turn_title")} {
 			fmt.Fprintf(&b, " %q", name)
 		}

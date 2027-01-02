@@ -13,6 +13,8 @@ import (
 	"database/sql"
 	"errors"
 	"sync"
+
+	"github.com/yetone/alma/server-go/internal/mdline"
 )
 
 // Event is a chat's last turn. State is "working" or "blocked" while a coding
@@ -160,8 +162,54 @@ func (s *Store) db(ctx context.Context) (*sql.DB, error) {
 			return nil, err
 		}
 	}
+	if err := plainPreviews(ctx, db); err != nil {
+		return nil, err
+	}
 	s.ready = true
 	return db, nil
+}
+
+// plainPreviews takes the Markdown out of the replies kept before they were
+// kept as plain words. Once. An error's words are no Markdown.
+func plainPreviews(ctx context.Context, db *sql.DB) error {
+	const done = "plain_previews"
+	var one int
+	if err := db.QueryRowContext(ctx, `SELECT 1 FROM attention_meta WHERE key = ?`, done).Scan(&one); !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	for _, c := range []struct{ table, column, replies string }{
+		{"attention_events", "preview", `state IN ('finished', 'read', 'old')`},
+		{"attention_events", "held_preview", `1`},
+		{"attention_past", "preview", `kind IN ('reply', 'card')`},
+	} {
+		was := map[string]string{}
+		rows, err := db.QueryContext(ctx, `SELECT key, `+c.column+` FROM `+c.table+` WHERE `+c.column+` <> '' AND `+c.replies)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var key, preview string
+			if err := rows.Scan(&key, &preview); err != nil {
+				rows.Close()
+				return err
+			}
+			was[key] = preview
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return err
+		}
+		for key, preview := range was {
+			plain := mdline.Kept(preview)
+			if plain == preview {
+				continue
+			}
+			if _, err := db.ExecContext(ctx, `UPDATE `+c.table+` SET `+c.column+` = ? WHERE key = ?`, plain, key); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := db.ExecContext(ctx, `INSERT INTO attention_meta (key, value) VALUES (?, '1')`, done)
+	return err
 }
 
 // Open makes the tables: what was still asked when Alma last stopped is from

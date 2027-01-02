@@ -1,0 +1,40 @@
+──────────────────────────────────────────────────────────────────────────
+ Update Available
+ New version 19.9.2 is available. Run: omp update
+──────────────────────────────────────────────────────────────────────────
+
+
+ Fix the cart
+
+Ask · 3 of 4 answered hidden: Where should the c… · ⌥H/⏎ show · ⎋ composer
+
+  ⎋ Working…                                                 Thanks, noted
+ ❓ 8s > ⬢ Mock > 🗑️ ux-omp/shop-service ▶─0.0%───────────────╎──┃───200K─
+╰─ hello there
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

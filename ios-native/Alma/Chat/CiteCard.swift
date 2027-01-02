@@ -523,6 +523,9 @@ private extension CiteMarkable {
 }
 
 extension View {
-    /// This text marks a cite's passage while its row is the jump's target.
-    func citeMarkable(_ text: @escaping () -> String) -> some View { modifier(CiteMarkable(text: text)) }
+    /// This text marks a cite's passage while its row is the jump's target,
+    /// and may be what a hold landed on (HeldPassage).
+    func citeMarkable(held cut: HeldPassage.Cut = .whole, _ text: @escaping () -> String) -> some View {
+        modifier(CiteMarkable(text: text)).heldPlace(cut, text)
+    }
 }

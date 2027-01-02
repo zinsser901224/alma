@@ -499,6 +499,15 @@ func (a *App) sbSmartFlatten() {
 		}, true, uncat)
 	}
 
+	a.sbNestLink(len(items), func(i int) (sbNestRow, bool) {
+		switch it := &items[i]; it.kind {
+		case sbSMRow:
+			return sbNestRow{id: a.threads[it.ti].ID, depth: &it.nest.depth, leaf: it.nest.isLgLeaf, line: &it.nest.line}, true
+		case sbSMLgRow:
+			return it.lgRow.nestRow(), true
+		}
+		return sbNestRow{}, false
+	})
 	sm.items = items
 	sm.flat = flat
 }
@@ -634,17 +643,15 @@ func (a *App) sbSmartItemView(c *ui.Context, p *theme.Palette, it *sbSmartItem) 
 		a.sbSmartHeaderRow(c, p, it)
 	case sbSMLgRow:
 		_, _, _, denGap := p1DenRow()
-		ind := leadNestIndent(it.lgRow.depth, denGap)
+		at := sbNestAt{line: it.lgRow.line, depth: it.lgRow.depth, gap: denGap}
 		sbHeadUnderRow(c, p, "sm-sub-"+it.key, it.last, func() {
 			switch it.lgRow.kind {
 			case lgFlatCmd:
-				a.lgCmdRow(c, p, it.lgRow.tree, ind)
+				a.lgCmdRow(c, p, it.lgRow.tree, leadNestIndent(it.lgRow.depth, denGap))
 			case lgFlatAgent:
-				a.lgAgentRow(c, p, it.lgRow.agent, ind)
+				a.lgAgentRow(c, p, it.lgRow.agent, at)
 			case lgFlatHerdr:
-				ind = lgLeafIndent(it.lgRow.leaf.baseDepth, it.lgRow.leaf.sessDepth, denGap)
-				guideX := lgLeafGuideX(it.lgRow.leaf.baseDepth, denGap)
-				a.lgHerdrSessionRow(c, p, it.lgRow.session, ind, guideX, it.lgRow.leaf.last)
+				a.lgHerdrSessionRow(c, p, it.lgRow.session, at, it.lgRow.leaf)
 			}
 		})
 	case sbSMRow:
@@ -657,9 +664,18 @@ func (a *App) sbSmartItemView(c *ui.Context, p *theme.Palette, it *sbSmartItem) 
 				a.sbSelectRow(c, p, t)
 				return
 			}
+			a.leadHub().nest.put(t.ID, it.nest) // threadRow's: this list is kept over the frames, those notes are not
 			s.rowUnder = true
-			a.threadRow(c, p, t, false)
-			s.rowUnder = false
+			defer func() { s.rowUnder = false }()
+			if !it.nest.isLgLeaf {
+				a.threadRow(c, p, t, false)
+				return
+			}
+			_, _, _, denGap := p1DenRow()
+			ui.Box(c.Key("lgw:" + t.ID)).Children(func() {
+				sbLeafGuide(c, p, sbNestAt{line: it.nest.line, gap: denGap}, it.nest.lgLeaf, 0)
+				a.threadRow(c, p, t, false)
+			})
 		})
 	}
 }
@@ -855,8 +871,9 @@ func (a *App) sbSmartNewChat(categoryID string) {
 	if a.sbSmartCollapsed(categoryID) {
 		a.sbSmartToggleCollapsed(categoryID)
 	}
+	level := a.newChatLevel(a.pickModelFor("")) // new_chat_level.go
 	go func() {
-		t, err := cl.CreateThread(a.ctx, map[string]any{"title": api.NewThreadTitle})
+		t, err := createChatAt(a.ctx, cl, level, map[string]any{"title": api.NewThreadTitle})
 		a.update(func() {
 			if err != nil {
 				a.showError(i18n.T("errors.createChat", "Couldn't create chat: {{error}}", "error", err.Error()))

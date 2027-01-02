@@ -27,6 +27,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 	"github.com/yetone/alma/server-go/internal/lazyre"
+	"github.com/yetone/alma/server-go/internal/usershell"
 	"github.com/yetone/alma/server-go/internal/winpath"
 	"github.com/yetone/alma/server-go/internal/workspaces"
 )
@@ -277,10 +278,7 @@ func (a *InstalledAgents) inShell() map[string]bool {
 	}
 	shell := a.o.Getenv("SHELL")
 	if shell == "" {
-		shell = "/bin/bash"
-		if a.o.GOOS == "darwin" {
-			shell = "/bin/zsh"
-		}
+		shell = usershell.Login("")
 	}
 	env := append(withoutEnv(a.o.Environ(), "TERM"), "TERM=dumb")
 	ctx, cancel := context.WithTimeout(context.Background(), shellProbeTimeout)

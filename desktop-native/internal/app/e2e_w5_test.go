@@ -83,7 +83,7 @@ func w5Shot(t *testing.T, e *artE2E, dark bool, name string) {
 
 // TestE2EW5Media: an image inside a link and one inside a line of text
 // render inline; a big image is annotatable (hover shows Annotate & Edit);
-// a relative path joins the workspace; a missing file names its path.
+// a relative path joins the workspace; a missing file is named.
 func TestE2EW5Media(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		e := artE2ESetup(t, dark)
@@ -94,10 +94,10 @@ func TestE2EW5Media(t *testing.T) {
 			"![chart](" + w5DataPNG(320, 200) + ")\n\n" +
 			"Relative:\n\n![rel](./pic.png)\n\n![gone](./missing.png)"
 		w5Set(e, w5User("u1", "Show me the images"), w5Asst("a1", nil, w5Text(md)))
-		e.idle(1500 * time.Millisecond)
-		if _, ok := findContaining(e.tt, "Failed to load:"); !ok {
-			t.Fatalf("no failure for the missing image: %v", e.tt.Texts())
-		}
+		e.settle(t, "a row for the missing image", func() bool {
+			_, ok := findContaining(e.tt, "Failed to load: missing.png")
+			return ok
+		})
 		if r, ok := findContaining(e.tt, "Status"); !ok {
 			t.Fatalf("no badge line: %v", e.tt.Texts())
 		} else if _, ok2 := findContaining(e.tt, "passing"); !ok2 || r.H > 40 {

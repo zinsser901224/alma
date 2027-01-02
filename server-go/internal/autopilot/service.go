@@ -942,12 +942,42 @@ func (m *Manager) runVerifyCycle(ctx context.Context, cardID, trackID string) *A
 				spec = *gate
 			}
 			spec.Enabled = true
-			spec.Criteria = strings.TrimSpace(spec.Criteria + "\n\n" + fmt.Sprintf(unprovenCriteria, unprovenWhy(proof)))
+			spec.Criteria = strings.TrimSpace(spec.Criteria + "\n\n" + unprovenReview(proof))
 			gate, reviewFrom = &spec, startCommit
 		}
 	}
 
-	// Step 7: Zero-Context Review Gate (only when deterministic check passed!).
+	// Step 7: In pass/fail mode, see that it passes with what has landed in
+	// the repository meanwhile too, as long as the agent is there to act on it.
+	var merged mergedCheck
+	hold, advice := "", ""
+	if passFail {
+		mergedLog := ""
+		if runDir != "" {
+			mergedLog = filepath.Join(runDir, "logs", attID+"_merged.log")
+		}
+		var merr error
+		merged, merr = m.withLanded(ctx, cardID, trackID, wtDir, repoRoot, startCommit, oid, verify, envCopy, mergedLog)
+		if merr != nil {
+			log.Printf("[autopilot] put %s back after merging: %v", wtDir, merr)
+			status, reason = "crash", "The command passed, but the change could not be put back after trying it with what landed meanwhile: "+merr.Error()
+		}
+		if merged.State != "" {
+			fails := m.noteMerged(cardID, trackID, merged)
+			switch {
+			case merged.State == mergedPassed:
+				reason += ", together with what landed meanwhile too"
+			case merged.State == mergedFailed && fails <= maxMergedFails:
+				status, reason = "rework", "It passes alone, but "+merged.fault(verify)
+				vout, advice = merged.Out, merged.advice(startCommit)
+			default:
+				hold = "Verification passed, but " + merged.fault(verify) + ". Look at the two before you land it"
+				reason += ", but " + merged.fault(verify)
+			}
+		}
+	}
+
+	// Step 8: Zero-Context Review Gate (only when deterministic check passed!).
 	var rev *ReviewVerdict
 	if status == "kept" && gate != nil && gate.Enabled && m.runner != nil {
 		m.mu.Lock()
@@ -986,8 +1016,10 @@ func (m *Manager) runVerifyCycle(ctx context.Context, cardID, trackID string) *A
 		}
 	}
 	// Whatever had to be looked at and was not is the user's to look at.
-	hold := ""
-	if passFail && status == "kept" && rev == nil && (proof != proofShown || gate != nil && gate.Enabled) {
+	if status != "kept" {
+		hold = "" // it goes back to the agent first
+	}
+	if hold == "" && passFail && status == "kept" && rev == nil && (proof != proofShown || gate != nil && gate.Enabled) {
 		hold = "Verification passed, but no independent review answered: look at the change before you land it"
 		if proof != proofShown {
 			hold = "Verification passed, but " + unprovenWhy(proof) + " and no independent review answered: look at the change before you land it"
@@ -1013,7 +1045,9 @@ func (m *Manager) runVerifyCycle(ctx context.Context, cardID, trackID string) *A
 		DiffStat:     diffStat,
 		Proof:        proof,
 		Review:       rev,
+		Merged:       merged.State,
 		hold:         hold,
+		advice:       advice,
 		Reason:       reason,
 		LogTail:      vout.LogTail,
 		LogPath:      vout.LogPath,
@@ -1023,6 +1057,9 @@ func (m *Manager) runVerifyCycle(ctx context.Context, cardID, trackID string) *A
 	}
 
 	shouldReset := status != "kept" && (policy.ShouldKeepOrRevert(verify) || status == "undone")
+	if merged.State == mergedFailed && status == "rework" {
+		shouldReset = false // the work is right, it has to fit what landed
+	}
 	m.finishAttempt(ctx, cardID, trackID, att, wtDir, repoRoot, shouldReset, &oid)
 	return &att
 }
@@ -1681,7 +1718,7 @@ func (m *Manager) LandRun(ctx context.Context, cardID, trackID, strategy string,
 		m.mu.Unlock()
 		return nil, errors.New("selected track has no branch to land")
 	}
-	repoRoot, branch, baseCommit := r.RepoRoot, tr.Branch, r.BaselineCommit
+	repoRoot, branch, baseCommit, mergedTree := r.RepoRoot, tr.Branch, r.BaselineCommit, tr.MergedTree
 	var others []string
 	if cleanOthers {
 		for _, x := range r.Tracks {
@@ -1700,7 +1737,7 @@ func (m *Manager) LandRun(ctx context.Context, cardID, trackID, strategy string,
 		_ = RemoveTrackWorktree(ctx, repoRoot, wt)
 	}
 	isPR := strings.EqualFold(strategy, "pr")
-	recheck := !isPR && !landedAsVerified(ctx, repoRoot, branch)
+	recheck := !isPR && !landedAsVerified(ctx, repoRoot, branch, mergedTree)
 
 	m.mu.Lock()
 	if r2 := m.runs[cardID]; r2 != nil {

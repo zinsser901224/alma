@@ -1,0 +1,40 @@
+────────────────────────────────────────────────────────────────────────────────────
+ Update Available
+ New version 19.9.2 is available. Run: omp update
+────────────────────────────────────────────────────────────────────────────────────
+
+
+ Fix the cart
+
+
+╭─── ? Ask ────────────────────────────────────────────────────────────────────────╮
+│  Where should the cart be kept?                                                  │
+│  ✓ SQLite file - one file, no server to run                                      │
+╰──────────────────────────────────────────────────────────────────────────────────╯
+
+ omp asks with a form like this one:
+
+```
+╭─ Ask ──────────────────────────────────────────────────────╮
+│ Which checks should run before each release?               │
+│ ❯ ☐ Unit tests                                             │
+│   ☐ Type check                                             │
+│   ☐ End-to-end tests                                       │
+│   ☐ Other: type your own                                   │
+│                                                            │
+│   Submit                                                   │
+╰────────────────────────────────────────────────────────────╯
+```
+
+ Pick a row with the arrow keys.
+ ⏱️ 5.0s · 14 tok this turn
+
+                                                 omp asks with a form like this one:
+ π > ⬢ Mock > 🗑️ ux-omp/shop-service ▶─0.0%─────────────────────────╎────┃─────200K─
+╰─
+
+
+
+
+
+

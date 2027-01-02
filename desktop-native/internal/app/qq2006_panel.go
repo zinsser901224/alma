@@ -2,6 +2,7 @@ package app
 
 import (
 	"strconv"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -59,7 +60,9 @@ func (a *App) qq2006Count() qq2006Tally {
 				continue
 			}
 			st, act := r.hdsWatch(h.ID)
-			snap, seen, host := st.State().Snapshot, act.State(), h.ID
+			state := st.State()
+			snap, seen, host := state.Snapshot, act.State(), h.ID
+			away := state.PutAway(time.Now().UnixMilli())
 			for _, pn := range snap.Panes {
 				if pn.Agent != "" && pn.AgentStatus == herdr.StatusWorking {
 					t.typing++
@@ -73,7 +76,7 @@ func (a *App) qq2006Count() qq2006Tally {
 				}
 			}
 			for _, pn := range herdr.NeedsYou(snap) {
-				if pn.AgentStatus != herdr.StatusBlocked {
+				if pn.AgentStatus != herdr.StatusBlocked || away(pn.TabID) {
 					continue
 				}
 				t.waiting++

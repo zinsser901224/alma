@@ -257,6 +257,7 @@
 "Forget" = "忘记";
 "Forget %@?" = "忘记 %@？";
 "Forget this device" = "忘记此设备";
+"Rename Device" = "重命名设备";
 "Frees %@. Voice input switches back to Apple until you download it again." = "可释放 %@。在重新下载之前，语音输入会切回 Apple 的识别。";
 "From the Volcengine console → Doubao Speech → Streaming Speech Recognition (big model). Keys stay in this device's Keychain; audio goes to Volcengine while you dictate." = "在火山引擎控制台 → 豆包语音 → 流式语音识别（大模型）中获取。密钥保存在本机钥匙串中；听写时音频会发送到火山引擎。";
 "Full screen" = "全屏";
@@ -292,6 +293,7 @@
 "Install an iOS runtime in Xcode, or create an emulator in Android Studio on the computer. Other Android emulators don't show here yet." = "请在电脑上的 Xcode 中安装 iOS 运行时，或在 Android Studio 中创建模拟器。其他安卓模拟器暂时不会显示在这里。";
 "Installing Herdr Core…" = "正在安装 Herdr Core…";
 "Interrupted" = "已中断";
+"Reply interrupted" = "回复已中断";
 "It's removed from this chat on your computer too. This can't be undone." = "它也会从电脑上的这个对话中删除，且无法撤销。";
 "Keep Safe Mode" = "保持安全模式";
 "Keep on Main List" = "保留在主列表";
@@ -353,6 +355,15 @@
 "New Workspace" = "新建工作区";
 "Next" = "下次";
 "Next question" = "下一题";
+"Show more events" = "显示更多事件";
+"%lld of %lld answered" = "已答 %1$lld / %2$lld";
+"Send these answers?" = "提交这些回答？";
+"Not answered" = "未回答";
+"Show more choices" = "显示更多选项";
+"Trust all" = "全部信任";
+"Trust this hook" = "信任此钩子";
+"Don't trust" = "不信任";
+"Show the next one" = "看下一个";
 "No Simulators" = "没有模拟器";
 "No Subagents" = "没有子 Agent";
 "No Windows" = "没有窗口";
@@ -484,6 +495,10 @@
 "Replying to yourself" = "回复你自己";
 "Report" = "报告";
 "Report results to the chat" = "把结果汇报到对话";
+"Start a new chat when the topic changes" = "换了话题就自动开始新对话";
+"The earlier chat goes to Past Chats." = "之前的对话会放进「过往对话」。";
+"New topic, new chat" = "换了话题，已接着在新对话里聊";
+"Earlier chat" = "之前的对话";
 "Resize list" = "调整列表宽度";
 "Restart %@" = "重启 %@";
 "Restart & Continue" = "重启并继续";
@@ -1183,6 +1198,20 @@
 "Logout from OAuth provider" = "退出 OAuth 服务商登录";
 "Show all keyboard shortcuts" = "查看所有快捷键";
 "Show changelog entries" = "查看更新日志";
+"Show the session's configuration and token usage" = "查看会话配置和 token 用量";
+"Answer faster, for more of your usage" = "回复更快，用量也更多";
+"Choose what it may do without asking" = "选择哪些操作无需询问";
+"Plan before making changes" = "先做计划，再动手改";
+"Work until a goal is reached" = "一直做到目标达成";
+"Fork the conversation" = "分叉对话";
+"Rename the conversation" = "重命名对话";
+"Show the git diff, new files included" = "查看 git 改动，包括新文件";
+"List MCP tools" = "列出 MCP 工具";
+"Use a skill" = "使用技能";
+"Show usage and limits" = "查看用量和额度";
+"Set how hard the model thinks" = "设置模型的思考强度";
+"Run a prompt again and again" = "反复运行一条提示词";
+"Find out what goes wrong in this session" = "排查本会话的问题";
 
 /* Batch 3: New Replies, ⌘K, the menu bar */
 "New Replies" = "新回复";
@@ -1195,6 +1224,7 @@
 "Go to Chat…" = "前往对话…";
 "Search Chats" = "搜索对话";
 "New Chat" = "新对话";
+"New Topic" = "新话题";
 "Error ID: %@" = "错误 ID：%@";
 "Inbox" = "收件箱";
 "To Do" = "待办";
@@ -1344,6 +1374,7 @@
 "This agent's folder isn't on the computer." = "这个 Agent 的文件夹不在电脑上。";
 "Not a git repository" = "不是 Git 仓库";
 "Couldn't read git" = "无法读取 Git";
+"Update Alma on the computer that connects to %@ to see its git here." = "请更新连接 %@ 的那台电脑上的 Alma，才能在这里查看它的 Git。";
 "Discard changes to %@?" = "放弃对 %@ 的更改？";
 "Discard Changes" = "放弃更改";
 "The file will be deleted. This can't be undone." = "这个文件会被删除，无法撤销。";
@@ -1895,7 +1926,11 @@
 "Add It Again" = "重新安装";
 "Reload the extension once" = "把扩展重新加载一次";
 "Press the reload button on Alma's card. After that it updates by itself." = "点一下 Alma 卡片上的重新加载按钮，以后它会自动更新。";
-"Open this chat in Alma on your computer: the steps and the folder are there." = "在电脑上打开 Alma 里的这个对话，那里有安装步骤和要拖的文件夹。";
+"Open this chat in Alma on your computer and add it there." = "在电脑上打开 Alma 里的这个对话，在那里添加。";
+"Add to %@" = "添加到 %@";
+"Add by Hand" = "手动添加";
+"Web Store" = "应用商店";
+"Add Alma Browser on the page that opened on your computer" = "在电脑上打开的页面里添加 Alma Browser";
 "Coding agents" = "编程智能体";
 "Not installed" = "未安装";
 "Update" = "更新";
@@ -2023,3 +2058,4 @@
 "OpenAI compatible" = "OpenAI 兼容";
 "Keys and Trackpad" = "键盘和触控板";
 "Hide Keys and Trackpad" = "隐藏键盘和触控板";
+"Update Alma on your computer to open several chats with a bot." = "更新电脑上的 Alma 后才能和一个机器人同时开几个对话。";

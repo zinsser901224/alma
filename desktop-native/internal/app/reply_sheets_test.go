@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"github.com/yetone/alma/desktop-native/internal/api"
 	"github.com/yetone/alma/desktop-native/internal/herdr"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
+	"github.com/yetone/alma/desktop-native/internal/theme"
 )
 
 func sheetJPEG(w, h int) []byte {
@@ -34,6 +36,12 @@ func sheetJPEG(w, h int) []byte {
 // sheetRig draws the files of a reply, w wide, with a server that has a page
 // for each path in faces and the text of each in notes.
 func sheetRig(t *testing.T, w int, faces map[string][]byte, notes map[string]string, files func(a *App, c *ui.Context) []replyFile) (*App, *ui.Tester, func(what string, ok func() bool)) {
+	t.Helper()
+	return sheetRigIn(t, func() *theme.Palette { return paletteSoftDark }, w, faces, notes, files)
+}
+
+// sheetRigIn is sheetRig in a theme that may change while it is looked at.
+func sheetRigIn(t *testing.T, look func() *theme.Palette, w int, faces map[string][]byte, notes map[string]string, files func(a *App, c *ui.Context) []replyFile) (*App, *ui.Tester, func(what string, ok func() bool)) {
 	t.Helper()
 	prev := i18n.Language()
 	i18n.SetLanguage("en")
@@ -59,8 +67,8 @@ func sheetRig(t *testing.T, w int, faces map[string][]byte, notes map[string]str
 	a.post = func(fn func()) { ch <- fn }
 	a.client = api.NewClient(srv.URL)
 	t.Cleanup(func() { a.Close(); srv.Close(); i18n.SetLanguage(prev) })
-	p := paletteSoftDark
 	tt := ui.NewTester(func(c *ui.Context) {
+		p := look()
 		ui.Column(c).Fill().Padding(20).Background(p.Background).Children(func() {
 			a.replyFiles(c.Key("files"), p, files(a, c))
 		})
@@ -144,16 +152,20 @@ func TestReplySheetsShelf(t *testing.T) {
 	}
 }
 
-// One file has its label at its side, down at its foot; so has each of
-// several that something was said of, in full.
-func TestReplySheetsBeside(t *testing.T) {
+// One file alone has its label under it too, and room for what was said of
+// it; several that something was said of stand side by side all the same. The
+// empty page next to a sheet opens nothing.
+func TestReplySheetsSaid(t *testing.T) {
 	const said = "Sales by region and month, with the two outliers explained and next quarter's forecast on the last page."
 	faces := map[string][]byte{"/o/report.pdf": sheetJPEG(420, 594), "/o/deck.pdf": sheetJPEG(880, 495)}
-	for _, n := range []int{1, 2} {
+	for _, tc := range []struct {
+		n    int
+		said string
+	}{{1, ""}, {1, said}, {2, said}} {
 		var ran []string
 		a, tt, wait := sheetRig(t, 700, faces, nil, func(a *App, c *ui.Context) (out []replyFile) {
-			out = append(out, sheetTestFile(a, "/o/report.pdf", said, &ran))
-			if n == 2 {
+			out = append(out, sheetTestFile(a, "/o/report.pdf", tc.said, &ran))
+			if tc.n == 2 {
 				out = append(out, sheetTestFile(a, "/o/deck.pdf", "", &ran))
 			}
 			return out
@@ -163,16 +175,29 @@ func TestReplySheetsBeside(t *testing.T) {
 		})
 		r, _ := tt.Find("Open report.pdf")
 		name, _ := tt.Find("report")
-		cap, ok := tt.Find(said)
-		if !ok || name.X < r.X+80 || cap.X != name.X || cap.Y < name.Y+name.H-1 || r.Y+r.H-cap.Y-cap.H > 30 {
-			t.Errorf("%d: sheet %+v, name %+v, what was said %+v", n, r, name, cap)
+		if name.X != r.X || name.Y < r.Y+sheetMinH {
+			t.Errorf("%d: sheet %+v, its name %+v isn't under it", tc.n, r, name)
 		}
-		if n == 2 {
-			d, _ := tt.Find("Open deck.pdf")
-			dn, _ := tt.Find("deck")
-			if d.X != r.X || d.Y < r.Y+r.H || dn.X != name.X {
-				t.Errorf("the second is %+v under %+v, names at %v and %v", d, r, name.X, dn.X)
+		if tc.said != "" {
+			words, ok := tt.Find(said)
+			if !ok || words.X != name.X || words.Y < name.Y+name.H || words.W < 190 || words.W > sheetAloneW {
+				t.Errorf("%d: name %+v, what was said %+v", tc.n, name, words)
 			}
+		}
+		if tc.n == 1 {
+			if r.H < sheetH {
+				t.Errorf("a file alone is %+v", r)
+			}
+			tt.ClickAt(r.X+r.W+20, r.Y+40)
+			tt.Frame()
+			if len(ran) > 0 {
+				t.Errorf("a click beside the sheet opened %q", ran)
+			}
+			continue
+		}
+		d, _ := tt.Find("Open deck.pdf")
+		if dn, _ := tt.Find("deck"); d.Y != r.Y || d.X < r.X+r.W || dn.Y != name.Y {
+			t.Errorf("the second is %+v next to %+v, names at %v and %v", d, r, name.Y, dn.Y)
 		}
 	}
 }
@@ -198,6 +223,63 @@ func TestReplySheetsWithoutAPage(t *testing.T) {
 	f := sheetTestFile(a, "/o/other.epub", "", &ran)
 	if _, ok := a.sheetFaceOf(&f); ok {
 		t.Error("another book starts as a blank sheet")
+	}
+}
+
+// A note's page is paper of the theme's own: dark with light words in a dark
+// theme, white in a light one, and it turns with the theme while it is on the
+// screen. A PDF keeps the page it was made with.
+func TestReplySheetNoteFollowsTheTheme(t *testing.T) {
+	faces := map[string][]byte{"/o/report.pdf": sheetJPEG(420, 594)}
+	notes := map[string]string{"/o/plan.md": "# Annual plan\n\nWhat we do next year, and what we leave out.\n\n- Phones first\n- Then the desk\n\n## Money\n\nThe same as this year, spent earlier.\n"}
+	seeThrough := *theme.Dark()
+	seeThrough.Background = seeThrough.Background.Alpha(.3)
+	for _, tc := range []struct {
+		name string
+		p    *theme.Palette
+	}{{"light", theme.Light()}, {"dark", theme.Dark()}, {"softdark", theme.SoftDark()}, {"seethrough", &seeThrough}} {
+		p := theme.Light() // and turns to tc.p with the page there
+		var ran []string
+		a, tt, wait := sheetRigIn(t, func() *theme.Palette { return p }, 420, faces, notes, func(a *App, c *ui.Context) []replyFile {
+			return []replyFile{sheetTestFile(a, "/o/plan.md", "", &ran), sheetTestFile(a, "/o/report.pdf", "", &ran)}
+		})
+		wait("both pages", func() bool {
+			return tt.HasText("Annual plan") && a.gwThumbFit("/api/files-abs-face?path=%2Fo%2Freport.pdf", 3.2*sheetH, 2*sheetH).src != nil
+		})
+		p = tc.p
+		tt.SetScale(2)
+		bgdSettle(tt)
+		img := tt.Image()
+		if dir := os.Getenv("ALMA_SHEET_SHOTS"); dir != "" {
+			if f, err := os.Create(filepath.Join(dir, "note-"+tc.name+".png")); err == nil {
+				_ = png.Encode(f, img)
+				f.Close()
+			}
+		}
+		// The margin of a page is its paper; the lightest and the darkest
+		// point on it are its paper and its ink, whichever way round.
+		look := func(what string) (paper, low, high int) {
+			b, _ := tt.Find("Open " + what)
+			low = 255
+			for y := int(2 * (b.Y + 6)); y < int(2*(b.Y+sheetMinH-6)); y++ {
+				for x := int(2 * (b.X + 6)); x < int(2*(b.X+70)); x++ {
+					v := int(img.RGBAAt(x, y).G)
+					low, high = min(low, v), max(high, v)
+				}
+			}
+			return int(img.RGBAAt(int(2*(b.X+5)), int(2*(b.Y+6))).G), low, high
+		}
+		paper, low, high := look("plan.md")
+		if tc.p.Dark {
+			if page := int(tc.p.Background.G); paper > 80 || paper < page+10 || low < paper-2 || high < 190 {
+				t.Errorf("%s: a note on paper %d (the page is %d), from %d to %d", tc.name, paper, page, low, high)
+			}
+		} else if paper != 255 || low > 70 {
+			t.Errorf("%s: a note on paper %d, from %d to %d", tc.name, paper, low, high)
+		}
+		if paper, _, _ := look("report.pdf"); paper < 210 {
+			t.Errorf("%s: a PDF on paper %d", tc.name, paper)
+		}
 	}
 }
 

@@ -293,12 +293,28 @@ func (a *App) hdFarAsk(s *artState, sel *hdcSel, then func()) {
 	}()
 }
 
-// artHdReadOnly puts sel's folder on its machine in the dock to list and
-// read, where the machine's own Alma can't be asked for the whole one.
-func (a *App) artHdReadOnly(s *artState, owner string, sel *hdcSel) {
+// artHdReadOnly puts sel's folder on its machine in the dock: its files, the
+// chat's own changes and the folder's git, where the machine's own Alma (far
+// is the client for it) can't be asked for the whole one.
+func (a *App) artHdReadOnly(s *artState, owner string, sel *hdcSel, far *api.Client) {
 	s.hdErr = i18n.T("artifactsUi.hdUnavailable", "This chat's folder can't be opened from here.")
-	if cl, err := a.artHdHostClient(s, sel); err == nil {
-		a.hdMachBind(s, owner, sel, cl)
+	host, err := a.artHdHostClient(s, sel)
+	if err != nil {
+		return
+	}
+	was := s.gitWS()
+	if s.threadID != owner || s.wsID != "" {
+		a.artWorkspaceLeft()
+		s.threadID = owner
+		s.wsID, s.wsPath, s.wsRemoteHostID = "", "", ""
+		s.fileWrites, s.preview = nil, nil
+		s.hdWritesSig = 0
+	}
+	s.client, s.hdSide = far, a.hdcSideOf(s, sel, far)
+	a.hdMachBind(s, owner, sel, host)
+	if s.gitWS() != was {
+		s.git = nil
+		s.gitp.leave(a, s)
 	}
 }
 

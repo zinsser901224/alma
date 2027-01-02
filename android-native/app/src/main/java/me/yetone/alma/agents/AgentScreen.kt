@@ -567,6 +567,11 @@ data class PendingPrompt(
     val tab: Int? = null,
     /** What submits it, where no cursor goes to its row (Dim). */
     val submitKeys: List<List<String>>? = null,
+    /** It goes in with nothing ticked too: omp's form takes a question left
+     *  without an answer. */
+    val submitEmpty: Boolean = false,
+    /** What dismisses it where one Esc doesn't (omp's form). */
+    val cancelKeys: List<List<String>>? = null,
 ) {
     data class Tab(val label: String, val done: Boolean)
 
@@ -593,6 +598,9 @@ data class PendingPrompt(
         val raw: String? = null,
         /** The command is the transcript's ([aligned]), not the screen's. */
         val fromCall: Boolean = false,
+        /** The question itself says what is asked for ("Would you like to run
+         *  the following command?"), so the command needs no heading. */
+        val untitled: Boolean = false,
     )
 
     /** The same question with the same options, each ticked as before;
@@ -734,7 +742,7 @@ data class PendingPrompt(
                     context = ctx.copy(
                         command = command,
                         fromCall = true,
-                        title = ctx.title.ifEmpty { "Bash command" },
+                        title = ctx.title.ifEmpty { if (ctx.untitled) "" else "Bash command" },
                         detail = description?.let { listOf(it) } ?: ctx.detail,
                     ),
                 )
@@ -906,6 +914,8 @@ data class PendingPrompt(
             ompApproval(whole)?.let { return it }
             DimPrompt.read(whole)?.let { return it }
             ompSwitchSheet(whole)?.let { return it }
+            CodexHooks.read(whole)?.let { return it }
+            OmpAsk.read(whole)?.let { return it }
             val off = maxOf(0, whole.size - 40)
             var raw = whole.subList(off, whole.size)
             // A panel beside the prompt (Claude Code's diff view) shares its rows:
@@ -1027,7 +1037,7 @@ data class PendingPrompt(
                 val i = bst.second.indexOfFirst { it.selected }
                 if (i >= 0) prompt = prompt.copy(cursor = prompt.row(i))
             }
-            return prompt
+            return CodexApproval.read(whole, off + bst.first, prompt)
         }
 
         /** Claude Code's row of steps over one of a few questions:
@@ -1121,7 +1131,9 @@ data class PendingPrompt(
 
         private val questionHeader = Regex("""^Question \d+/\d+\b""")
         private val promptRow = Regex("""^[>❯›](\s.*)?$""")
-        private val agyFooter = Regex("""^(\? for shortcuts|Press up to edit queued messages)\b""")
+        /** agy's footer when it gives no keys, "1 artifact · /artifact to review"
+         *  among them: what waits for a look, and the command that opens it. */
+        private val agyFooter = Regex("""^(\? for shortcuts|[Pp]ress \S+ to edit queued messages|[0-9]+ \S+ · /[a-z]+)\b""")
 
         /** Whether the numbered list on rows `start..end` is a menu waiting on
          *  a key, not a list the agent wrote. A list above the agent's own
@@ -1181,7 +1193,7 @@ data class PendingPrompt(
         fun inputBoxShows(screen: String): Boolean {
             val lines = blankHcNotes(screen.split("\n"))
             // agy's, omp's and Dim's panels stand over their input boxes.
-            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0 || DimPrompt.read(lines) != null) return false
+            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0 || OmpAsk.shows(lines) || DimPrompt.read(lines) != null) return false
             var h = hintRow(lines)
             if (h < 0) {
                 val last = lines.indexOfLast { trimFrame(it).isNotEmpty() }
@@ -1419,7 +1431,7 @@ data class PendingPrompt(
          *  herdr.ScreenDialog. */
         fun screenDialog(screen: String): Boolean {
             val lines = blankHcNotes(screen.split("\n"))
-            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0 || ompSwitchSheet(lines) != null || DimPrompt.read(lines) != null) return true
+            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0 || OmpAsk.shows(lines) || ompSwitchSheet(lines) != null || DimPrompt.read(lines) != null) return true
             val h = hintRow(lines)
             // Keys above the input box are the transcript's: a dialog takes its place.
             return h >= 0 && !underInputBox(lines, h) && !inputBoxBelow(lines, h)
@@ -1427,8 +1439,12 @@ data class PendingPrompt(
 
         /** The screen ends in a choice the banner can answer, one the agent
          *  doesn't report itself blocked on (pi's /model, Claude Code's own
-         *  dialogs). */
-        fun screenAsks(plain: String): Boolean = screenDialog(plain) && parse(plain) != null
+         *  dialogs). [codex]: the screen is Codex's, whose own panels mostly
+         *  only tell. */
+        fun screenAsks(plain: String, codex: Boolean = false): Boolean {
+            val p = if (screenDialog(plain)) parse(plain) else null
+            return p != null && (!codex || CodexPanel.asks(plain, p))
+        }
 
         private fun isRule(t: String) = codePointLen(t) >= 3 && allIn(t, "─━═")
 
@@ -1534,7 +1550,7 @@ data class PendingPrompt(
         private enum class OmpChoiceKind { Approve, Remember, Deny }
         private data class OmpChoiceRow(val kind: OmpChoiceKind, val label: String, val selected: Boolean, val checked: Boolean? = null)
 
-        private fun isOmpApprovalBottom(t: String): Pair<Boolean, Boolean> {
+        internal fun isOmpApprovalBottom(t: String): Pair<Boolean, Boolean> {
             if (codePointLen(t) < 6) return false to false
             if (t.startsWith("╰") && t.endsWith("╯")) return false to allIn(t.substring(1, t.length - 1), "─")
             if (t.startsWith("└") && t.endsWith("┘")) return false to allIn(t.substring(1, t.length - 1), "─")
@@ -1548,7 +1564,7 @@ data class PendingPrompt(
             return t.startsWith("├") && t.endsWith("┤") && allIn(t.substring(1, t.length - 1), "─")
         }
 
-        private fun ompApprovalInner(line: String, ascii: Boolean): String? {
+        internal fun ompApprovalInner(line: String, ascii: Boolean): String? {
             val t = line.trim()
             val v = if (ascii) '|' else '│'
             if (t.length < 2 || t.first() != v || t.last() != v) return null
@@ -1980,10 +1996,7 @@ data class PendingPrompt(
             if (width == 0) width = raw.maxOfOrNull { cellsOf(it.trimEnd(' ')) } ?: 0
             width -= 1
 
-            /** A row's words, frame and quote bar gone, and where they end on
-             *  screen, in cells. */
-            class Row(val text: String, val cells: Int)
-            class Block(val quoted: Boolean, val indented: Boolean, val rows: MutableList<Row>)
+            class Block(val quoted: Boolean, val indented: Boolean, val rows: MutableList<PanelRow>)
             val blocks = ArrayList<Block>()
             var open = false
             for (r in region) {
@@ -2009,7 +2022,7 @@ data class PendingPrompt(
                 // The bar and the one space after it; the rest is the text's
                 // own indent (a heredoc's, a script's).
                 val text = if (quoted) t.removePrefix("│").removePrefix(" ") else t
-                val row = Row(text, cellsOf(line) + (width - edge))
+                val row = PanelRow(text, cellsOf(line) + (width - edge))
                 val last = blocks.lastOrNull()
                 if (open && last != null && last.quoted == quoted) {
                     last.rows.add(row)
@@ -2018,27 +2031,7 @@ data class PendingPrompt(
                     open = true
                 }
             }
-            // Rows the terminal wrapped go back together, and the line breaks
-            // the text has stay: a row ends where the text did when the next
-            // row's first word would have fit after it. A word too long for a
-            // row is cut at the edge (a path, a run of CJK): it goes back
-            // together without a space.
-            fun unwrap(rows: List<Row>): MutableList<String> {
-                val out = ArrayList<String>()
-                for ((k, r) in rows.withIndex()) {
-                    if (k > 0) {
-                        val prev = rows[k - 1]
-                        if (prev.cells + 1 + firstWordCells(r.text) > width) {
-                            val full = prev.cells + cellsOf(graphemes(r.text).firstOrNull() ?: "") > width
-                            val sep = if (full && lastWordCells(prev.text) + firstWordCells(r.text) > width - 4) "" else " "
-                            out[out.size - 1] = out.last() + sep + r.text
-                            continue
-                        }
-                    }
-                    out.add(r.text)
-                }
-                return out
-            }
+            fun unwrap(rows: List<PanelRow>) = unwrapRows(rows, width)
             fun lines(b: Block) = unwrap(b.rows).joinToString("\n")
             fun prose(b: Block) = b.rows.joinToString(" ") { it.text.trim() }
             fun rawText(): Context? {
@@ -2086,13 +2079,39 @@ data class PendingPrompt(
             return Context(title, detail, command, notes, clipped = clipped)
         }
 
+        /** A panel's row: its words, frame and quote bar gone, and where they
+         *  end on screen, in cells. */
+        internal class PanelRow(val text: String, val cells: Int)
+
+        /** Rows the terminal wrapped go back together, and the line breaks
+         *  the text has stay: a row ends where the text did when the next
+         *  row's first word would have fit after it. A word too long for a
+         *  row is cut at the edge (a path, a run of CJK): it goes back
+         *  together without a space. */
+        internal fun unwrapRows(rows: List<PanelRow>, width: Int): List<String> {
+            val out = ArrayList<String>()
+            for ((k, r) in rows.withIndex()) {
+                if (k > 0 && r.text.isNotEmpty()) {
+                    val prev = rows[k - 1]
+                    if (prev.cells + 1 + firstWordCells(r.text) > width) {
+                        val full = prev.cells + cellsOf(graphemes(r.text).firstOrNull() ?: "") > width
+                        val sep = if (full && lastWordCells(prev.text) + firstWordCells(r.text) > width - 4) "" else " "
+                        out[out.size - 1] = out.last() + sep + r.text
+                        continue
+                    }
+                }
+                out.add(r.text)
+            }
+            return out
+        }
+
         private fun allIn(s: String, set: String) = s.all { it in set }
 
-        private fun cellsOf(s: String) = graphemes(s).sumOf { TerminalCells.width(it) }
+        internal fun cellsOf(s: String) = graphemes(s).sumOf { TerminalCells.width(it) }
 
         /** How wide `s`'s first word is, up to a space: the unit the
          *  terminal's word wrap moves to the next row (a run of CJK is one too). */
-        private fun firstWordCells(s: String): Int {
+        internal fun firstWordCells(s: String): Int {
             var n = 0
             for (g in graphemes(s)) {
                 if (g.isBlank()) break
@@ -2102,7 +2121,7 @@ data class PendingPrompt(
         }
 
         /** How wide `s`'s last word is. */
-        private fun lastWordCells(s: String): Int {
+        internal fun lastWordCells(s: String): Int {
             var n = 0
             for (g in graphemes(s).asReversed()) {
                 if (g.isBlank()) break
@@ -2127,7 +2146,7 @@ data class PendingPrompt(
             }
         }
 
-        private fun trimFrame(s: String) = s.trim { it == '│' || it == '┃' || it == '║' || it.isWhitespace() }
+        internal fun trimFrame(s: String) = s.trim { it == '│' || it == '┃' || it == '║' || it.isWhitespace() }
 
         /** The key hints under a dialog, in Claude Code's words and pi's. */
         private val hint = Regex("""(?i)(\b(enter|return)\b|⏎|↵)\s*(to\s+)?(select|confirm|continue|submit|choose|toggle)\b|\besc(ape)?\b\s*(to\s+)?(cancel|go back|back|close|dismiss|exit|skip)\b""")

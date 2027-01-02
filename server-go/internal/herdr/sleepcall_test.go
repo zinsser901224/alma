@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -228,6 +229,55 @@ func TestSleepCallWakeOnce(t *testing.T) {
 	}
 	if c.Asleep.Has("p1") || c.Waking("p1") || c.SleepOp("p1") {
 		t.Fatal("p1 still asleep or waking")
+	}
+}
+
+// TestStartSessionErasesQuitKeys: on Windows a Ctrl-C meant for the agent
+// that was leaving can sit at the shell's prompt as letters, and the command
+// typed after them started nothing (GitHub: #1739).
+func TestStartSessionErasesQuitKeys(t *testing.T) {
+	defer func(v bool) { shellKeepsQuitKeys = v }(shellKeepsQuitKeys)
+	const letters = "PS C:\\src> \u0441\u0441"
+	for _, c := range []struct {
+		name, pane, screen string
+		windows            bool
+		want               []string
+	}{
+		{"letters left", "p1", letters, true, []string{"pane.get", "pane.read", "pane.send_keys 4", "agent.start"}},
+		{"an empty prompt", "p1", "PS C:\\src>", true, []string{"pane.get", "pane.read", "agent.start"}},
+		{"the shell asks", "p1", "Update now? [Y/n]", true, []string{"pane.get", "pane.read", "agent.start"}},
+		{"a pane of another computer", "mac2/p1", letters, true, []string{"pane.get", "agent.start"}},
+		{"not Windows", "p1", letters, false, []string{"pane.get", "agent.start"}},
+	} {
+		shellKeepsQuitKeys = c.windows
+		var did []string
+		call := func(method string, params any, _ time.Duration) (any, error) {
+			switch method {
+			case "pane.get":
+				did = append(did, method)
+				return obj("pane", obj("pane_id", c.pane, "agent", nil)), nil
+			case "pane.read":
+				did = append(did, method)
+				return obj("read", obj("text", c.screen)), nil
+			case "pane.send_keys":
+				ks := asAnyList(params.(*jsonx.Object).Val("keys"))
+				for _, k := range ks {
+					if k != "backspace" {
+						t.Errorf("%s: key %v", c.name, k)
+					}
+				}
+				did = append(did, fmt.Sprintf("%s %d", method, len(ks)))
+			default:
+				did = append(did, method)
+			}
+			return obj("ok", true), nil
+		}
+		if _, err := StartSession(call, func(int) {}, func() string { return "ab" }, c.pane, PaneLaunch{Agent: "pi"}); err != nil {
+			t.Fatal(c.name, err)
+		}
+		if !reflect.DeepEqual(did, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, did, c.want)
+		}
 	}
 }
 

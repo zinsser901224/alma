@@ -92,9 +92,10 @@ type AgentLaunch struct {
 	// Loading is true when a fast=1 request returned `current` immediately while
 	// a cold CLI model listing (e.g. `agy models`) is still running in the background.
 	Loading bool
-	// Switch is whether OpenCode's running chats can be put on another model
-	// too: the host's Alma does it through OpenCode 2's service (an older
-	// host, and OpenCode 1, can't).
+	// Switch is whether OpenCode's and Dim's running chats can be put on
+	// another model too: the host's Alma does it, through OpenCode 2's service
+	// or by starting Dim again on its session (an older host, and OpenCode 1,
+	// can't).
 	Switch bool
 
 	// Problem is why the agent's own command listed no models; nil when it

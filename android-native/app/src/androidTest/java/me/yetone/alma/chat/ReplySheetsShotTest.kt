@@ -45,6 +45,7 @@ import me.yetone.alma.design.ProvideGlass
 import me.yetone.alma.design.Theme
 import me.yetone.alma.support.JsonValue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -138,7 +139,7 @@ class ReplySheetsShotTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             key(width, scale) {
-                Page(width, if (scale > 1f) 2700.dp else 1150.dp, dark, scale, app) {
+                Page(width, if (scale > 1f) 2700.dp else 1400.dp, dark, scale, app) {
                     for (i in items) key(i.id) { AgentChatItemView(i) }
                     ReplyFiles(listOf(ReplyFile("notes.md", "/x", "/Users/me/Desktop/notes.md", caption = "这一版的更新说明，中英各一份")))
                     ReplyFiles(listOf(ReplyFile("demo.mp4", "/y", "/Users/me/Desktop/demo.mp4")))
@@ -156,6 +157,11 @@ class ReplySheetsShotTest {
             // Four of the first reply, the note twice, the film; the archive is a line.
             assertEquals(7, rule.onAllNodesWithTag("chat.sheet").fetchSemanticsNodes().size)
             assertEquals(1, rule.onAllNodesWithTag("chat.file").fetchSemanticsNodes().size)
+            // A note's paper is the page's own, the PDF's stays white.
+            fun paper(i: Int) = rule.onAllNodesWithTag("chat.sheet")[i].captureToImage().asAndroidBitmap().let { Color.green(it.getPixel(it.width / 20, 24)) }
+            val note = paper(4)
+            assertTrue("$name dark=$d: a note on $note", if (d) note in 0x28..0x34 else note == 255)
+            assertTrue("$name dark=$d: a PDF on ${paper(0)}", paper(0) > 210)
         }
     }
 }

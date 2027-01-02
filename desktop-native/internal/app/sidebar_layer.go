@@ -277,8 +277,11 @@ func (a *App) sbNewButton(c *ui.Context, p, menuP *theme.Palette) {
 	}
 	s := &r.hds
 	sel := r.hdsSelected()
-	online := sel.Store != nil && sel.State.HerdrOnline
 	_, _, screen := hdsRouteOf(r.cvRoute())
+	if !screen {
+		sel = r.hdsNewOn(sel) // hds_newtab_host.go
+	}
+	online := sel.Store != nil && sel.State.HerdrOnline
 	defKind, hasDef := r.hdsDefaultAgent()
 	label := i18n.T("herdr.sidebar.newTab", "New tab")
 	if screen {
@@ -286,13 +289,14 @@ func (a *App) sbNewButton(c *ui.Context, p, menuP *theme.Palette) {
 	} else if hasDef {
 		label = i18n.T("herdr.newTab.defaultTip", "New {{agent}} chat (right-click for menu)", "agent", hdsDefaultAgentTitle(defKind))
 		if ws := r.hdsNewTabWs(sel); ws != nil {
-			label = i18n.T("herdr.newTab.defaultTipIn", "New {{agent}} chat in {{name}} (right-click for menu)", "agent", hdsDefaultAgentTitle(defKind), "name", hdsWsTitle(sel.State.Snapshot, sel.Host, ws))
+			label = i18n.T("herdr.newTab.defaultTipIn", "New {{agent}} chat in {{name}} (right-click for menu)", "agent", hdsDefaultAgentTitle(defKind), "name", r.hdsNewIn(sel, ws))
 		}
+	} else if r.hdsAllHostsOn(sel) {
+		label = i18n.T("herdr.newTab.in", "New in {{name}}", "name", r.hdsNewIn(sel, r.hdsNewTabWs(sel)))
 	}
 	b := a.sbPenButton(c, p, label, s.newTabMenu, online && !s.starting)
 	if !screen && b.RightClicked() && online && !s.starting {
-		s.newTabMenu = !s.newTabMenu
-		s.newTabAsked = ""
+		r.hdsToggleNewTab()
 	}
 	if b.Clicked() && online && !s.starting {
 		switch {
@@ -304,12 +308,10 @@ func (a *App) sbNewButton(c *ui.Context, p, menuP *theme.Palette) {
 				s.newTabMenu = false
 				r.hdsNewTab(sel, *ws, defKind)
 			} else {
-				s.newTabMenu = !s.newTabMenu
-				s.newTabAsked = ""
+				r.hdsToggleNewTab()
 			}
 		default:
-			s.newTabMenu = !s.newTabMenu
-			s.newTabAsked = ""
+			r.hdsToggleNewTab()
 		}
 	}
 	if !screen {

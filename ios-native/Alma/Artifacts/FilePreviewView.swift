@@ -41,6 +41,11 @@ struct FilePreviewView: View {
     /// A temp copy under the file's own name, so the share sheet can hand
     /// it to another app (e.g. a `.conf` straight into Surge).
     @State private var shareURL: URL?
+    /// A text longer than the preview is fetched whole once Share is
+    /// tapped. Its button used to go missing (GitHub: #1737).
+    @State private var fetching = false
+    @State private var shared: ExportedFiles?
+    @State private var shareError: String?
     @Environment(Lightbox.self) private var lightbox: Lightbox?
     /// In the workspace sheet: an HTML page opens in the computer's browser.
     @Environment(\.openPageInBrowser) private var openPageInBrowser
@@ -124,6 +129,10 @@ struct FilePreviewView: View {
         .alert("Couldn't open in the browser", isPresented: Binding(get: { browserError != nil }, set: { if !$0 { browserError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(browserError ?? "") }
+        .alert("Couldn't get the files", isPresented: Binding(get: { shareError != nil }, set: { if !$0 { shareError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(shareError ?? "") }
+        .sheet(item: $shared) { ActivitySheet(urls: $0.urls).presentationDetents([.medium, .large]) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if fileQuote != nil, let content, !content.tooLarge, !content.content.isEmpty {
@@ -182,10 +191,21 @@ struct FilePreviewView: View {
                         Label("Share file", systemImage: "square.and.arrow.up")
                     }
                     .accessibilityLabel("Share file")
+                } else if content != nil {
+                    Button {
+                        Haptics.selection()
+                        Task { await shareWhole() }
+                    } label: {
+                        if fetching { ProgressView() } else { Label("Share file", systemImage: "square.and.arrow.up") }
+                    }
+                    .disabled(fetching)
+                    .accessibilityLabel("Share file")
+                    .accessibilityIdentifier("filePreview.shareWhole")
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                if let content, !content.tooLarge {
+                // Of a file longer than the preview it would copy only the start.
+                if let content, !content.tooLarge, !content.truncated {
                     Button {
                         UIPasteboard.general.string = content.content
                         Haptics.impact(.light)
@@ -231,6 +251,16 @@ struct FilePreviewView: View {
         let url = dir.appendingPathComponent(name)
         try data.write(to: url, options: .atomic)
         return url
+    }
+
+    private func shareWhole() async {
+        fetching = true
+        defer { fetching = false }
+        do {
+            shared = ExportedFiles(urls: try await FileExport.download(ws, [path]))
+        } catch {
+            shareError = error.localizedDescription
+        }
     }
 
     private func load(quiet: Bool = false) async {
@@ -429,7 +459,7 @@ private struct MediaPlayerView: View {
     @State private var player: AVPlayer?
 
     var body: some View {
-        VideoPlayer(player: player)
+        FilePlayerView(player: player)
             .background(Color.black)
             .onAppear {
                 player = AVPlayer(url: url)

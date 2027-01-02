@@ -1,0 +1,278 @@
+{
+  "boxes-away": {
+    "question": "Which checks should run before each release?",
+    "cursor": -1,
+    "options": [
+      {"label": "Unit tests", "keys": [["shift+tab"], ["tab", "shift+tab", "up", "space"]], "checked": false},
+      {"label": "Type check", "keys": [["shift+tab"], ["tab", "shift+tab", "space"]], "checked": true},
+      {"label": "End-to-end tests", "keys": [["shift+tab"], ["tab", "shift+tab", "down", "space"]], "checked": false},
+      {"label": "Lint the docs", "keys": [["shift+tab"], ["tab", "shift+tab", "down", "down"]], "checked": true, "erase": 16}
+    ],
+    "submit": "Submit",
+    "submitKeys": [["shift+tab"], ["tab"], ["enter"]],
+    "cancelKeys": [["esc"]]
+  },
+  "boxes-review": {
+    "question": "Send these answers?",
+    "cursor": -1,
+    "options": [
+      {"label": "Which checks should run before each release?", "detail": "Type check, End-to-end tests, Oth…", "keys": [["shift+tab"]]}
+    ],
+    "submit": "Submit",
+    "submitKeys": [["enter"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "boxes-words": {
+    "question": "Which checks should run before each release?",
+    "cursor": 3,
+    "options": [
+      {"label": "Unit tests", "keys": [["up", "up", "up", "space"]], "checked": false},
+      {"label": "Type check", "keys": [["up", "up", "space"]], "checked": true},
+      {"label": "End-to-end tests", "keys": [["up", "space"]], "checked": false},
+      {"label": "Lint the docs", "selected": true, "checked": true, "erase": 16}
+    ],
+    "submit": "Submit",
+    "submitKeys": [["tab"], ["enter"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "boxes": {
+    "question": "Which checks should run before each release?",
+    "cursor": 0,
+    "options": [
+      {"label": "Unit tests", "keys": [["space"]], "selected": true, "checked": false},
+      {"label": "Type check", "keys": [["down", "space"]], "checked": false},
+      {"label": "End-to-end tests", "keys": [["down", "down", "space"]], "checked": false},
+      {"label": "Type something", "keys": [["down", "down", "down"]], "checked": false, "erase": 0}
+    ],
+    "submit": "Submit",
+    "submitKeys": [["tab"], ["enter"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "form-boxes": {
+    "header": "2 of 3 answered",
+    "question": "Which checks should run before each release?",
+    "cursor": 3,
+    "options": [
+      {"label": "Unit tests", "keys": [["up", "up", "up", "space"]], "checked": true},
+      {"label": "Type check", "keys": [["up", "up", "space"]], "checked": false},
+      {"label": "End-to-end tests", "keys": [["up", "space"]], "checked": false},
+      {"label": "Lint", "keys": [["space"]], "selected": true, "checked": false},
+      {"label": "Accessibility", "keys": [["down", "space"]], "checked": false},
+      {"label": "Type something", "keys": [["down", "down"]], "checked": false, "erase": 0}
+    ],
+    "submit": "Next",
+    "submitKeys": [["tab"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "form-folded": {
+    "header": "3 of 4 answered",
+    "question": "Where should the c…",
+    "cursor": -1,
+    "options": [
+      {"label": "Show more choices", "keys": [["shift+tab"], ["enter"]]}
+    ],
+    "cancelKeys": [["shift+tab"], ["esc"], ["esc"]]
+  },
+  "form-list": {
+    "header": "3 of 4 answered",
+    "question": "Region",
+    "cursor": 0,
+    "options": [
+      {"label": "United States", "keys": [["enter"]], "selected": true},
+      {"label": "Show more choices", "keys": [["space"]]}
+    ],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "form-radio-words": {
+    "header": "2 of 3 answered",
+    "question": "Where should the cart be kept so that it survives a restart of the browser and of the server?",
+    "detail": [
+      "Cart storage",
+      "The cart loses its items when the browser restarts. cart.ts keeps them in memory only, and two tabs can hold different carts at the same time."
+    ],
+    "cursor": 3,
+    "options": [
+      {"label": "SQLite file - one file beside the app, no server to run, and backups are a copy of the file", "keys": [["up", "up", "up", "enter"]]},
+      {"label": "Redis - shared between servers, needs one more service to run and to watch", "keys": [["up", "up", "enter"]]},
+      {"label": "Memory only", "keys": [["up", "enter"]]},
+      {"label": "Postgres, we run it already for the orders and it is backed up", "selected": true, "erase": 70, "done": [["enter"]]}
+    ],
+    "submit": "Next",
+    "submitKeys": [["tab"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "form-radio": {
+    "header": "2 of 3 answered",
+    "question": "Where should the cart be kept so that it survives a restart of the browser and of the server?",
+    "detail": [
+      "Cart storage",
+      "The cart loses its items when the browser restarts. cart.ts keeps them in memory only, and two tabs can hold different carts at the same time."
+    ],
+    "cursor": 1,
+    "options": [
+      {"label": "SQLite file - one file beside the app, no server to run, and backups are a copy of the file", "keys": [["up", "enter"]]},
+      {"label": "Redis - shared between servers, needs one more service to run and to watch", "keys": [["enter"]], "selected": true},
+      {"label": "Memory only", "keys": [["down", "enter"]]},
+      {"label": "Type something", "keys": [["down", "down"]], "erase": 0, "done": [["enter"]]}
+    ],
+    "submit": "Next",
+    "submitKeys": [["tab"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "form-review": {
+    "header": "3 of 3 answered",
+    "question": "Send these answers?",
+    "cursor": -1,
+    "options": [
+      {"label": "Where should the cart be kept so that it survives a restart of the browser and of the server?", "keys": [["shift+tab", "shift+tab", "shift+tab"]]},
+      {"label": "Which checks should run before each release?", "detail": "Unit tests", "keys": [["shift+tab", "shift+tab"]]},
+      {"label": "Anything else to know?", "detail": "keep it small", "keys": [["shift+tab"]]}
+    ],
+    "submit": "Submit",
+    "submitKeys": [["enter"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "form-sent": null,
+  "form-text-words": {
+    "header": "3 of 3 answered",
+    "question": "Anything else to know?",
+    "detail": ["… only, and two tabs can hold different carts at the same time."],
+    "cursor": 0,
+    "options": [
+      {"label": "keep it small", "selected": true, "erase": 16, "done": [["enter"]]}
+    ],
+    "submit": "Next",
+    "submitKeys": [["tab"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "form-text": {
+    "header": "3 of 4 answered",
+    "question": "Name of the release branch",
+    "cursor": 0,
+    "options": [
+      {"label": "Type something", "detail": "release/next", "selected": true, "erase": 0, "done": [["enter"]]}
+    ],
+    "submit": "Next",
+    "submitKeys": [["tab"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "list-open": {
+    "header": "2 of 2 answered",
+    "question": "Region",
+    "cursor": 1,
+    "options": [
+      {"label": "Europe", "keys": [["up", "enter"]]},
+      {"label": "United States", "keys": [["enter"]], "selected": true},
+      {"label": "Asia Pacific", "keys": [["down", "enter"]]},
+      {"label": "Show more choices", "keys": [["down", "down"]]}
+    ],
+    "cancelKeys": [["esc"], ["esc"], ["esc"]]
+  },
+  "number-away": {
+    "header": "2 of 2 answered",
+    "question": "Port",
+    "cursor": 0,
+    "options": [
+      {"label": "8080", "keys": [["shift+tab"]], "selected": true, "erase": 4, "done": [["enter"]]}
+    ],
+    "submit": "Next",
+    "submitKeys": [["shift+tab"], ["tab"]],
+    "cancelKeys": [["esc"]]
+  },
+  "number": {
+    "header": "2 of 2 answered",
+    "question": "Port",
+    "cursor": 0,
+    "options": [
+      {"label": "8080", "selected": true, "erase": 4, "done": [["enter"]]}
+    ],
+    "submit": "Next",
+    "submitKeys": [["tab"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "quoted": null,
+  "radio-away": {
+    "question": "Where should the cart be kept?",
+    "detail": ["The cart loses its items when the browser restarts."],
+    "cursor": -1,
+    "options": [
+      {"label": "SQLite file - one file, no server to run", "keys": [["shift+tab"], ["tab", "shift+tab", "enter"]], "selected": true},
+      {"label": "Redis - shared between servers", "keys": [["shift+tab"], ["tab", "shift+tab", "down", "enter"]]},
+      {"label": "Memory only - lost on restart", "keys": [["shift+tab"], ["tab", "shift+tab", "down", "down", "enter"]]},
+      {"label": "Type something", "keys": [["shift+tab"], ["tab", "shift+tab", "down", "down", "down"]], "erase": 0, "done": [["enter"]]}
+    ],
+    "cancelKeys": [["esc"]]
+  },
+  "radio-cancelled": null,
+  "radio-draft": {
+    "question": "Where should the cart be kept?",
+    "detail": ["The cart loses its items when the browser restarts."],
+    "cursor": -1,
+    "options": [
+      {"label": "SQLite file - one file, no server to run", "keys": [["shift+tab"], ["tab", "shift+tab", "enter"]], "selected": true},
+      {"label": "Redis - shared between servers", "keys": [["shift+tab"], ["tab", "shift+tab", "down", "enter"]]},
+      {"label": "Memory only - lost on restart", "keys": [["shift+tab"], ["tab", "shift+tab", "down", "down", "enter"]]},
+      {"label": "Type something", "keys": [["shift+tab"], ["tab", "shift+tab", "down", "down", "down"]], "erase": 0, "done": [["enter"]]}
+    ],
+    "cancelKeys": [["esc"]]
+  },
+  "radio-folded": {
+    "question": "Where should the cart be kept?",
+    "cursor": -1,
+    "options": [
+      {"label": "Show more choices", "keys": [["shift+tab"], ["enter"]]}
+    ],
+    "cancelKeys": [["shift+tab"], ["esc"], ["esc"]]
+  },
+  "radio": {
+    "question": "Where should the cart be kept?",
+    "detail": ["The cart loses its items when the browser restarts."],
+    "cursor": 0,
+    "options": [
+      {"label": "SQLite file - one file, no server to run", "keys": [["enter"]], "selected": true},
+      {"label": "Redis - shared between servers", "keys": [["down", "enter"]]},
+      {"label": "Memory only - lost on restart", "keys": [["down", "down", "enter"]]},
+      {"label": "Type something", "keys": [["down", "down", "down"]], "erase": 0, "done": [["enter"]]}
+    ],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "required-review": {
+    "header": "0 of 3 answered",
+    "question": "Send these answers?",
+    "cursor": -1,
+    "options": [
+      {"label": "Where should the cart be kept?", "detail": "Not answered", "keys": [["shift+tab", "shift+tab", "shift+tab"]]},
+      {"label": "Branch", "detail": "Not answered", "keys": [["shift+tab", "shift+tab"]]},
+      {"label": "Which checks?", "detail": "Not answered", "keys": [["shift+tab"]]}
+    ],
+    "submit": "Submit",
+    "submitKeys": [["enter"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "required": {
+    "header": "0 of 3 answered",
+    "question": "Where should the cart be kept?",
+    "detail": ["Storage"],
+    "cursor": 0,
+    "options": [
+      {"label": "SQLite file", "keys": [["enter"]], "selected": true},
+      {"label": "Redis", "keys": [["down", "enter"]]},
+      {"label": "Type something", "keys": [["down", "down"]], "erase": 0, "done": [["enter"]]}
+    ],
+    "submit": "Next",
+    "submitKeys": [["tab"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  },
+  "text-sent": null,
+  "text": {
+    "question": "Name of the release branch",
+    "detail": ["The branch is cut from main."],
+    "cursor": 0,
+    "options": [
+      {"label": "Type something", "detail": "release/next", "selected": true, "erase": 0, "done": [["enter"]]}
+    ],
+    "submit": "Submit",
+    "submitKeys": [["tab"], ["enter"]],
+    "cancelKeys": [["esc"], ["esc"]]
+  }
+}

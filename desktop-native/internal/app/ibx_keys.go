@@ -10,6 +10,9 @@ import (
 // sends it, E is done, H puts off, U keeps unread. ⌘Z is the sidebar's undo
 // (ux15_keys.go). A key held down moves, and does nothing else twice.
 func (a *App) ibxShortcuts(c *ui.Context) {
+	if !a.rc.dock && a.palKey(c, "openInbox") && a.ibxOn() {
+		a.ibxToggle()
+	}
 	if a.rc.parent != nil || a.rc.dock || !a.ibxShown() {
 		return
 	}
@@ -105,5 +108,20 @@ func (a *App) ibxDigit(n int) {
 	case n <= len(q.Options):
 		ibxTick(st, q, i, n)
 		s.see = n
+	}
+}
+
+// ibxToggle is Open Inbox's key (GitHub: #1668, zzong12): the inbox from
+// anywhere, and from it back to what was on screen.
+func (a *App) ibxToggle() {
+	r := a.rcRoot()
+	switch {
+	case !a.ibxShown():
+		r.hds.sideHold = hdsHoldNone
+		r.navigate(ibxRoute)
+	case r.canGoBack():
+		r.goBack()
+	default: // opened on the inbox, with nothing before it
+		r.hdsReplace(r.hdsSidePath(!r.hdsShownAlmaOn()))
 	}
 }

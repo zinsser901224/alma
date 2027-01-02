@@ -553,7 +553,12 @@ export async function sleepAgent(
     const leader = proc?.foreground_processes?.find(p => p.pid === group);
     const launch: PaneLaunch = { agent, session, flags: keptFlags(agent, leader?.argv ?? []), cwd: leader?.cwd || pane.foreground_cwd || null };
     before?.({ ...launch, agent_session: { ...(agent === 'agy' ? { agent: 'agy', kind: 'id' } : pane.agent_session), value: session } });
-    if (group && group !== proc?.shell_pid) await quit(deps, paneId, group, proc?.shell_pid);
+    if (group && group !== proc?.shell_pid) {
+        await quit(deps, paneId, group, proc?.shell_pid).catch(async err => {
+            // process_info can go on naming a group that is gone.
+            if ((await agentStands(deps, paneId)) !== 'left') throw err;
+        });
+    }
     return launch;
 }
 
@@ -648,4 +653,23 @@ async function quit(deps: RestartDeps, paneId: string, group: number, shell: num
     signal('SIGKILL');
     if (await waitGone(KILL_GRACE_MS)) return;
     throw new HerdrRpcError('quit_timeout', "the agent didn't quit");
+}
+
+/**
+ * Asks herdr about the agent in `paneId`. 'left': herdr names none, or the
+ * shell is in front. 'runs': herdr names one, or a program other than the
+ * shell is in front, and nothing says it left. Either answer of herdr's can
+ * be late, so the one that says it left counts; null when herdr answers
+ * nothing.
+ */
+export async function agentStands(deps: Pick<RestartDeps, 'call'>, paneId: string): Promise<'runs' | 'left' | null> {
+    const got = await (deps.call('pane.get', { pane_id: paneId }) as Promise<{ pane?: PaneInfo }>).then(
+        r => ({ agent: r?.pane?.agent }),
+        () => null
+    );
+    if (got && !got.agent) return 'left';
+    const proc = await processInfo(deps as RestartDeps, paneId).catch(() => undefined);
+    const group = proc?.foreground_process_group_id;
+    if (!group) return got ? 'runs' : null;
+    return group === proc?.shell_pid ? 'left' : 'runs';
 }

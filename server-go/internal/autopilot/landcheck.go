@@ -50,10 +50,11 @@ func treeOf(ctx context.Context, repoRoot, commit string) string {
 }
 
 // landedAsVerified tells whether the repository now holds exactly what the
-// track's own verification has seen.
-func landedAsVerified(ctx context.Context, repoRoot, branch string) bool {
+// track's own verification has seen: its branch, or mergedTree, its branch
+// together with what had landed by then (premerge.go).
+func landedAsVerified(ctx context.Context, repoRoot, branch, mergedTree string) bool {
 	head := treeOf(ctx, repoRoot, "HEAD")
-	return head != "" && head == treeOf(ctx, repoRoot, branch)
+	return head != "" && (head == mergedTree || head == treeOf(ctx, repoRoot, branch))
 }
 
 // checkLanded verifies the repository after cardID landed, in the background.

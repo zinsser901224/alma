@@ -23590,7 +23590,8 @@ Next: rewind, search, recap, models, agents; then the server gate.
   - `Fold`: NFD, marks dropped, lower case; ASCII is only lower-cased;
   - `ChatMessages`: user and assistant text on one line, capped at 4000 UTF-16 units;
   - `FindInMessages`, and `ChatTextIndex`, which keeps each session file's folded text until its mtime or size changes, and drops it with `Keep` once the chat is gone;
-  - snippets are cut in UTF-16 units, as in JS.
+  - snippets are cut in UTF-16 units, as in JS;
+  - a chat whose messages hold the words only between them is found too (`WordsApart`): its snippet shows each word, the hit says `"apart":true`, and it comes after the chats with one message that holds them all. Past chats (archive_search.go) follow the same rule.
 - GET /api/herdr/search is on the Go runtime, with the same rules as Node: a query under 2 characters gets `{hits:[]}`, a query is cut to 200, at most 60 hits, and a read error answers `search_failed`. It looks only at this computer's agent panes. An agy chat is left out until Go reads that format.
 
 Next: rewind, recap, models, agents; the agy parser; then the server gate.

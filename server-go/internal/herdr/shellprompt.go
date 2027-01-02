@@ -66,14 +66,20 @@ func ShellQuestion(screen string) string {
 // CommandNotFound is commandNotFound: the lines where the shell says it has
 // no command ("zsh: command not found: pi", "pi: command not found",
 // fish's "Unknown command", PowerShell's and cmd's "is not recognized").
+// Windows PowerShell and cmd say it in the language of Windows, with the
+// command in quotes: `pi : Имя "pi" не распознано…` (`pi: Термин "pi" не…`
+// since PowerShell 7), "'pi' 不是内部或外部命令".
 func CommandNotFound(screen, command string) []string {
 	esc := regexp.QuoteMeta(asciiLower(command))
 	said := []*regexp.Regexp{
 		regexp.MustCompile(`command not found:` + jsS + `*` + esc + `\b`),
 		regexp.MustCompile(`\b` + esc + `:` + jsS + `*(command )?not found\b`),
+		regexp.MustCompile(`\bcommand ['"]` + esc + `['"] not found\b`), // Ubuntu's command-not-found
 		regexp.MustCompile(`unknown command:?` + jsS + `*['"]?` + esc + `\b`),
 		regexp.MustCompile(`['"]` + esc + `['"] is not recognized`),
 		regexp.MustCompile(`\b` + esc + `\b` + jsDot + `*\bis not recognized as (the name|an internal)`),
+		regexp.MustCompile(`^` + esc + ` : ` + jsDot + `*['"“„«‘]` + jsS + `*` + esc + jsS + `*['"”“»’]`),
+		regexp.MustCompile(`^(` + esc + `: ` + jsDot + `*)?['"“„«]` + esc + `['"”“»]` + jsS + `*[\p{Cyrillic}\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]`),
 	}
 	out := []string{}
 	for _, l := range lineBreak.Split(screen, -1) {

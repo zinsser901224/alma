@@ -460,9 +460,17 @@ func w3SideRow(c *ui.Context, row ui.Element, active bool, fg ui.Color) ui.Color
 				Border(1, t.frame).BorderStyle(ui.BorderDotted).PassThrough()
 		})
 	} else {
-		row.Border(1, sk.selBorder)
+		row.Border(w3SideEdge(active), sk.selBorder)
 	}
 	return sk.selFg
+}
+
+// w3SideEdge is the width of the border w3SideRow puts on a row.
+func w3SideEdge(active bool) float32 {
+	if !w3On() || !active || w3Cur.poi != nil || w3Cur.name == "win98" {
+		return 0
+	}
+	return 1
 }
 
 // w3Button restyles a settings button (primary and outline) under retro

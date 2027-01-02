@@ -183,7 +183,8 @@ func TestFarHereStaysHere(t *testing.T) {
 
 // With no answer from there, a read this computer has an answer to of its
 // own is answered here, and what changes something is done here only when it
-// surely wasn't there.
+// surely wasn't there. A rule that leaves it to this computer (alone) does so
+// only when there is no Alma there.
 func TestFarFallsBack(t *testing.T) {
 	away := func(b *farAlmaBox) { b.down = true }
 	lost := func(b *farAlmaBox) { b.lose = true }
@@ -212,7 +213,7 @@ func TestFarFallsBack(t *testing.T) {
 				w := d.do(method, uri, body)
 				d.box.set(func() { d.box.env = env })
 				here := d.wasHere()
-				if want := !rule.need && (c.unasked || method == http.MethodGet); want {
+				if want := c.unasked && rule.alone || !rule.need && (c.unasked || method == http.MethodGet); want {
 					// This computer's handler sees the request as it came.
 					if len(here) != 1 || here[0] != method+" "+uri+" "+body {
 						t.Fatal(name, here, w.Body)

@@ -389,6 +389,9 @@ struct LeadTargets: Equatable, Sendable {
     let cwd: String?
     let projectId: String?
     let defaultAgent: String
+    /// The conversations this one is linked to by a handoff, the newest
+    /// first: each can go on itself. Older computers say none.
+    let back: [LeadLinkRef]
 
     init(_ j: JSONValue) {
         let decodeAgents: ([JSONValue]) -> [Agent] = { list in
@@ -409,6 +412,7 @@ struct LeadTargets: Equatable, Sendable {
         self.cwd = cwd?.isEmpty == false ? cwd : nil
         projectId = j["projectId"]?.string
         defaultAgent = j["defaultAgent"]?.string ?? "alma"
+        back = (j["back"]?.array ?? []).compactMap(LeadLinkRef.init)
     }
 
     var installedAgents: [Agent] { agents.filter(\.installed) }
@@ -448,16 +452,17 @@ struct LeadTargets: Equatable, Sendable {
         let merged = computers.map { c in
             c.id == computerId ? Computer(id: c.id, label: c.label, state: c.state, agents: probed) : c
         }
-        return LeadTargets(agents: agents, computers: merged, computer: computer, cwd: cwd, projectId: projectId, defaultAgent: defaultAgent)
+        return LeadTargets(agents: agents, computers: merged, computer: computer, cwd: cwd, projectId: projectId, defaultAgent: defaultAgent, back: back)
     }
 
-    init(agents: [Agent], computers: [Computer], computer: String? = nil, cwd: String?, projectId: String?, defaultAgent: String) {
+    init(agents: [Agent], computers: [Computer], computer: String? = nil, cwd: String?, projectId: String?, defaultAgent: String, back: [LeadLinkRef] = []) {
         self.agents = agents
         self.computers = computers
         self.computer = computer
         self.cwd = cwd
         self.projectId = projectId
         self.defaultAgent = defaultAgent
+        self.back = back
     }
 }
 
@@ -474,7 +479,10 @@ struct LeadHandoffResult: Equatable, Sendable {
 
 /// Where a handoff goes.
 struct LeadHandoffTarget: Equatable, Sendable {
-    var agent: String
+    /// A linked conversation that goes on (`LeadTargets.back`); then
+    /// nothing else is said. Nil: a new one with `agent`.
+    var ref: String?
+    var agent: String = ""
     var computer: String?
     var cwd: String?
     var workspace: String?
@@ -482,6 +490,7 @@ struct LeadHandoffTarget: Equatable, Sendable {
     var model: String?
 
     var json: JSONValue {
+        if let ref { return ["ref": .string(ref)] }
         var o: [String: JSONValue] = ["agent": .string(agent)]
         if let computer { o["computer"] = .string(computer) }
         if let cwd, !cwd.isEmpty { o["cwd"] = .string(cwd) }

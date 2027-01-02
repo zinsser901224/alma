@@ -63,6 +63,8 @@ type farRule struct {
 	mends func(s *Service, pane string, answer *jsonx.Object)
 	// drops is a query parameter that is about this computer.
 	drops string
+	// alone: a computer without an Alma leaves it to this one (farpast.go).
+	alone bool
 }
 
 func here(why string) farRule { return farRule{why: why} }
@@ -116,7 +118,7 @@ var farRules = map[string]farRule{
 	"DELETE /api/herdr/scheduled-send":  {who: farOwner},
 
 	// Putting it away: the chat's record and its session are there.
-	"POST /api/herdr/archive": {who: farOwner, need: true, keeps: (*Service).farPutAway},
+	"POST /api/herdr/archive": {who: farOwner, need: true, keeps: (*Service).farPutAway, alone: true},
 	"POST /api/herdr/delete":  {who: farOwner, needs: farDeletesRecord, keeps: (*Service).farPutAway},
 	"POST /api/herdr/sleep":   {who: farOwner, need: true},
 	"POST /api/herdr/wake":    {who: farOwner},
@@ -181,6 +183,7 @@ var farRules = map[string]farRule{
 	"GET /api/herdr/dirs":                             here(farNoChat),
 	"POST /api/herdr/dirs":                            here(farNoChat),
 	"GET /api/herdr/machine/list":                     here(farMachine),
+	"GET /api/herdr/files/search":                     here(farMachine), // filesearch.go lists the chat's folder there itself
 	"GET /api/herdr/machine-alma/:machine/{*path}":    here(farMachine), // farprefix.go
 	"POST /api/herdr/machine-alma/:machine/{*path}":   here(farMachine),
 	"PUT /api/herdr/machine-alma/:machine/{*path}":    here(farMachine),
@@ -277,6 +280,9 @@ func (s *Service) farAround(rt *router.Route, next router.Handler) router.Handle
 		if e == nil {
 			farGive(w, r, a)
 			return nil
+		}
+		if rule.alone && farAlone(e) {
+			return next(w, r, body, over)
 		}
 		// A read may be answered from here instead. What changes something
 		// may only be done here when the owner surely didn't do it: twice

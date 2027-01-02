@@ -351,7 +351,7 @@ outThere   outThereSt // out_there.go
 ## 相关文档
 
 - `docs/far-computers.md` - 远机聊天架构说明与路由规则
-- `postmortem/867-the-same-chat-was-less-in-this-computers-list.md` - 相关历史事故（内部编号 867）
+- `postmortem/868-the-same-chat-was-less-in-this-computers-list.md` - 相关历史事故（内部编号 868）
 - `server-go/internal/herdr/farroutes.go` - 服务端远机路由决策表
 - `server-go/internal/herdr/faralma.go` - 请求远机 Alma 的实现
 - `desktop-native/internal/app/hd_far.go` - 桌面端统一的远机客户端获取入口

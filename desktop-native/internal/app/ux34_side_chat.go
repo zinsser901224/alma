@@ -668,7 +668,7 @@ func (a *App) ux34SubmitBlank(parentID, draftKey, text string) bool {
 
 	ux34Busy[draftKey] = true
 	cl := a.client
-	run := s.side.run[draftKey]
+	run := a.ux34CanRun(draftKey)
 	var wsID string
 	if parentThread != nil && parentThread.WorkspaceID != nil {
 		wsID = *parentThread.WorkspaceID
@@ -764,7 +764,7 @@ func (a *App) ux34SubmitBlank(parentID, draftKey, text string) bool {
 			}
 			ts := a.state(tw.ID)
 			ts.data = tw
-			side := &ux34Side{Parent: parentID, Base: len(tw.Messages), Run: s.side.run[draftKey], Title: question, At: nowMs(), Agent: ref}
+			side := &ux34Side{Parent: parentID, Base: len(tw.Messages), Run: run, Title: question, At: nowMs(), Agent: ref}
 			side.Shared = ux34Same(side, ux34RecordOf(tw.Metadata))
 			ux34Load()[tw.ID] = side
 			a.mergeThreadMeta(tw.Thread)
@@ -1091,22 +1091,26 @@ func (a *App) ux34CiteBar(c *ui.Context, p *theme.Palette, key string, rt *n3aRe
 
 	ui.Column(c.Key("ux34-cite-wrap")).FillWidth().Children(func() {
 		if expanded {
-			for i, ct := range cites {
-				idx, item := i, ct
-				rowKey := "ux34-cite-exp-" + strconv.Itoa(idx)
-				cardKey := "ux34-cite-card-" + strconv.Itoa(idx)
-				ui.Column(c.Key(rowKey)).FillWidth().Children(func() {
-					ctPendingBar(c, p, func() {
-						a.ctCard(c, p, ts, cardKey, item, p.Foreground)
-					}, func() {
-						a.n3aDropCite(key, idx)
-						if a.n3aS().pending[key] == nil && s.side.citeExpanded != nil {
-							delete(s.side.citeExpanded, key)
-						}
-						n3.focus[key] = true
+			ctPendingList(c, "ux34-cite-list", len(cites), func(added func(int, ui.Element)) { // ct_cite.go
+				for i, ct := range cites {
+					idx, item := i, ct
+					rowKey := "ux34-cite-exp-" + strconv.Itoa(idx)
+					cardKey := "ux34-cite-card-" + strconv.Itoa(idx)
+					row := ui.Column(c.Key(rowKey)).FillWidth().Shrink(0)
+					added(idx, row)
+					row.Children(func() {
+						ctPendingBar(c, p, func() {
+							a.ctCard(c, p, ts, cardKey, item, p.Foreground)
+						}, func() {
+							a.n3aDropCite(key, idx)
+							if a.n3aS().pending[key] == nil && s.side.citeExpanded != nil {
+								delete(s.side.citeExpanded, key)
+							}
+							n3.focus[key] = true
+						})
 					})
-				})
-			}
+				}
+			})
 		}
 
 		label := ux34SnippetLabel(len(cites))
@@ -1201,7 +1205,10 @@ func (a *App) ux34CanRun(key string) bool {
 		return sd.Run
 	}
 	if ux34IsDraftKey(key) {
-		return a.artSFor(false).side.run[key]
+		if on, set := a.artSFor(false).side.run[key]; set {
+			return on
+		}
+		return truthy(a.settingAt(sideChatRunPath))
 	}
 	return false
 }
@@ -1218,15 +1225,11 @@ func (a *App) ux34SetCanRun(key string, on bool) {
 	if s.side.run == nil {
 		s.side.run = map[string]bool{}
 	}
-	if on {
-		s.side.run[key] = true
-	} else {
-		delete(s.side.run, key)
-	}
+	s.side.run[key] = on // off too: new ones may start able to run
 }
 
-// ux34RunRow is the one switch above the side chat's composer: off (the
-// default), a side question only reads; on, it may run commands and edit
+// ux34RunRow is the one switch above the side chat's composer: off, where it
+// starts unless Settings → Chat says otherwise, a side question only reads; on, it may run commands and edit
 // files beside the main chat without touching it (Discord: xiaoyumuxi).
 // Bring back is at its other end once there is something to bring.
 func (a *App) ux34RunRow(c *ui.Context, p *theme.Palette, key string) {

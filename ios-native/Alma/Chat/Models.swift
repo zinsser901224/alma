@@ -330,6 +330,16 @@ struct Workspace: Identifiable, Sendable, Equatable {
         remoteHostId = json["remoteHostId"]?.string.flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    /// A folder on another of Herdr's machines (`hc machine`), which the
+    /// computer runs git in: no row of its own, the id names both
+    /// (server-go/internal/workspaces/machinegit.go).
+    static func onMachine(_ machine: String, folder: String) -> Workspace? {
+        let id = Data("\(machine)\u{0}\(folder)".utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        return Workspace(["id": .string("machine~" + id), "path": .string(folder),
+                          "name": .string(folder.split(separator: "/").last.map(String.init) ?? folder)])
+    }
+
     /// `additionalPaths` as a list: a JSON-encoded string (or, should a
     /// server ever send it so, an array), repeats and blanks dropped.
     static func folders(_ raw: JSONValue?) -> [String] {

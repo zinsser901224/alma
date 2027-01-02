@@ -313,9 +313,9 @@ func TestFarArchiveTakenOut(t *testing.T) {
 func TestFarArchiveSearch(t *testing.T) {
 	d := newFarDesk(t)
 	rt := d.s.Runtime
-	d.box.says(200, `{"hits":[{"id":"1-a","snippet":"hc:t1 x"},{"snippet":"no id"}],"cut":false}`)
+	d.box.says(200, `{"hits":[{"id":"1-a","snippet":"hc:t1 x","apart":true},{"snippet":"no id"}],"cut":false}`)
 	hits, cut := rt.farArchiveSearch(t.Context(), "x", []any{"9-z", "hc:box/1-a", "hc:box/past:claude:s-1", 7.0}, true)
-	if js(hits) != `[{"id":"hc:box/1-a","snippet":"hc:t1 x"}]` || cut {
+	if js(hits) != `[{"id":"hc:box/1-a","snippet":"hc:t1 x","apart":true}]` || cut {
 		t.Fatal(js(hits), cut)
 	}
 	if asked := d.box.was(); len(asked) != 1 || asked[0].method != http.MethodPost || asked[0].body != `{"q":"x","ids":["1-a","past:claude:s-1"]}` {
@@ -335,8 +335,8 @@ func TestFarArchiveSearch(t *testing.T) {
 
 func TestFarHits(t *testing.T) {
 	d := newFarDesk(t)
-	d.box.says(200, `{"hits":[{"pane":"hc:t1","snippet":"s","secret":1},{"pane":"hc:den/t1","snippet":"n"},{"snippet":"none"}]}`)
-	if got := js(d.s.Runtime.farHits(d.request("/api/herdr/search?q=a+b"), "a b&c")); got != `[{"pane":"hc:box/t1","snippet":"s"}]` {
+	d.box.says(200, `{"hits":[{"pane":"hc:t1","snippet":"s","secret":1},{"pane":"hc:t2","snippet":"s … t","apart":true},{"pane":"hc:den/t1","snippet":"n"},{"snippet":"none"}]}`)
+	if got := js(d.s.Runtime.farHits(d.request("/api/herdr/search?q=a+b"), "a b&c")); got != `[{"pane":"hc:box/t1","snippet":"s"},{"pane":"hc:box/t2","snippet":"s … t","apart":true}]` {
 		t.Fatal(got)
 	}
 	if asked := d.box.was(); len(asked) != 1 || !strings.HasSuffix(asked[0].uri, "?q=a+b%26c") {

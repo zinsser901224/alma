@@ -65,20 +65,10 @@ func hdsArchivablePane(snap herdr.Snapshot, tabID string) string {
 	return only.ID
 }
 
-// hdsArchivable is hdsArchivablePane of a tab in sel's list, "" for a chat
-// whose computer was just seen to have no Alma: the list it would go on is
-// that Alma's.
+// hdsArchivable is hdsArchivablePane of a tab in sel's list. A chat on a
+// machine without an Alma goes on the list of the Alma that shows it.
 func (a *App) hdsArchivable(sel hdsSel, tabID string) string {
-	id := hdsArchivablePane(sel.State.Snapshot, tabID)
-	if id == "" {
-		return ""
-	}
-	for _, p := range sel.State.Snapshot.Panes {
-		if p.ID == id && a.hdsNoAlma(sel, p) {
-			return ""
-		}
-	}
-	return id
+	return hdsArchivablePane(sel.State.Snapshot, tabID)
 }
 
 // hdsNoAlma is whether pane's chat runs on a machine (hc) that was last seen
@@ -544,7 +534,7 @@ func (a *App) hdsArchiveItem(c *ui.Context, p *theme.Palette, ch herdr.ArchivedC
 			meta := hdsShortTime(ch.ArchivedAt.UnixMilli(), now)
 			ui.Row(c).FillWidth().MinWidth(0).Gap(6.5).Children(func() {
 				at := g4Xs(c, meta, p.MutedForeground).Shrink(0).MaxLines(1).Ellipsis("…")
-				if said := s.find.said[ch.ID]; said != "" {
+				if said := s.find.said[ch.ID].Snippet; said != "" {
 					at.LineHeight(lhXs) // on the words' line
 					ui.Column(c.Key("said")).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 						a.palSnippet(c, p, said, s.find.typed)

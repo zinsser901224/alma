@@ -818,7 +818,13 @@ struct HerdrSnapshot: Equatable, Sendable {
         panes.filter { !$0.isSnoozed() && (($0.agent != nil && $0.agentStatus.needsYou) || $0.exited) }.sorted { $0.urgency < $1.urgency }
     }
 
-    var anyBlocked: Bool { panes.contains { !$0.isSnoozed() && $0.agent != nil && $0.agentStatus == .blocked } }
+    var anyBlocked: Bool { !asking().isEmpty }
+
+    /// The agents that ask something, less those of the chats put `away`
+    /// (marked Done or put off) and those waiting for a limit to end.
+    func asking(away: Set<String> = []) -> [HerdrPane] {
+        panes.filter { $0.agent != nil && $0.agentStatus == .blocked && !$0.isSnoozed() && !away.contains($0.tabID) }
+    }
 
     /// When the tab's chat last moved: its latest pane's.
     func lastActive(of tab: HerdrTab) -> Date? {

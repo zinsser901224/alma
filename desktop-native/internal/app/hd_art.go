@@ -205,7 +205,7 @@ func (a *App) artHdBind(owner string) {
 		// through the host's hc (hd_machine_files.go).
 		s.bindSeq++
 		s.binding, s.bindTried = false, time.Now()
-		a.artHdReadOnly(s, owner, sel)
+		a.artHdReadOnly(s, owner, sel, cl)
 		return
 	}
 	if m := s.hdMach; m == nil || m.owner != owner || sel.Machine == "" {
@@ -263,7 +263,7 @@ func (a *App) artHdBind(owner string) {
 					// Its Alma isn't there or didn't answer: read-only until
 					// it does (artHealBinding).
 					s.hdFarSaw(sel, err)
-					a.artHdReadOnly(s, owner, sel)
+					a.artHdReadOnly(s, owner, sel, cl)
 					return
 				}
 				a.artA3BindRetry(owner, seq)
@@ -444,7 +444,7 @@ func (a *App) artHdMention(s *artState, rel string) bool {
 	if sel == nil || artHdOwnerOf(sel) != s.threadID {
 		return true
 	}
-	p := hdcRelPath(rcJoin(s.wsPath, rel), sel.Pane.Cwd)
+	p := hdcRelPath(rcJoin(s.gitRoot(), rel), sel.Pane.Cwd)
 	d := a.hdcSt().draft(sel.HostID + ":" + sel.Pane.ID)
 	d.text = outMention(d.text, p)
 	d.caret, d.focus = len([]rune(d.text)), true

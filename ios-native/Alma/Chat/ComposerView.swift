@@ -1525,7 +1525,7 @@ struct ComposerView: View {
             editHold()
         case .tap, .send:
             // Let go: the words are sent, as in WeChat. Nothing heard,
-            // nothing sent; the composer just settles back.
+            // nothing sent, and the reader is told so.
             hold = .sending
             Task {
                 let (words, recording) = await dictation.finishRecorded()
@@ -1534,7 +1534,7 @@ struct ComposerView: View {
                     return
                 }
                 hold = nil
-                guard !words.isEmpty else { return }
+                guard !words.isEmpty else { return sayNothingHeard() }
                 // Words typed before the hold go with what was said.
                 let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 setText(typed.isEmpty ? words : text + (text.last?.isWhitespace == true ? "" : " ") + words)
@@ -1581,7 +1581,7 @@ struct ComposerView: View {
             let words = await dictation.finish()
             guard hold == .sending else { return }
             hold = nil
-            guard !words.isEmpty else { return }
+            guard !words.isEmpty else { return sayNothingHeard() }
             // Said again just after sending the same: these words are new,
             // not the keyboard putting the sent message back.
             justSent = nil
@@ -1610,7 +1610,7 @@ struct ComposerView: View {
             guard hold == .sending else { return }
             guard !words.isEmpty else {
                 hold = nil
-                return
+                return sayNothingHeard()
             }
             holdSettled = words
             holdPolishing = true
@@ -1757,6 +1757,15 @@ struct ComposerView: View {
         holdAim = .none
         if case .failed = dictation.state {} else { dictation.cancel() }
         hold = nil
+    }
+
+    /// Let go, and no words came: without a word of it the hold looked as if
+    /// it had done nothing (GitHub: alma-releases#1198). When they failed to
+    /// come, the pill is there with the reason.
+    private func sayNothingHeard() {
+        guard dictation.heardNothing else { return }
+        Haptics.notify(.warning)
+        note(String(localized: "No words were heard. Try again."), for: 3)
     }
 
     private func note(_ message: String, for seconds: Double = 1.6) {
@@ -1951,10 +1960,10 @@ struct ComposerView: View {
         sideChatDoor.open(quote: model.takeReply(), question: question)
     }
 
-    /// The bot whose 1:1 chat this is.
+    /// The bot this chat is with, its main chat or a topic.
     private var dmBot: BotProfile? {
         let id = model.threadId
-        return app.bots.bots.first { $0.dmThreadId == id }
+        return app.bots.bots.first { $0.dmThreadId == id } ?? app.bots.topicBot(for: id)
     }
 
     private func runNew() {
@@ -1973,7 +1982,11 @@ struct ComposerView: View {
         Task {
             defer { startingNewChat = false }
             do {
-                try await BotNewChat.start(app, bot: bot, draft: draft)
+                if app.bots.topicBot(for: model.threadId) != nil { // a topic's, never the bot's main chat
+                    try await BotNewChat.topic(app, bot: bot, replacing: model.threadId, draft: draft)
+                } else {
+                    try await BotNewChat.start(app, bot: bot, draft: draft)
+                }
                 setText("")
                 tokens = []
                 if let draftKey {

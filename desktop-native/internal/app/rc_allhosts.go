@@ -308,6 +308,37 @@ func (a *App) rcAllReveal(c *ui.Context) {
 	}
 }
 
+// rcNewOn names the computer the pen starts a chat on while All computers
+// is listed, "" otherwise.
+func (r *App) rcNewOn() string {
+	if !r.rcAllOn() {
+		return ""
+	}
+	id := r.rc.sel
+	if id == "" {
+		id = herdr.LocalHostID
+	}
+	if h := r.rcHost(id); h != nil {
+		return hdsHostName(h)
+	}
+	return ""
+}
+
+// rcAllNew is the + on a computer's heading: a new chat there, as herdr's
+// list has it (hds_newtab_host.go; GitHub: #1360).
+func (r *App) rcAllNew(c *ui.Context, p *theme.Palette, side *App, h rcAllHost) {
+	x := h.app
+	if x == nil || !x.threadsReady {
+		return
+	}
+	label := i18n.T("herdr.newTab.in", "New in {{name}}", "name", hdsHostName(&h.host))
+	b := sbHeadButton(c, p, "new", sbIPlus, label).Tooltip(label)
+	b.Margin(-2, -sbHeadBtnOut, -2, 0)
+	if b.Clicked() {
+		r.rcAllDo(side, x, x.newChat)
+	}
+}
+
 // rcAllSection is one computer's part: its name, then its bots and chats.
 func (r *App) rcAllSection(c *ui.Context, p *theme.Palette, side *App, h rcAllHost) {
 	name := hdsHostName(&h.host)
@@ -318,6 +349,7 @@ func (r *App) rcAllSection(c *ui.Context, p *theme.Palette, side *App, h rcAllHo
 		if look != nil && look.text != "" {
 			ui.Text(c, look.text).FontSize(hdsSubFs()).TextColor(p.MutedForeground.Alpha(0.8)).MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0)
 		}
+		r.rcAllNew(c, p, side, h)
 	})
 	note := func(text string) {
 		ui.Text(c.Key("note"), text).FillWidth().Padding(2, 8, 4, 8).FontSize(hdsSubFs()).LineHeight(1.5).
@@ -372,8 +404,8 @@ func (r *App) rcAllSection(c *ui.Context, p *theme.Palette, side *App, h rcAllHo
 // order; hidden counts those past the cap.
 func (a *App) rcAllUnits() (units [][]lgFlatRow, hidden int) {
 	rows := a.sbRows()
-	a.sb.simpleItems, a.sb.mo.shown = nil, nil // its own list is not drawn
-	if ti := a.sb.pers.ti; ti >= 0 {           // on her card otherwise, one a window
+	a.sb.simpleItems, a.sb.mo.shown = nil, nil                 // its own list is not drawn
+	if ti := a.sb.pers.ti; ti >= 0 && !a.rcAllMainInBots(ti) { // on her card otherwise, one a window
 		rows = append([]int{ti}, rows...)
 	}
 	flat := a.sbExpandTreeTo(a.sb.flatBuf, rows, true, true)
@@ -382,7 +414,24 @@ func (a *App) rcAllUnits() (units [][]lgFlatRow, hidden int) {
 	}
 	a.sb.flatBuf = flat
 	clear(flat[len(flat):cap(flat)])
+	a.sbFlatLink(flat)
 	return rcAllCap(flat, a.rcAllRank)
+}
+
+// rcAllMainInBots reports whether the Bots group above the chats already
+// lists the main conversation at ti, as the bot it belongs to: she is in the
+// section once.
+func (a *App) rcAllMainInBots(ti int) bool {
+	t := a.sbThread(ti)
+	if t == nil || !a.sbBotsShown() || !a.sbBotsOpen("bots") {
+		return false
+	}
+	for _, b := range a.sbBotsListed() {
+		if b.IsDefault && b.DmThreadID != nil && *b.DmThreadID == t.ID {
+			return true
+		}
+	}
+	return false
 }
 
 // rcAllMark is what places a unit in its section.
@@ -453,14 +502,14 @@ func rcAllCap(flat []lgFlatRow, mark func(*lgFlatRow) rcAllMark) (units [][]lgFl
 // rcAllRow draws one row of a's section, as a's own list does.
 func (a *App) rcAllRow(c *ui.Context, p *theme.Palette, fr *lgFlatRow) {
 	_, _, _, denGap := p1DenRow()
-	guide := lgLeafGuideX(fr.leaf.baseDepth, denGap)
+	at := sbNestAt{line: fr.line, depth: fr.depth, gap: denGap}
 	switch fr.kind {
 	case lgFlatCmd:
 		a.lgCmdRow(c, p, fr.tree, leadNestIndent(fr.depth, denGap))
 	case lgFlatAgent:
-		a.lgAgentRow(c, p, fr.agent, leadNestIndent(fr.depth, denGap))
+		a.lgAgentRow(c, p, fr.agent, at)
 	case lgFlatHerdr:
-		a.lgHerdrSessionRow(c, p, fr.session, lgLeafIndent(fr.leaf.baseDepth, fr.leaf.sessDepth, denGap), guide, fr.leaf.last)
+		a.lgHerdrSessionRow(c, p, fr.session, at, fr.leaf)
 	default:
 		t := a.sbThread(fr.rowIdx)
 		if t == nil {
@@ -469,7 +518,7 @@ func (a *App) rcAllRow(c *ui.Context, p *theme.Palette, fr *lgFlatRow) {
 		g := a.sbGhostAt(fr.rowIdx)
 		b := a.sbmoSimpleRow(c, t.ID, g, false, func() {
 			if fr.isLeaf {
-				lgLeafGuide(c, p, guide, fr.leaf.last)
+				sbLeafGuide(c, p, at, fr.leaf, 0)
 			}
 			if g != nil {
 				a.sbGhostRow(c, g, func() { a.threadRow(c, p, t, false) })

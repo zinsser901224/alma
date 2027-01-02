@@ -11,7 +11,7 @@ describe('a numbered list the agent wrote is no question', () => {
     // X: @Orz_C, 2026-12-08: idle agy's answer ended in "1. … 2. …" and the
     // phone showed the two items as choices to pick.
     it('reads no choice in idle agy whose answer ends in a numbered list', () => {
-        for (const name of ['report-2026-12-08-idle-list.txt', 'idle-list.txt']) {
+        for (const name of ['report-2026-12-08-idle-list.txt', 'idle-list.txt', 'idle-artifact.txt']) {
             expect(parsePrompt(agy(name)), name).toBeNull();
             expect(inputBoxShows(agy(name)), name).toBe(true);
         }

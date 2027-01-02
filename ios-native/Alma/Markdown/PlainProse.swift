@@ -27,6 +27,7 @@ final class PlainProse {
     struct Row {
         /// One, without a site, unless it has links to the web.
         let pieces: [Piece]
+        var letters: String { pieces.map { String($0.words.characters) }.joined() }
         /// 1–6 for a heading.
         var heading = 0
         var marker: Marker?
@@ -273,10 +274,11 @@ struct PlainProseView: View {
             words(row)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, row.heading == 1 ? 4 : row.heading == 2 ? 2 : 0)
+                .heldPlace(.whole) { row.letters }
         } else if cite != nil || find != nil {
-            paragraph(row).citeMarkable { row.pieces.map { String($0.words.characters) }.joined() }
+            paragraph(row).citeMarkable { row.letters }
         } else {
-            paragraph(row)
+            paragraph(row).heldPlace(.whole) { row.letters }
         }
     }
 

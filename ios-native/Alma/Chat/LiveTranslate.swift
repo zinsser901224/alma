@@ -540,8 +540,23 @@ extension EnvironmentValues {
 
 /// How a thinking text is set, and its translation with it.
 struct ThinkingLook: Equatable {
-    var font: Font = .subheadline
-    var italic = false
+    /// An agent's chat sets it smaller and slanted.
+    var small = false
+
+    var font: Font { small ? .footnote : .subheadline }
+
+    /// The same look for the words ProseFlow draws.
+    func font(_ typeSize: DynamicTypeSize) -> UIFont {
+        .preferredFont(forTextStyle: small ? .footnote : .subheadline, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize)))
+    }
+    /// Between two pieces of one text: a Text leaves the leading out under
+    /// its last line, so without it each piece would stand 2pt too high.
+    func seam(_ typeSize: DynamicTypeSize, scale: CGFloat) -> CGFloat { Self.leading(font(typeSize), scale: scale) }
+    /// What a Text leaves out there.
+    static func leading(_ f: UIFont, scale: CGFloat) -> CGFloat {
+        max(0, f.lineHeight + f.leading - (f.lineHeight * scale).rounded(.up) / scale)
+    }
+    static let colour = UIColor(Theme.Text.secondary)
 }
 
 /// The model's thinking, where it is open: plain quiet words. With live
@@ -577,7 +592,7 @@ struct LiveThinking: View {
                 if !Task.isCancelled { settled = text }
             }
         } else {
-            ThinkingWords(text: text, tail: tail, look: look)
+            ThinkingStack(text: text, live: live, tail: tail, look: look)
         }
     }
 }
@@ -602,15 +617,45 @@ private struct ThinkingParagraph: View, Equatable {
     }
 }
 
-private struct ThinkingWords: View {
+/// Thinking in pieces, so that more of it lays out only the last one again.
+private struct ThinkingStack: View {
+    let text: String
+    let tail: Double
+    let look: ThinkingLook
+    /// Of each piece, for as long as the view is there: cut another way once
+    /// written, it would move under the reader.
+    @State private var size: Int
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.displayScale) private var scale
+
+    init(text: String, live: Bool, tail: Double, look: ThinkingLook) {
+        self.text = text
+        self.tail = tail
+        self.look = look
+        _size = State(initialValue: live ? ThinkingPieces.size : ThinkingPieces.whole)
+    }
+
+    var body: some View {
+        let parts = text.utf8.count > size && ThinkingPieces.on ? ThinkingPieces.cut(text, size: size) : [text]
+        VStack(alignment: .leading, spacing: parts.count > 1 ? look.seam(typeSize, scale: scale) : 0) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
+                ThinkingWords(text: part, tail: i == parts.count - 1 ? tail : 0, look: look).equatable()
+            }
+        }
+    }
+}
+
+struct ThinkingWords: View, Equatable {
     let text: String
     var tail = 0.0
     let look: ThinkingLook
 
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.tail == b.tail && a.look == b.look && a.text == b.text }
+
     var body: some View {
         Text(verbatim: text)
             .font(look.font)
-            .italic(look.italic)
+            .italic(look.small)
             .foregroundStyle(Theme.Text.secondary)
             .modifier(StreamTail(tail: tail))
             .textSelection(.enabled)

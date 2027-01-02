@@ -1,0 +1,40 @@
+
+  >_ OpenAI Codex (v0.180.0)
+     /private/tmp/ux-hk/…/shop-service
+  permissions: YOLO mode
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  PreToolUse hooks
+  1 hook needs review before it can run.
+
+› [x]  1  Unnamed hook
+  [!]  2  Unnamed hook · new
+
+  Event     PreToolUse
+  Matcher   Bash
+  Source    Project config - /private/tmp/
+            ux-hk/Example Outer Disk/shop-
+            service/.codex/hooks.json
+  Command   python3 .codex/hooks/guard.py
+  Mode      Sync
+  Timeout   600s
+  Trust     Trusted
+
+
+  space/enter toggle · esc back

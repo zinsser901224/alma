@@ -90,6 +90,9 @@ func ParsePermissionPrompt(screen string) *PermissionPrompt {
 		}
 		return &PermissionPrompt{Question: question, Screen: strings.Join(lines[from:], "\n")}
 	}
+	if ompAskShows(lines) {
+		return nil // a question of the agent's, no yes or no
+	}
 	h := OmpApprovalRow(lines)
 	p := parsePrompt(strings.Join(lines, "\n"))
 	if p == nil || p.question == nil || *p.question == "" {

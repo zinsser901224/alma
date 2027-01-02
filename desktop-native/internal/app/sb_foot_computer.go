@@ -325,8 +325,8 @@ func (a *App) hdsFootHost(sel hdsSel) footHost {
 			if st == nil {
 				return 0
 			}
-			act := s.reg.Activity(id).State()
-			return herdr.AttentionCount(st.State().Snapshot, &act)
+			state := st.State()
+			return herdr.AttentionCount(&state)
 		},
 		pick:   a.hdsShowHost,
 		setAll: func() { a.hdsSetAllHosts(true) },

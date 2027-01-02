@@ -239,6 +239,7 @@ The search field at the top of Settings filters sections by name.
 | Open Settings | Cmd+, |
 | Toggle sidebar | Cmd+B |
 | Switch sidebar (Alma / Herdr) | Cmd+Shift+A |
+| Open Inbox (again to go back) | Cmd+Shift+I |
 | Toggle workspace panel | Cmd+Alt+B |
 | Fill with workspace panel | Cmd+Alt+F |
 | Toggle terminal | Cmd+J |
@@ -266,6 +267,7 @@ The search field at the top of Settings filters sections by name.
 | Focus input | Cmd+L |
 | Regenerate title | Cmd+Alt+R |
 | Previous turn / Next turn | Cmd+Alt+↑ / Cmd+Alt+↓ |
+| Retry interrupted turn | F5 |
 | Side chat | Cmd+Alt+S |
 | Run action | Cmd+Shift+R |
 | Mark done and next | Cmd+Shift+S |

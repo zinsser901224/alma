@@ -205,6 +205,7 @@ struct AgentPaneView: View {
                 switch current {
                 case .chat:
                     AgentChatView(agents: agents, pane: pane, lead: lead, rail: rail, findRequest: findRequest, fileQuote: $fileQuote, sideBack: $sideBack) { withAnimation(Motion.snappy) { mode = .screen } }
+                        .topVeil(Theme.Surface.background)
                         .id(pane.id).transition(.opacity)
                         // A tapped link opens in the phone's browser; the
                         // message's long-press menu can open it on the
@@ -609,7 +610,7 @@ extension AgentPaneView {
     /// leaves some out.
     private func shownApps(_ pane: HerdrPane) -> [AgentApp] {
         AgentApp.allCases.filter { a in
-            (!a.needsFolder || pane.cwd != nil) && (a != .desktop || app.hasScreen(on: computer)) && (a.feature.map(app.settings.shows) ?? true)
+            (!a.needsFolder || pane.cwd != nil) && (a != .terminal || machine(of: pane) == nil) && (a != .desktop || app.hasScreen(on: computer)) && (a.feature.map(app.settings.shows) ?? true)
         }
     }
 
@@ -654,7 +655,8 @@ extension AgentPaneView {
         Haptics.selection()
         guard let backend = app.backend(on: computer) else { return }
         dockTab = tab
-        dock = AgentDockModel(paneID: paneID, cwd: agentsHere?.snapshot.pane(paneID)?.cwd ?? lastPane?.cwd,
+        let pane = agentsHere?.snapshot.pane(paneID) ?? lastPane
+        dock = AgentDockModel(paneID: paneID, cwd: pane?.cwd, machine: pane.flatMap(machine(of:)),
                               backend: backend, chat: agentsHere?.chatModel(for: paneID))
     }
 
@@ -1473,6 +1475,9 @@ private struct AgentChatView: View {
     /// The legion operation this pane commands or fights in, and its battle sheet.
     @State private var legion = LegionModel()
     @State private var legionShown = false
+    /// On a phone the strips over the composer are folded into a pill
+    /// (AgentStripsPill); a tap on it shows them.
+    @State private var stripsShown = ProcessInfo.processInfo.environment["ALMA_DEV_PLAN_OPEN"] == "1"
     @State private var swarmShown = !(ProcessInfo.processInfo.environment["ALMA_DEV_SWARM_TAB"] ?? "").isEmpty
     /// A member's pane picked in the sheet, opened once the sheet is gone.
     @State private var swarmPane: String?
@@ -1531,6 +1536,45 @@ private struct AgentChatView: View {
             _quotes = State(initialValue: qs)
         }
         #endif
+    }
+
+    /// What the strips say, for the pill they fold into (AgentStripsPill).
+    private var stripParts: [AgentStrips.Part] {
+        AgentStrips.parts(plan: plan.flatMap { planDismissedSig == $0.signature ? nil : $0 }, swarm: swarm.snap,
+                          legion: legion.shows ? legion.view : nil, lead: lead.showsStrip ? lead.links : nil)
+    }
+
+    /// The pill opens the strips over it; holding one thing only, that
+    /// thing itself.
+    private func stripsPill(_ parts: [AgentStrips.Part]) -> some View {
+        AgentStripsPill(parts: parts, expanded: stripsShown) {
+            switch parts.count == 1 ? parts[0].kind : nil {
+            case .swarm: swarmShown = true
+            case .legion: legionShown = true
+            case .lead: leadShown = true
+            case .tasks:
+                withAnimation(Motion.settle) {
+                    stripsShown.toggle()
+                    planShown = stripsShown
+                }
+            case nil: withAnimation(Motion.settle) { stripsShown.toggle() }
+            }
+        }
+        .transition(.scale(scale: 0.94, anchor: .leading).combined(with: .opacity))
+    }
+
+    /// Nothing else has the working bar's place (the band's chain below).
+    private var workingRow: Bool {
+        if let restart, restart.phase != .done { return false }
+        if pane.usageLimit != nil || pane.isSnoozed() { return false }
+        if asking && answered == nil && askRead { return false }
+        return rowShows
+    }
+
+    /// The working bar's line is there: for the bar, for the subagents'
+    /// pill, or held while a question is on its way.
+    private var rowShows: Bool {
+        showsWorking || !subagents.isEmpty || pane.agentStatus == .blocked && !asking && !(boxShows && !HerdrChatItem.busy(model.items + model.sending))
     }
 
     /// The swarm's and the lead's strips over the composer, each when
@@ -1755,7 +1799,18 @@ private struct AgentChatView: View {
                     }
                     // With the keyboard up the composer has the room: the
                     // strips wait under it (X: @Orz_C).
-                    if !finding && !keyboardCrowds { strips }
+                    let parts = finding || keyboardCrowds ? [] : stripParts
+                    let inRow = workingRow
+                    let folds = AgentStrips.folds(parts, workingRow: inRow, roomy: sizeClass == .regular)
+                    if !parts.isEmpty, !folds || stripsShown && AgentStrips.opens(parts) { strips }
+                    if folds, !inRow {
+                        HStack(spacing: 0) {
+                            stripsPill(parts)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, Theme.Spacing.gutter)
+                        .transition(.floatUp)
+                    }
                     if let restart, restart.phase != .done {
                         RestartBar(restart: restart, showScreen: showScreen, dismiss: { agents.dismissRestart(pane.id) }) {
                             agents.dismissRestart(pane.id)
@@ -1784,7 +1839,7 @@ private struct AgentChatView: View {
                         // view, the band's safe area, was resized and laid
                         // out again on every frame.
                         .transition(promptEntrance)
-                    } else if showsWorking || !subagents.isEmpty || pane.agentStatus == .blocked && !asking && !(boxShows && !HerdrChatItem.busy(model.items + model.sending)) {
+                    } else if rowShows {
                         if subagentsShown && !subagents.isEmpty {
                             SubagentList(subagents: subagents) { openSubagent = $0 }
                                 .padding(.horizontal, Theme.Spacing.gutter)
@@ -1797,10 +1852,12 @@ private struct AgentChatView: View {
                         // in the band, not floated over the transcript: the
                         // band's glass bar takes touches only inside itself.
                         // Only this is made again as the hint comes due.
+                        // Beside the strips' pill the bar starts too far over
+                        // for it.
                         Watching {
                             let hintDue = hint.due || GamesHintDue.already(turnStart)
                             VStack(alignment: .bubbleTip, spacing: 6) {
-                                if showsWorking && hintDue && !bubblesOpened && !stopping && !keyboardCrowds
+                                if showsWorking && !folds && hintDue && !bubblesOpened && !stopping && !keyboardCrowds
                                     && GamesHint.shows(off: gamesHintOff, snoozedUntil: gamesHintSnoozedUntil) {
                                     BubbleWrapTip {
                                         bubblesOpened = true
@@ -1821,9 +1878,10 @@ private struct AgentChatView: View {
                                         SubagentPill(count: subagents.count, expanded: $subagentsShown)
                                             .transition(.scale(scale: 0.4, anchor: .leading).combined(with: .opacity))
                                     }
+                                    if folds, inRow { stripsPill(parts) }
                                     if showsWorking {
-                                        WorkingBar(agents: agents, pane: pane, activity: statusLine?.text ?? activity, turnStart: turnStart, stopping: stopping, stop: stop,
-                                                   hint: hint) { start in
+                                        WorkingBar(agents: agents, pane: pane, activity: statusLine?.text ?? activity, turnStart: turnStart, stopping: stopping,
+                                                   tight: folds, stop: stop, hint: hint) { start in
                                             bubblesOpened = true
                                             bubbles = start
                                         }
@@ -1875,6 +1933,11 @@ private struct AgentChatView: View {
                 .animation(Lead.enter, value: legion.shows)
                 .animation(Lead.enter, value: pane.scheduledSend)
                 .onChange(of: subagents.isEmpty) { _, empty in if empty { subagentsShown = false } }
+                // Reading back takes the room again; the pill stays.
+                .onChange(of: following) { _, now in
+                    guard !now, stripsShown else { return }
+                    withAnimation(Motion.settle) { stripsShown = false; planShown = false }
+                }
                 .onChange(of: showsWorking) { _, now in if !now { bubblesOpened = false } }
                 .pageSheet(item: $openSubagent, size: .half) { AgentSubagentSheet(paneID: pane.id, tool: $0) }
                 .pageSheet(isPresented: Binding { bubbles != nil } set: { if !$0 { bubbles = nil } }, size: .tall) {
@@ -2450,7 +2513,7 @@ private struct AgentChatView: View {
         while !Task.isCancelled {
             if let screen = try? await agents.screen(pane, ansi: false) {
                 guard !Task.isCancelled else { return }
-                let next = PendingPrompt.screenAsks(screen)
+                let next = PendingPrompt.screenAsks(screen, codex: pane.agent == "codex")
                 if next != screenAsks { screenAsks = next }
             }
             try? await Task.sleep(for: .milliseconds(1500))
@@ -3123,6 +3186,8 @@ private struct WorkingBar: View {
     /// When the user's message that started this turn was written.
     let turnStart: Date?
     var stopping = false
+    /// Beside the strips' pill: Stop is its square alone.
+    var tight = false
     let stop: () -> Void
     /// Set a while into the turn: the hint over Alma offers the games.
     let hint: GamesHintDue
@@ -3149,24 +3214,30 @@ private struct WorkingBar: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(Text("Bubble Wrap"))
                 .accessibilityIdentifier("workingBarAlma")
-            Text(stopping ? String(localized: "Stopping…") : activity ?? String(localized: "Working…"))
-                .font(.footnote)
-                .foregroundStyle(Theme.Text.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .shimmer(active: true)
-            Spacer(minLength: 0)
+            // No room for a word of it beside two pills: none, rather than "W…".
+            ViewThatFits(in: .horizontal) {
+                Text(stopping ? String(localized: "Stopping…") : activity ?? String(localized: "Working…"))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.Text.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .shimmer(active: true)
+                    .frame(minWidth: 48, idealWidth: 48, maxWidth: .infinity, alignment: .leading)
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+            }
             Text(timerInterval: start...Date.distantFuture, countsDown: false)
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(Theme.Text.tertiary)
                 .fixedSize()
             Button(action: stop) {
-                Label("Stop", systemImage: "stop.fill")
+                Group {
+                    if tight { Label("Stop", systemImage: "stop.fill").labelStyle(.iconOnly) } else { Label("Stop", systemImage: "stop.fill") }
+                }
                     .font(.footnote.weight(.semibold))
                     .fixedSize()
                     .foregroundStyle(Theme.Text.primary)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .frame(minHeight: 30)
                     .background(Theme.Text.primary.opacity(0.08), in: Capsule())
                     .opacity(stopping ? 0 : 1)
                     .overlay { if stopping { ProgressView().controlSize(.small) } }
@@ -3616,7 +3687,7 @@ private struct PromptContextView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if context.raw == nil || !context.title.isEmpty {
+            if !context.title.isEmpty || context.raw == nil && !context.untitled {
                 Text(context.title.isEmpty ? String(localized: "Command") : context.title)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.Text.secondary)
@@ -4061,7 +4132,7 @@ private struct AgentPromptBanner: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .layoutValue(key: PromptCardScrolls.self, value: 2)
                 if editing == nil, let label = prompt.submitLabel ?? (prompt.submitsByEnter ? String(localized: "Submit") : nil) {
-                    submitButton(label, in: prompt, ready: prompt.options.contains { o in
+                    submitButton(label, in: prompt, ready: prompt.submitEmpty || prompt.options.contains { o in
                         guard let sc = o.checked else { return false }
                         return pendingChecks[o.number] ?? sc
                     })
@@ -4293,16 +4364,16 @@ private struct AgentPromptBanner: View {
         }
     }
 
-    /// Esc, as the dialog's key hints offer: it goes at once, and comes back
-    /// saying why if the key doesn't reach the Mac.
+    /// Esc, as the dialog's key hints offer, or the keys that leave it: it
+    /// goes at once, and comes back saying why if the key doesn't reach the Mac.
     private func dismiss(_ seen: PendingPrompt) {
         Haptics.selection()
         onAnswer(seen)
         Task {
             var reason: String?
-            guard await confirm(seen, failed: { reason = $0 }) != nil else { return onNotSent(reason) }
+            guard let now = await confirm(seen, failed: { reason = $0 }) else { return onNotSent(reason) }
             do {
-                try await agents.sendKeys(pane, ["esc"])
+                try await send(now.cancelKeys ?? [["esc"]])
             } catch {
                 Haptics.notify(.error)
                 onNotSent(error.localizedDescription)
@@ -4912,7 +4983,10 @@ struct AgentComposer: View, Equatable {
         case .tap, .send, .edit, .polish:
             Task {
                 let words = await dictation.finish()
-                guard !words.isEmpty else { return }
+                guard !words.isEmpty else {
+                    dictation.sayNothingHeard()
+                    return
+                }
                 Haptics.impact(.light)
                 let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 text = typed.isEmpty ? words : typed + " " + words
@@ -5770,8 +5844,8 @@ struct AgentComposer: View, Equatable {
         return ["model", "compact"].filter(names.contains)
     }
 
-    /// OpenCode's model is the computer's to switch; its /compact is not.
-    private var canCompact: Bool { pane.agent != "opencode" && modelPicker != nil || quickCommands.contains("compact") }
+    /// OpenCode's and Dim's model is the computer's to switch; their /compact is not.
+    private var canCompact: Bool { !AgentPickerState.hostSwitches(pane.agent) && modelPicker != nil || quickCommands.contains("compact") }
 
     /// What More holds: what the chat can do beyond a message.
     private var moreItems: [AttachMenuItem] {
@@ -6021,9 +6095,7 @@ struct RailProbe: UIViewRepresentable {
 
     @MainActor
     static var activeWindow: UIWindow? {
-        let windows = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
+        let windows = AppScenes.mains.flatMap(\.windows)
         return windows.first(where: \.isKeyWindow) ?? windows.first
     }
 
@@ -6161,15 +6233,30 @@ struct AgentCommand: Identifiable, Equatable {
             AgentCommand("compact", String(localized: "Summarize the conversation to free up context")),
             AgentCommand("clear", String(localized: "Start a new conversation")),
             AgentCommand("model", String(localized: "Choose the model")),
-            AgentCommand("review", String(localized: "Review a pull request")),
+            AgentCommand("effort", String(localized: "Set how hard the model thinks"), hint: "<level>"),
             AgentCommand("context", String(localized: "Show how much context is used")),
+            AgentCommand("usage", String(localized: "Show usage and limits")),
+            AgentCommand("code-review", String(localized: "Review the current changes")),
+            AgentCommand("loop", String(localized: "Run a prompt again and again"), hint: "[interval] <prompt>"),
+            AgentCommand("debug", String(localized: "Find out what goes wrong in this session")),
             AgentCommand("resume", String(localized: "Resume an earlier conversation")),
         ]
         case "codex": [
             AgentCommand("compact", String(localized: "Summarize the conversation to free up context")),
             AgentCommand("new", String(localized: "Start a new conversation")),
             AgentCommand("model", String(localized: "Choose the model")),
+            AgentCommand("fast", String(localized: "Answer faster, for more of your usage")),
+            AgentCommand("permissions", String(localized: "Choose what it may do without asking")),
+            AgentCommand("status", String(localized: "Show the session's configuration and token usage")),
             AgentCommand("review", String(localized: "Review the current changes")),
+            AgentCommand("diff", String(localized: "Show the git diff, new files included")),
+            AgentCommand("plan", String(localized: "Plan before making changes")),
+            AgentCommand("goal", String(localized: "Work until a goal is reached"), hint: "<goal>"),
+            AgentCommand("resume", String(localized: "Resume an earlier conversation")),
+            AgentCommand("fork", String(localized: "Fork the conversation")),
+            AgentCommand("rename", String(localized: "Rename the conversation"), hint: "<name>"),
+            AgentCommand("skills", String(localized: "Use a skill")),
+            AgentCommand("mcp", String(localized: "List MCP tools")),
         ]
         // pi's own (Discord: -。-); those that open a full-screen view in its TUI are left out.
         case "pi": [
